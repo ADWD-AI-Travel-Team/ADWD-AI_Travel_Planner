@@ -166,3 +166,29 @@
 - **How we found the problem:** Compared manual creation from empty content with F5's agent-derived complete draft and F6's complete-only Save. Kept incomplete data private, retained all final V1–V5 requirements, distinguished partial cost estimates from successful budget validation, and reviewed no-model/ownership/retry boundaries. No API, existing spec, test, dependency, dataset or database change; executable checks were not run for this documentation task.
 - **Evidence:** Local docs/Specs/feature-7-manual-planning.md on spec/feat-7. No commit, push, merge, PR or deployment/measurement was performed by the assistant.
 - **Led to rules-file line:** none.
+
+## 2026-12-03 — F9 problem reporting and observability review
+
+- **Tool / model:** Codex.
+- **Part of the work:** Feature F9 specification preparation before human design review.
+- **Task given:** Continue to F9 using the established explain-and-review workflow.
+- **Sources read:** AGENTS.md; knowledge/project/ai-travel-planner-brief.vi.md section 4.8; knowledge/project/final-project.vi.md F9/R5; knowledge/project/pa5-rubric.vi.md criteria 2, 3 and 4; F4 run log/privacy and F7 measurement hooks; current WebApi project references and logging configuration; specification inventory and AI log.
+- **What the assistant produced:** Created spec/feat-9 from clean spec/feat-7 at b402650. Explained stop reports, correlated structured logs, nested traces, dashboard metrics, SLO/alert evidence and integration with manual timing. Proposed report scope/privacy, no automatic catalog corrections, restricted operational access and an active-time SLO for review before drafting.
+- **Changed:** TODO(human)
+- **Rejected:** TODO(human)
+- **How we found the problem:** Existing specs require per-run records and timing hooks but no F9 spec exists. The inspected WebApi has basic logging configuration without an observability package reference; this is not claimed as a completed telemetry system. Distinguished access to shared schedule/report context from owner/operations-only raw run logs, and manual planning sessions from agent run IDs. No executable checks, feature implementation, dependency or CI changes performed.
+- **Evidence:** Local spec/feat-9 branch, src/WebApi/AITravelPlanner.WebApi.csproj, src/WebApi/appsettings.json and source/spec paths above. No remote PR/merge state was verified; no commit, push or merge performed.
+- **Led to rules-file line:** none.
+
+## 2026-12-03 — F9 problem reports and observability specification
+
+- **Tool / model:** Codex.
+- **Part of the work:** Feature F9 specification after human approval of the four proposed choices.
+- **Task given:** Complete F9 with access-controlled stop reports, no automatic catalog corrections, restricted raw diagnostics and an active-time SLO; provide an English commit name.
+- **Sources read:** AGENTS.md; existing spec structure; knowledge/project/pa5-rubric.vi.md criteria 3 and 4; F4 run-log/privacy conventions; F7 system-event timing hooks; brief/final/reporting requirements reviewed during F9 preparation.
+- **What the assistant produced:** docs/Specs/feature-9-problem-reports-and-observability.md covering snapshot-based stop reports, visibility, submission deduplication and pagination, correlation IDs, safe structured logs/nested traces, dashboard definitions, known/unknown cost handling, SLO evaluation/alert history, planning-session timing and eight acceptance sections. Explicitly marked integration work and deployment/vendor selection as future work, with no fabricated live evidence.
+- **Changed:** TODO(human)
+- **Rejected:** TODO(human)
+- **How we found the problem:** Reviewed report access against F5 private drafts and F4 owner/operator diagnostics; separated active execution from request-open-to-Save wall time and model-spend caps from trip budgets. Checked retry/event deduplication, missing-data states, exact SLO boundaries and safe source/log handling. Documentation only; no API, existing spec, test, contract, dependency, telemetry service or migration changed and no executable quality checks were run.
+- **Evidence:** Local docs/Specs/feature-9-problem-reports-and-observability.md on spec/feat-9. No commit, push, PR, merge, live alert exercise or measurement was performed by the assistant.
+- **Led to rules-file line:** none.
