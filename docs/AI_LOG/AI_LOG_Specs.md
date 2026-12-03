@@ -114,3 +114,29 @@
 - **How we found the problem:** Reviewed the draft against the approved F3 decisions and F2/F4/F6 boundaries. Checked that creator permissions cannot override personal caps, unset differs from zero, group total differs from the sum of caps, retries cannot duplicate memberships, and invitation/budget changes never publish private drafts. Documentation review only; no executable quality checks or HTTP tests were run.
 - **Evidence:** Local docs/Specs/feature-3-groups-invitations-and-budgets.md on spec/feat-3. No commit, push, PR, API implementation, database migration, existing specification or test change was made by the assistant for this task.
 - **Led to rules-file line:** none.
+
+## 2026-12-03 — F5 confirmation and Save requirements review
+
+- **Tool / model:** Codex.
+- **Part of the work:** F5 specification preparation before human design review.
+- **Task given:** Move to feature F5 using the established explain-and-review workflow.
+- **Sources read:** AGENTS.md; knowledge/project/ai-travel-planner-brief.vi.md section 3; knowledge/project/pa3-rubric.vi.md criteria 3 and 4; knowledge/project/final-project.vi.md F5/R3/H1/H2; F4 agent confirmation/run routes, F6 Save contract and F8 pre-Save privacy boundaries.
+- **What the assistant produced:** Created spec/feat-5 from the clean current spec/feat-3 at ebb6fd4, preserving the committed F3 specification. Explained the two human gates, private ownership and reuse of F4/F6 routes. Identified draft identity/revision handoff, private-edit persistence, pin feasibility and intentional manual removal as decisions to review before drafting F5.
+- **Changed:** TODO(human)
+- **Rejected:** TODO(human)
+- **How we found the problem:** Compared candidate confirmation and generation in F4 with F6's persisted schedule/revision requirement and F8's saved-only collaborative access. No F5 spec, API or test was written. The F3 branch contains a commit ahead of local main; no remote merge state was inferred. No executable checks were run for this requirements review.
+- **Evidence:** Local spec/feat-5 branch and the source/specification paths above. No commit, push, merge or branch-protection change was performed.
+- **Led to rules-file line:** none.
+
+## 2026-12-03 — F5 human confirmations and private drafts specification
+
+- **Tool / model:** Codex.
+- **Part of the work:** Feature F5 specification after human approval of four design proposals.
+- **Task given:** Write F5 using the approved private Update draft action, explicit impossible-pin handling, acknowledged owner removal of pins and review/edit of limit-warning drafts; provide an English commit name.
+- **Sources read:** AGENTS.md; F4 candidate confirmation, schema/reference guarantees, run results and execution limits; F6 Save request, revisions, validation, persistence and visibility; F8 saved-only collaboration boundary; brief/PA3/final requirements examined during F5 preparation.
+- **What the assistant produced:** docs/Specs/feature-5-human-confirmations-and-private-drafts.md with the two gates, private read/update routes, run-to-schedule identity handoff, revision checks, pin-removal acknowledgment, per-person spending review, warning semantics, retry/publication rules, error catalog and nine acceptance sections. Reused F4 confirmation and F6 Save rather than proposing duplicate generation/publication endpoints. Marked additive F4 handoff fields and F6 lifecycle/content guards as contract reconciliation work before implementation.
+- **Changed:** TODO(human)
+- **Rejected:** TODO(human)
+- **How we found the problem:** Compared the approved interaction with F4's runId result and F6's scheduleId/revision Save requirements. Reviewed private-versus-saved storage, owner-only access including group creators, selection guarantees, limit handling and duplicate Save behavior. Documentation only; no API, existing specification, contract, assertion, dependency or database change and no executable tests were run.
+- **Evidence:** Local docs/Specs/feature-5-human-confirmations-and-private-drafts.md on spec/feat-5. No commit, push, merge or PR was performed by the assistant for this task.
+- **Led to rules-file line:** none.
