@@ -140,3 +140,29 @@
 - **How we found the problem:** Compared the approved interaction with F4's runId result and F6's scheduleId/revision Save requirements. Reviewed private-versus-saved storage, owner-only access including group creators, selection guarantees, limit handling and duplicate Save behavior. Documentation only; no API, existing specification, contract, assertion, dependency or database change and no executable tests were run.
 - **Evidence:** Local docs/Specs/feature-5-human-confirmations-and-private-drafts.md on spec/feat-5. No commit, push, merge or PR was performed by the assistant for this task.
 - **Led to rules-file line:** none.
+
+## 2026-12-03 — F7 manual planning requirements review
+
+- **Tool / model:** Codex.
+- **Part of the work:** F7 specification preparation before human design review.
+- **Task given:** Move to the manual-planning feature using the established explain-and-review workflow.
+- **Sources read:** AGENTS.md; knowledge/project/ai-travel-planner-brief.vi.md manual-mode requirement; knowledge/project/final-project.vi.md F7; knowledge/project/pa5-rubric.vi.md criteria 2 and 4; F1 planning eligibility, F5 private draft lifecycle, F6 schedule shape/Save and F8 saved-only collaboration.
+- **What the assistant produced:** Created spec/feat-7 from clean spec/feat-5 at 33008e5. Explained manual selection, drag/drop, menu allocations, shared backend validation and system-event timing for the later agent/manual comparison. Proposed scope and interaction decisions for review before writing the F7 specification.
+- **Changed:** TODO(human)
+- **Rejected:** TODO(human)
+- **How we found the problem:** F5 currently assumes an agent run, confirmed candidate set and nonempty F6-shaped drafts. Manual creation needs an explicit mode-aware lifecycle, no fabricated run/confirmation, and a decision about incomplete private drafts. Identified this cross-spec integration work without editing F5/F6 or weakening Save. No executable checks or implementation work performed.
+- **Evidence:** Local spec/feat-7 branch and the source/specification paths above. The branch includes committed F3/F5 work ahead of local main; no remote merge state was claimed. No commit, push, merge, dependency or protection changes performed.
+- **Led to rules-file line:** none.
+
+## 2026-12-03 — F7 manual planning specification
+
+- **Tool / model:** Codex.
+- **Part of the work:** Feature F7 specification after human approval of the four proposed choices.
+- **Task given:** Write F7 for individual/group manual planning, drag/drop without automatic time changes, explicit member allocations and incomplete private drafts; provide an English commit name.
+- **Sources read:** AGENTS.md; F1/F3/F5/F6/F8 integration boundaries reviewed during preparation; F6 request shape and Save statuses; knowledge/project/pa5-rubric.vi.md criterion 4 system-event measurement requirements; existing specification structure and AI log.
+- **What the assistant produced:** docs/Specs/feature-7-manual-planning.md covering manual creation, shared private-draft route extensions, incomplete persistence, member item quantities, source eligibility, costs, reorder behavior, final F6 Save and nine acceptance sections. Specified measurement requirements without claiming an experiment. Explicitly identified contract reconciliation for manual origin/null runId, incomplete schemas, final context guards and later F9 event ingestion.
+- **Changed:** TODO(human)
+- **Rejected:** TODO(human)
+- **How we found the problem:** Compared manual creation from empty content with F5's agent-derived complete draft and F6's complete-only Save. Kept incomplete data private, retained all final V1–V5 requirements, distinguished partial cost estimates from successful budget validation, and reviewed no-model/ownership/retry boundaries. No API, existing spec, test, dependency, dataset or database change; executable checks were not run for this documentation task.
+- **Evidence:** Local docs/Specs/feature-7-manual-planning.md on spec/feat-7. No commit, push, merge, PR or deployment/measurement was performed by the assistant.
+- **Led to rules-file line:** none.
