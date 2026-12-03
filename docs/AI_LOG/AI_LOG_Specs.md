@@ -88,3 +88,29 @@
 - **How we found the problem:** Compared the PO README with the brief/rubrics and current specifications. Recorded the F4 universal 3–8 menu wording as a cross-spec follow-up, kept F6's same-day stop rule separate, and left actual venue photos as an open delivery item. Reviewed the document for heading consistency, eligibility/response consistency and fixed-date overnight examples. No API, contract, existing specification, dataset or test was modified; no executable quality checks were run for this documentation-only change.
 - **Evidence:** Local docs/Specs/feature-1-places-search-and-details.md on spec/feat-1; source photo requirements in knowledge/project/ai-travel-planner-brief.vi.md section 4.1 and knowledge/project/pa5-rubric.vi.md criterion 2. No commit or PR has been created for this task.
 - **Led to rules-file line:** none.
+
+## 2026-12-03 — F3 requirements review before drafting
+
+- **Tool / model:** Codex.
+- **Part of the work:** F3 groups, invitations and spending caps specification preparation.
+- **Task given:** Move to the next odd-numbered feature after the F1 pull request, continuing the explain-and-review workflow before writing a specification.
+- **Sources read:** AGENTS.md; knowledge/project/ai-travel-planner-brief.vi.md sections 3 and 4.4; knowledge/project/final-project.vi.md F3/P1; knowledge/project/pa3-rubric.vi.md criteria 1 and 4; relevant F2 authentication, F4 session/group context, F6 budget validation and F8 membership sections. Inspected the current source/test file inventory and git status.
+- **What the assistant produced:** Created local branch spec/feat-3 from the clean current main. Explained the required invite-link flow, self-only cap editing and separate group-total/lowest-member-cap constraints. Presented proposed owner permissions, unset-cap handling, active-group selection and invitation behavior for human review. No F3 specification has been written yet.
+- **Changed:** TODO(human)
+- **Rejected:** TODO(human)
+- **How we found the problem:** The sources require a usable invitation link and self-only member caps but leave several group lifecycle and permission choices to the team. F4 already requires a server-held active-group context, while F6 requires current membership and budget data at Save. Distinguished these existing design dependencies from proposed F3 choices. No implementation, test, contract, dependency or CI changes; no executable checks run.
+- **Evidence:** Local branch spec/feat-3 and the source/specification paths above. No commit, push or PR was performed for this task; the user's F1 PR state was not independently verified.
+- **Led to rules-file line:** none.
+
+## 2026-12-03 — F3 groups, invitations and budgets specification
+
+- **Tool / model:** Codex.
+- **Part of the work:** Feature F3 specification after human approval of the proposed design.
+- **Task given:** Write the F3 specification using the approved choices and provide an English commit name.
+- **Sources read:** AGENTS.md; existing specification structure; F2 authentication/CSRF conventions; F4 authenticated active-group context; F6 budget validation and the brief/final/PA3 requirements reviewed during F3 preparation.
+- **What the assistant produced:** docs/Specs/feature-3-groups-invitations-and-budgets.md, covering group creation/list/detail, creator-only total changes, self-only cap updates, nullable initial caps, reusable seven-day invitations, explicit acceptance/revocation, active-session group selection, concurrent updates, Problem Details errors and ten acceptance sections. Distinguished approved product choices from proposed API/numeric/token details. Recorded the F4 pre-run not-ready error as a cross-spec follow-up rather than silently editing that specification.
+- **Changed:** TODO(human)
+- **Rejected:** TODO(human)
+- **How we found the problem:** Reviewed the draft against the approved F3 decisions and F2/F4/F6 boundaries. Checked that creator permissions cannot override personal caps, unset differs from zero, group total differs from the sum of caps, retries cannot duplicate memberships, and invitation/budget changes never publish private drafts. Documentation review only; no executable quality checks or HTTP tests were run.
+- **Evidence:** Local docs/Specs/feature-3-groups-invitations-and-budgets.md on spec/feat-3. No commit, push, PR, API implementation, database migration, existing specification or test change was made by the assistant for this task.
+- **Led to rules-file line:** none.
