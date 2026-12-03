@@ -192,3 +192,29 @@
 - **How we found the problem:** Reviewed report access against F5 private drafts and F4 owner/operator diagnostics; separated active execution from request-open-to-Save wall time and model-spend caps from trip budgets. Checked retry/event deduplication, missing-data states, exact SLO boundaries and safe source/log handling. Documentation only; no API, existing spec, test, contract, dependency, telemetry service or migration changed and no executable quality checks were run.
 - **Evidence:** Local docs/Specs/feature-9-problem-reports-and-observability.md on spec/feat-9. No commit, push, PR, merge, live alert exercise or measurement was performed by the assistant.
 - **Led to rules-file line:** none.
+
+## 2026-12-03 — F11 CLI and evaluation gate requirements review
+
+- **Tool / model:** Codex.
+- **Part of the work:** Feature F11 specification preparation before human design review.
+- **Task given:** Move to F11 using the established explain-and-review workflow.
+- **Sources read:** AGENTS.md and AI-PERMISSIONS.md; knowledge/project brief section 6, final F11, PA3 criterion 5 and PA4 criteria 1/2; existing CI workflow, test script, README, specification/file inventory, supplied dataset inventory and AI log.
+- **What the assistant produced:** Created spec/feat-11 from clean spec/feat-9 at fb53ef4. Explained a shared-agent CLI and fresh-output evaluation gate, distinguishing fake-based tests from real-model assessment runs. Identified missing local evaluator/dev requests/weather inputs and the need to read the published CLI schema/confirmation protocol before asserting compliance. Proposed CLI reuse, a separate evaluation job, fixed supplied-data inputs and fail-visible behavior for review.
+- **Changed:** TODO(human)
+- **Rejected:** TODO(human)
+- **How we found the problem:** The inspected CI has four quality jobs but no evaluation job, and the supplied data folder contains only places, menu and travel matrix files. Searches did not locate travel-eval/eval.mjs or official request schemas in the inspected workspace. Distinguished official evaluator behavior still unknown from team proposals, including thresholds and automated evaluation versus live human confirmation. No official files, code, tests, workflows, dependencies or branch protection were changed; no model was called and no executable quality checks run.
+- **Evidence:** Local spec/feat-11 branch, .github/workflows/ci.yml, scripts/check-tests.sh, README.md and atp-data-export inventory. No commit, push, merge or PR performed; no remote publication or CI result claimed.
+- **Led to rules-file line:** none.
+
+## 2026-12-03 — F11 agent CLI and evaluation gate specification
+
+- **Tool / model:** Codex.
+- **Part of the work:** Feature F11 specification after human approval of the four proposed directions.
+- **Task given:** Complete the shared-agent CLI/eval-gate specification and provide an English commit name; mark official formats pending verification rather than inventing compatibility.
+- **Sources read:** AGENTS.md; AI log and existing spec conventions; knowledge/project/pa3-rubric.vi.md criterion 5 and knowledge/project/pa4-rubric.vi.md criteria 1/2; previously reviewed brief/final F11, permissions, current four-check CI and dataset inventory. Repeated workspace search did not locate the official evaluator/schema.
+- **What the assistant produced:** docs/Specs/feature-11-agent-cli-and-evaluation-gate.md with proposed command interfaces, shared Application hosting, immutable input policy, honest output/counter/cost records, independent real-model evaluation, failure propagation, required-check evidence, repeated runs, container constraints and eight acceptance sections. Marked official serialization/scorer/weather/confirmation details as pending; did not assert guessed schemas or current compatibility. Clarified that grading performance targets are not automatically official pass thresholds.
+- **Changed:** TODO(human)
+- **Rejected:** TODO(human)
+- **How we found the problem:** Compared the existing PA2-style four-check workflow with PA3/PA4 requirements for fresh real-model output and the missing local evaluator/weather bundle. Reviewed output isolation, secrets/fork handling, complete-request coverage, no production publication and fake-versus-live evidence boundaries. No script, workflow, existing spec, test, dependency, dataset or protection change; no executable quality checks or model calls were run.
+- **Evidence:** Local docs/Specs/feature-11-agent-cli-and-evaluation-gate.md on spec/feat-11. No commit, push, PR, merge, cost measurement, evaluator execution or CI result performed/claimed by the assistant.
+- **Led to rules-file line:** none.
