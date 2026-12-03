@@ -22,19 +22,19 @@ Before sharing a schedule, validate the complete schedule on the backend against
 - Creating the schedule draft, gathering candidate places, or either user-confirmation screen.
 - Agent prompts, tool calls, repair rounds, and model-output schema design before the final Save request.
 - Group creation, membership, invitations, and budget editing.
-- Collaborative editing conflict resolution (F8); this contract only rejects stale revisions.
-- Editing a schedule after it has been published.
+- Collaborative edit conflict resolution and working-copy endpoints, defined in [F8](./feature-8-collaborative-schedule-editing.md).
+- Editing a published schedule outside the F8 working-copy flow.
 - Manual-mode interface details; manual mode must call the same Save endpoint and validator.
 
 ## Flow
 
-1. The schedule owner has a private draft after the required candidate confirmation.
+1. The schedule owner has either a private draft after the required candidate confirmation or the latest F8 working revision for an already-saved schedule.
 2. The owner reviews or edits the itinerary and submits the complete latest draft to the Save endpoint, including its revision number.
 3. The backend verifies the session, draft ownership, and current group membership. It loads the current catalog data, opening hours, menu/ticket prices, travel-time matrix, group membership and caps, group total, and weather snapshot from trusted backend data sources.
 4. The backend checks the request shape, then evaluates V1–V5 against the submitted schedule and trusted data. It does not trust client-supplied costs, prices, caps, weather, opening hours, or travel times.
 5. If any rule fails, the backend returns `422` with all detected violations and does not change the draft's saved state or expose it to the group.
-6. If all rules pass, the backend computes each member's cost in code and atomically marks this revision as saved. The schedule becomes visible to the group only after the transaction commits.
-7. Retrying the same successfully saved revision returns the existing saved schedule; it never creates or shares a second schedule. A changed revision must be validated again before it can be saved.
+6. If all rules pass, the backend computes each member's cost in code and atomically marks this revision as saved. For a first Save, the schedule becomes visible to the group only after the transaction commits; for a later F8 Save, the newly validated revision replaces the group-visible revision only after commit.
+7. Retrying the same successfully saved revision returns the existing saved schedule; it never creates or shares a second schedule. A changed revision must be validated again before it can replace the group-visible revision.
 
 ## Contract
 
@@ -98,8 +98,8 @@ Request rules:
 
 Responses:
 
-- `201`: this revision passed all five rules and was saved for the first time.
-- `200`: this exact revision was already saved; return the same saved schedule without creating another.
+- `201`: this revision passed all five rules and the schedule was saved for the first time.
+- `200`: this exact revision was already saved, or a later revision passed all five rules and replaced the saved revision; return the same schedule ID without creating another schedule.
 - `400`: malformed JSON, unknown properties, invalid field formats, empty `days`, or a day with no stops.
 - `401`: no valid session.
 - `403`: the caller is not the draft owner or is no longer a member of its group.
@@ -162,8 +162,8 @@ The `violations` array is nonempty for this problem type. Messages are safe for 
 
 ### Visibility and events
 
-- A private draft is visible only to its owner before Save.
-- No group-listing response or group notification may expose the draft before the successful save transaction commits.
+- A never-saved private draft is visible only to its owner before Save. For a previously saved schedule, F8 working-copy endpoints expose the unsaved working revision only to current group members; ordinary group schedule views continue to show the last validated saved revision.
+- No group-listing response or group notification may expose a never-saved draft before its first successful Save, or expose an F8 working revision as the saved schedule before the successful Save transaction commits.
 - F6 defines no public event API. The persisted `saved` status is the source of truth. Any internal `ScheduleSaved` notification, if the application already supports one, may be emitted only after commit and must contain the schedule ID, group ID, revision, and save time—not the unsaved draft.
 
 ## Data
@@ -179,8 +179,9 @@ The `violations` array is nonempty for this problem type. Messages are safe for 
 ### Invariants
 
 - A failed schema check, authorization check, V1–V5 check, or required-data lookup never changes a draft to `saved`.
-- A successful Save stores exactly the validated revision and computed cost breakdown in one transaction.
+- A successful Save stores exactly the validated revision and computed cost breakdown in one transaction, replacing the visible saved revision only after commit.
 - A group can see a schedule only when its saved status has committed.
+- A failed Save of an F8 working revision leaves the previous saved revision visible and retains the working revision for correction.
 - A group ID, member ID, user ID, price, budget, forecast, opening-hours value, or travel-time value supplied in the body never overrides trusted backend state.
 - The selected items used for V4 are the same items checked by V1.
 - The same canonical catalog and group-budget snapshot is used for all five checks in one validation attempt.
@@ -189,11 +190,13 @@ The `violations` array is nonempty for this problem type. Messages are safe for 
 ### Partial failure and concurrency
 
 - If validation fails, keep the draft private and unchanged; return the rule-specific violations.
+- If validation fails for an already-saved F8 schedule, preserve its prior group-visible revision and retain the working copy.
 - If a required data source is unavailable, return `503`, preserve the private draft, and allow retry.
 - If the database transaction fails before commit, roll back schedule rows and visibility changes.
 - If commit succeeds but the response is lost, retrying the same saved revision returns `200` with the existing result.
-- Concurrent Save requests for the same draft revision produce one saved schedule. A request observing that same committed revision returns `200`; a request with a stale revision returns `409`.
-- Two simultaneous edits are not merged. The stale edit must be reloaded and resubmitted as a new revision, which is validated from the beginning.
+- Concurrent Save requests for the same revision produce one saved schedule revision. A request observing that same committed revision returns `200`; a request with a stale revision returns `409`.
+- If an F8 working revision changes while Save is validating, Save returns `409` and does not publish the older snapshot.
+- F8 defines working-copy concurrency behavior. Its stale edits are not merged implicitly; the client reloads and the member explicitly reapplies changes before submitting a new revision.
 
 ## Errors
 
@@ -205,7 +208,7 @@ The `violations` array is nonempty for this problem type. Messages are safe for 
 | Malformed or empty schedule body | “The schedule format is invalid.” | Return `400`; do not run V1–V5 or change state. |
 | Schedule exceeds body or structural limit | “This schedule is too large.” | Return `413` or `422` as defined above; no state change. |
 | A V1–V5 rule fails | “Fix the listed schedule issues before saving.” | Return `422` with each violation's rule ID, code, path, and safe message. |
-| Revision is stale | “This draft changed. Reload it before saving.” | Return `409`; do not overwrite newer edits. |
+| Revision is stale | “This schedule changed. Reload it before saving.” | Return `409`; do not overwrite newer edits or publish a stale working copy. |
 | Same saved revision is retried | No error | Return `200` with the existing saved schedule; do not publish a duplicate. |
 | Validation data source is unavailable | “We cannot validate this schedule right now. Try again.” | Return `503`; preserve the draft and do not share it. |
 | Too many Save attempts | “Please wait before trying to save again.” | Return `429`; preserve the draft. |
@@ -290,9 +293,9 @@ Given a valid private draft before successful Save, another group member cannot 
 
 ### AC11 — Successful Save and duplicate submission
 
-Given a valid current draft revision,
+Given a valid current draft or F8 working revision,
 when the owner saves it,
-then Save returns `201`, computes and returns member/group costs, and makes exactly one schedule visible to the group.
+then a first Save returns `201`, a later F8 revision returns `200`, the backend computes and returns member/group costs, and exactly one current saved revision is visible to the group.
 
 When the same saved revision is submitted again,
 then Save returns `200` with the same schedule ID and creates no second schedule.
