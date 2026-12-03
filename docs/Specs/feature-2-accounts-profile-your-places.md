@@ -11,7 +11,7 @@ Let a signed-in member maintain interests and a personal place history: want-to-
 ### In
 
 - Sign-in and sign-out by email and password.
-- Account registration with an email address and password.
+- Sign up for a new account with a display name, email address, and password.
 - A session-backed profile for the signed-in member.
 - Create and replace the member's interest list.
 - Add and remove places from the member's want-to-go list.
@@ -33,9 +33,9 @@ Let a signed-in member maintain interests and a personal place history: want-to-
 
 ## Flow
 
-1. A visitor registers or signs in through the application's authentication UI.
-   - Registration submits a display name, normalized email address, and password.
-   - Sign-in submits an email address and password.
+1. A visitor chooses **Sign up** or **Sign in** in the authentication UI.
+   - Sign up submits a display name, normalized email address, and password to `POST /auth/accounts`.
+   - Sign in submits an email address and password to `POST /auth/sessions`.
 2. The backend creates an HTTP-only, secure session for the authenticated account.
 3. The member opens **Profile** and sees interests. A new account sees an empty interest list.
 4. The member saves interests. Later, interests may be replaced completely.
@@ -160,11 +160,6 @@ A successful response uses:
 }
 ```
 
-#### `GET /auth/session`
-
-- `200`: current account identity and expiry.
-- `401`: no valid session.
-
 #### `DELETE /auth/session`
 
 Anonymous-safe, idempotent sign-out. It revokes the current server-side session when present and clears the session cookie.
@@ -214,22 +209,20 @@ Responses:
 
 ### Want-to-go
 
-#### `PUT /me/want-to-go/{placeId}`
+#### `POST /me/want-to-go`
 
-Idempotently marks a place as wanted.
-
-- `204`: place marked; the response is identical whether it is new or already present.
+- Request: `{"placeId": "place-123"}`.
+- `201`: place added to the member's list.
 - `400`: malformed place ID.
 - `404`: place ID is not in the eligible catalog.
+- `409`: the place is already in the member's list.
 - `401`: no valid session.
 
 #### `DELETE /me/want-to-go/{placeId}`
 
-Idempotently removes a place.
-
-- `204`: removed or already absent.
+- `204`: existing entry removed.
 - `400`: malformed place ID.
-- `404`: place ID is not in the eligible catalog.
+- `404`: place ID is unknown, ineligible, or is not in the member's list.
 - `401`: no valid session.
 
 #### `GET /me/want-to-go?limit=20&cursor=<opaque-cursor>`
@@ -387,7 +380,7 @@ The endpoint is idempotent by `(accountId, placeId)`: repeated identical request
 - `want_to_go`
   - Account ID and place ID.
   - Saved timestamp.
-  - Unique `(accountId, placeId)`.
+  - Unique `(accountId, placeId)`; a duplicate add returns `409` rather than succeeding as a replay.
 - `check_ins`
   - Stable opaque check-in ID.
   - Account ID and place ID.
@@ -418,7 +411,7 @@ The endpoint is idempotent by `(accountId, placeId)`: repeated identical request
 ### Partial failure
 
 - Registration that creates an account but fails to create the session returns `500` without setting a session cookie. The account remains registered and the member can sign in; retrying registration must not duplicate it.
-- If adding a want-to-go entry succeeds but catalog lookup for the subsequent response fails, retry is safe because the operation is idempotent.
+- If adding a want-to-go entry succeeds but the response is lost, a retry returns `409`; the member can read the list to confirm the saved entry.
 - If a check-in commit succeeds, then the response is lost, a repeated request returns `200` for the existing check-in.
 - If a review commit succeeds but the response is lost, a repeated identical request returns `200` or `201` as the existing review state.
 - No operation may partially create a visited-place row; visited places are derived only after committed check-in data.
@@ -437,7 +430,8 @@ The endpoint is idempotent by `(accountId, placeId)`: repeated identical request
 | A `userId` field is supplied by a caller | “Invalid request.” | Return `400`; never use caller-supplied identity to select personal data. |
 | Interest list exceeds limits or has duplicates | “Check your interests and try again.” | Return `422`; retain the previously saved list. |
 | Place not found, removed, or not eligible | “This place is no longer available.” | Return `404`; do not change personal data. |
-| Duplicate want-to-go entry | No error in normal use | Return `204` without a duplicate row. |
+| Want-to-go entry already exists | “This place is already on your list.” | Return `409`; do not create a duplicate row. |
+| Want-to-go entry does not exist when removal is requested | “This place is not on your list.” | Return `404`; leave the list unchanged. |
 | Repeated check-in for the same place on the same HCMC local day | No error | Return `200` with the existing check-in; create no duplicate. |
 | Review submitted without check-in | “Check in at this place before leaving a review.” | Return `403`; create no review. |
 | Invalid rating | “Rating must be a whole number from 1 to 5.” | Return `422`; preserve the existing review. |
@@ -490,12 +484,16 @@ when the profile endpoint is called,
 then it returns `422`
 and the previously saved list remains unchanged.
 
-### AC4 — Want-to-go idempotency
+### AC4 — Want-to-go duplicate handling
 
 Given an eligible catalog place,
-when the member sends `PUT /me/want-to-go/{placeId}` twice,
-then both requests succeed
+when the member adds it with `POST /me/want-to-go`,
+then the first request returns `201` and a repeated add returns `409`,
 and the want-to-go collection contains one entry.
+
+Given a place that is not in the member's want-to-go list,
+when the member requests its removal,
+then the API returns `404`.
 
 ### AC5 — Access isolation
 
@@ -565,10 +563,11 @@ when a member tries to add it to want-to-go or review it,
 then it is never returned as an eligible personal-place candidate
 and the API returns `404`.
 
-### AC14 — Concurrency
+### AC14 — Concurrent want-to-go additions
 
-Given two concurrent want-to-go requests for the same account and place,
-the final collection has one entry and both responses represent the same committed result.
+Given two concurrent `POST /me/want-to-go` requests for the same account and place,
+then exactly one returns `201`, the other returns `409`,
+and the final collection contains one entry.
 
 ### AC15 — Review UI
 
@@ -628,6 +627,15 @@ then the backend rejects it without changing data.
 
 Given a request with a valid token from `GET /auth/csrf` and an allowed `Origin`,
 then the operation proceeds according to its endpoint contract.
+
+### AC22 — Sign-up UI
+
+Given a visitor who is not signed in,
+when they choose **Sign up**,
+then the form requests a display name, email address, and password,
+submits to `POST /auth/accounts`,
+shows validation or duplicate-email errors without clearing valid non-password fields,
+and, after success, shows the signed-in profile state.
 
 ## Constraints
 
