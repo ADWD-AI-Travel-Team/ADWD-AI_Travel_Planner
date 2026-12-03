@@ -1,0 +1,376 @@
+# Agent through the seven tools
+
+Status: draft · Owner: team · Feature of: AI Travel Planner
+
+## Goal
+
+Build a travel-plan draft with a real backend model while ensuring all travel data access and money calculations happen through the seven validated backend tools.
+
+## Scope
+
+### In
+
+- Start an authenticated planning run for an individual or group trip.
+- Collect candidate places and score them against each member's interests.
+- Wait for the member's candidate confirmation before creating the itinerary.
+- Build and repair a JSON schedule through the seven tools.
+- Enforce at most 2 repair rounds, 12 tool calls, and 90 seconds of active execution.
+- Return the best available draft with a red warning when a limit is reached.
+- Keep model credentials on the backend, pseudonymize member identities, and log tool activity without logging credentials or names/emails.
+
+### Out
+
+- The candidate-selection and Save screens themselves; the interaction contract here connects to the two confirmation gates in F5.
+- Final validation and publication. Save must use the backend validator in [F6](./feature-6-backend-validator.md).
+- Manual schedule creation, group administration, budget editing, collaborative editing, reporting, or analytics dashboards.
+- A free-form chat interface or unrestricted model-generated database queries.
+- Model-generated or model-accepted costs.
+
+## Flow
+
+1. A signed-in member starts a run with travel dates, a daily time window, a starting place, and an individual/group budget mode. For group mode, the active group comes from the authenticated server session.
+2. The backend creates an opaque `runId`, associates it with the authenticated account and server-resolved group context, and calls the candidate tools.
+3. The model proposes 8–12 eligible places. It provides a 0–10 score and one sentence of evidence-based reasoning for each member/place pair, plus a suggested time-of-day frame.
+4. The run pauses while the user removes or pins candidates and confirms the selection. No itinerary is built before this confirmation. User wait time does not consume the 90-second active-execution budget.
+5. After confirmation, the model builds a schedule JSON using only the confirmed candidates and the tool results.
+6. Backend code runs `compute_cost` and `validate_plan`. If the plan is invalid, the model may repair it, up to 2 repair rounds. Each repair uses the same tool-call and time budgets.
+7. The agent returns an unsaved draft. The user reviews and may edit it. The draft is never shared by this feature; pressing Save invokes F6, which validates the final submitted revision again.
+8. If the 12-call or 90-second limit is reached, the backend returns the best available draft with a red warning. The warning means the agent stopped early; it does not mean the draft passed validation or was saved.
+
+The implementation may use the model provider's native function calling, or the brief's fallback in which backend code calls tools in a fixed order and the model scores places and proposes the day frame. In either implementation, model-visible data comes only from the user request and tool outputs, and every tool call is subject to this contract.
+
+## Contract
+
+### Session and privacy rules
+
+- Agent endpoints require a valid authenticated session. A missing session returns `401`.
+- The server derives the account, active group, membership, interests, and budgets from authenticated server state. Tool arguments and request bodies cannot select another user or group.
+- The model and tool schemas never receive `accountId`, `groupId`, email, display name, session cookie, access token, or API key. Group members are represented to the model using run-scoped aliases such as `traveler-1`.
+- The model receives only the travel request and the minimum itinerary data needed to plan: checked places/menu entries, interests and visited-place information, opening information, travel times, weather/public holidays, and deterministic cost/validation results. No account identity or unrelated profile data is sent.
+- The provider/model is called only from the backend. Credentials are read from backend secret configuration and are never returned to the browser or written to prompts, tool logs, or traces.
+- Tool argument objects use closed JSON schemas (`additionalProperties: false`). Every argument is validated before execution. Identity and group context are injected as trusted server-side context, never accepted as tool arguments.
+- Tool-call results and run logs contain no secrets or direct account identifiers. Access to run details and logs is restricted to the run owner and authorized operations staff.
+
+### `POST /agent/runs`
+
+Starts candidate collection for a new plan.
+
+Request:
+
+```json
+{
+  "budgetMode": "group",
+  "dates": ["2026-12-10", "2026-12-11"],
+  "dailyWindow": {
+    "startTime": "09:00",
+    "endTime": "21:00"
+  },
+  "startingPlaceId": "place-start",
+  "personalBudgetVnd": null
+}
+```
+
+Rules:
+
+- The request contains no `userId`, `accountId`, or `groupId`.
+- In `group` mode, `personalBudgetVnd` must be `null`; the backend uses the active group in the server session and its stored group total/member caps. If there is no active group or the caller is no longer a member, return `403`.
+- In `individual` mode, `personalBudgetVnd` is a required non-negative integer VND amount supplied by the member. The backend snapshots it into the run context; it cannot be changed through tool arguments or model output.
+- `dates` is a contiguous sequence of 1–7 unique HCMC local dates. Times are `HH:mm` in `Asia/Ho_Chi_Minh`; the end time must be later than the start time.
+- `startingPlaceId` must resolve to a known catalog or travel-matrix location.
+- Unknown fields and a budget value inconsistent with `budgetMode` return `400`.
+
+Responses:
+
+- `201`: candidate proposal is ready; response includes a `runId` and 8–12 candidates.
+- `200`: a time/tool limit was reached after a best available result was produced; response includes a red warning and the best available draft.
+- `400`: malformed JSON, unknown properties, invalid dates/times, or invalid `budgetMode`.
+- `401`: no session.
+- `403`: group mode requested without a valid active group membership.
+- `404`: starting place is unknown.
+- `422`: a completed candidate search found fewer than 8 eligible candidates; no place may be invented to fill the list. If a limit stops an incomplete search first, return the limit response with the best schema-valid result, or an explicit failure if none exists.
+- `502` or `503`: the model provider failed or was unavailable before a usable candidate result existed. Return an explicit error; do not fabricate a successful draft.
+
+Successful candidate response:
+
+```json
+{
+  "runId": "run-opaque-id",
+  "status": "awaiting_candidate_confirmation",
+  "candidates": [
+    {
+      "placeId": "place-123",
+      "scores": [
+        {
+          "travelerAlias": "traveler-1",
+          "score": 8,
+          "reason": "The catalog description and the member's stated interest both indicate a history focus."
+        }
+      ],
+      "suggestedTimeOfDay": "morning"
+    }
+  ],
+  "warning": null
+}
+```
+
+Candidate results contain exactly 8–12 distinct eligible places in an ordinary successful run. Each candidate has one score from 0 through 10 and one evidence-based sentence per current trip member. The shortlist contains no model-invented place or menu identifier.
+
+### `POST /agent/runs/{runId}/candidate-confirmations`
+
+Records the first human confirmation and starts schedule generation.
+
+Request:
+
+```json
+{
+  "selectedPlaceIds": ["place-123", "place-456"],
+  "pinnedPlaceIds": ["place-123"]
+}
+```
+
+Rules:
+
+- `selectedPlaceIds` contains 1–12 distinct IDs from this run's candidate proposal.
+- `pinnedPlaceIds` is a subset of `selectedPlaceIds`. Every pinned place must appear in the generated draft; every candidate omitted from `selectedPlaceIds` must not appear.
+- A place outside the candidate proposal returns `400`; this endpoint cannot add a candidate.
+- Confirmation is accepted once. A duplicate confirmation request does not start a second concurrent generation.
+
+Responses:
+
+- `200`: returns the unsaved schedule draft or the best draft with a limit warning.
+- `400`: malformed body, duplicate IDs, selected/pinned mismatch, or an ID not in this run's shortlist.
+- `401`: no session.
+- `403`: run owner is no longer a member of its group.
+- `404`: run does not exist or caller is not its owner.
+- `409`: candidates have already been confirmed or the run is in a terminal state.
+- `502` or `503`: provider failure before a usable schedule draft exists.
+
+The schedule is not built until this endpoint receives an accepted confirmation.
+
+On successful generation, the response contains `runId`, `status`, a schema-valid `draft`, `costSummary` from `compute_cost`, `repairRounds`, `toolCalls`, and `warning: null`. If a limit is reached, `status` is `limit_reached` and `warning` contains `severity: "red"`, the applicable warning code, and a user-safe message. The draft itself contains no cost fields.
+
+### `GET /agent/runs/{runId}`
+
+Returns the current run result to its owner.
+
+- `200`: run status, candidate proposal or schedule draft, repair count, and any warning.
+- `401`: no session.
+- `404`: run is missing or caller is not its owner.
+
+Run status values are `collecting_candidates`, `awaiting_candidate_confirmation`, `generating_schedule`, `draft`, `limit_reached`, and `failed`. A draft returned with `limit_reached` is not considered validated or saved.
+
+### Seven tool contracts
+
+Every tool is a backend JSON function with its own closed input schema. `runId` and the authenticated context are attached by the orchestrator and are not model-supplied arguments.
+
+| Tool | Model-supplied arguments | Result and rules |
+| --- | --- | --- |
+| `get_profile` | `{}` | Returns each current member's run-scoped alias, interests, and visited place identifiers. Never returns account IDs, names, email addresses, or unrelated profile fields. |
+| `search_places` | Optional category, district, price-level, and `openDuring` filters; bounded page size/cursor. | Returns only checked, active HCMC places eligible for planning, with verified hours and required menu/ticket data. Filters use the catalog's published category, district, and price-level values. At most 50 results per call. |
+| `get_menu` | `placeId` | Returns 3–8 checked menu items or tickets for that place, each with item ID, display name, and integer VND unit price. Unknown/ineligible place returns a tool error. |
+| `get_travel_time` | `fromPlaceId`, `toPlaceId` | Returns the precomputed motorbike travel duration in minutes. It does not call a live routing service or estimate a missing matrix value. |
+| `get_weather` | `startDate`, `endDate` (maximum 7 consecutive local dates) | Returns hourly rain probabilities and public-holiday information for the requested period from the configured weather/holiday data source. |
+| `compute_cost` | Schedule days/stops and item selections by run-scoped traveler alias, item ID, and quantity. No costs, prices, user IDs, group IDs, or budgets. | Deterministic backend code looks up prices and budget settings from the catalog and run context (session-bound group caps or the member-entered individual budget) and returns member and group totals plus over-limit indicators. It does not call a model. |
+| `validate_plan` | Schema-valid schedule days/stops/item selections. No costs, user IDs, group IDs, or client-supplied reference data. | Deterministic backend code returns `valid` and named V1–V5 violations using trusted session/context data. It does not call a model. The final Save still invokes F6 independently. |
+
+Tool execution rules:
+
+- Every tool validates argument types, required fields, ranges, IDs, list sizes, and unknown properties before reading data.
+- `get_profile`, `compute_cost`, and `validate_plan` use the authenticated run context, never an identity from model arguments.
+- `compute_cost` is the only source of computed money values. The model's own totals, estimates, or budget claims are not accepted or used by the backend.
+- `validate_plan` is not a substitute for the F6 Save-time validator. No run result can set a schedule's saved/shared status.
+- A malformed tool call is an explicit tool error and still consumes one tool call from the run budget.
+
+### Model output schemas
+
+The candidate proposal and schedule draft are validated against versioned JSON schemas before being displayed or passed to `validate_plan`.
+
+Candidate output requires:
+
+- 8–12 distinct `placeId` values from tool results.
+- For each place and each run-scoped traveler alias, an integer score from 0 through 10 and exactly one concise evidence-based sentence.
+- A supported suggested time-of-day value.
+- No extra properties, invented place/item IDs, cost totals, user IDs, group IDs, names, or emails.
+
+Schedule output requires:
+
+- The F6 schedule shape: dates, ordered stops, place IDs, local start/end times, and selected item IDs/quantities assigned to run-scoped traveler aliases.
+- Every place and item reference must have appeared in the current run's tool results; every place must be in the user-confirmed candidate set.
+- Every pinned candidate must appear and every removed candidate must be absent. A mismatch is treated as schema/reference failure and counts toward the repair limit.
+- No calculated totals, budget overrides, opening-hours values, outdoor/indoor values, travel durations, or weather values.
+- Unknown fields, invalid types, missing required fields, and invalid identifiers fail schema/reference validation before `validate_plan` is called.
+- Before handing the draft to F6, the backend maps run-scoped traveler aliases to current server-side member IDs; the model never supplies account identifiers.
+
+Schema-validation errors are shown to the model as repair feedback and count toward the repair-round limit. They are never passed to `validate_plan` as valid schedules.
+
+### Run limits and warnings
+
+- **Tool calls:** at most 12 invocations of the seven tools for one run, across candidate collection, schedule generation, and all repairs. Each attempted invocation counts, including malformed calls and tool errors. UI reads and the user's candidate confirmation do not count as tool calls.
+- **Repair rounds:** at most 2 model repair cycles across the complete run. A cycle is one model revision after the initial candidate/schedule output in response to schema or tool validation feedback. Candidate-stage and schedule-stage repairs share this same cap; every tool call within a repair cycle still counts toward the 12-call maximum.
+- **Execution time:** at most 90 seconds of active backend/model/tool execution for one run. The timer begins on `POST /agent/runs`, pauses while waiting for the user's candidate confirmation, and resumes on confirmation. Waiting time in the UI is excluded; all active time across both phases and repairs is included.
+- When a tool-call or time limit stops the run, return the best available candidate proposal or schema-valid schedule draft, set `status` to `limit_reached`, and include a visible red warning with code `TOOL_CALL_LIMIT` or `TIME_LIMIT`. If no usable result exists, return an explicit failure instead of a fabricated draft.
+- If two repairs do not produce a schema-valid and tool-validated schedule, return the best available draft with `status: "limit_reached"` and warning code `REPAIR_LIMIT`, including known violations.
+- A red-warning draft is always private and unsaved. The normal F6 Save validator must run on the final user-edited version before any sharing.
+- Limits are enforced in backend orchestration, not by prompt instructions or frontend timers.
+
+### Run log
+
+For each run, the backend records the run ID, owner reference, timestamps, status, model/provider identifier, tool name, exact validated tool arguments and result, call sequence, repair round, duration, and warning/violation codes.
+
+The owner account reference in `agent_runs` is an internal authorization field, not model context or a tool-log field. Exported tool logs must not contain API keys, session tokens, passwords, user names, email addresses, or direct account/group identifiers. If prompt/input data is retained for PA#3 evidence, it may contain only the trip request and permitted travel/profile data; access must be restricted. Tool logs must reflect actual executed calls, not model claims about calls.
+
+## Data
+
+### Records used or changed
+
+- `agent_runs`: opaque run ID, owner account reference, server-resolved group context, budget mode, run state, start/end times, accumulated active duration, tool-call count, repair-round count, and current result revision.
+- `agent_run_candidates`: run ID, eligible place ID, model scores/reasons, suggested time-of-day frame, and the user's confirmed/pinned selection.
+- `agent_run_drafts`: run ID, draft revision, schema-valid schedule JSON, validation summary, warning code, and creation time. Drafts remain private.
+- `agent_tool_calls`: run ID, sequence number, tool name, sanitized arguments/result, repair round, duration, and outcome.
+- Canonical profile, catalog, group-budget, travel-matrix, weather, and holiday data are read-only tool inputs. The run never writes or mutates them.
+
+### Invariants
+
+- Tool access is limited to the seven names and schemas in this document; no direct database, filesystem, network, or arbitrary code tool is exposed to the model.
+- The model receives no account/group identity or direct personal identifiers; tool execution still uses trusted session context.
+- No schedule is generated before candidate confirmation, and no agent draft is shared before F6 Save succeeds.
+- All model output is schema-validated before display or validation-tool execution.
+- Only `compute_cost` supplies computed monetary values. A model-provided cost is invalid output.
+- Tool call and repair counters are monotonic within a run and cannot be reset by retrying an HTTP request.
+- No incomplete model/provider failure is silently represented as a successful completed plan.
+
+### Partial failure and concurrency
+
+- If candidate data is insufficient, return `422 insufficient-candidates`; do not invent places to reach 8.
+- If the model provider fails before a usable draft exists, mark the run `failed` and return `502`/`503`; do not return a success-shaped empty plan.
+- If the provider fails after a usable draft exists, return that draft only if a tool/time/repair limit was reached. Otherwise mark the run failed, preserve the private result for diagnosis, and show an explicit provider error.
+- If a tool's authoritative data source is unavailable, do not substitute fabricated/default data. Return a tool error and count the attempted call.
+- Duplicate candidate confirmations do not start parallel model runs. Return `409` unless returning the already completed run result is safe.
+- Concurrent tool calls increment the run counter atomically; the thirteenth attempted call is rejected without executing the tool.
+- If group membership changes while waiting for confirmation, re-check it before continuing. A removed member cannot resume the run.
+- A failed run or a limit warning never modifies group-shared schedules.
+
+## Errors
+
+| Condition | What the user sees | System behavior |
+| --- | --- | --- |
+| No session or expired session | “Please sign in to plan a trip.” | Return `401`; do not create a run or invoke a tool. |
+| Caller lacks active group membership | “You no longer have access to this group.” | Return `403`; do not expose group profiles, budgets, or run data. |
+| Invalid trip input or tool arguments | “Check the trip details and try again.” | Return `400`; reject before tool execution. Invalid model tool calls consume the call budget and receive an explicit tool error. |
+| Fewer than 8 eligible places are available | “Not enough verified places match these dates and filters.” | Return `422`; do not invent or bypass candidate checks. |
+| User confirms a place not in this run's candidate list | “Refresh the candidate list before continuing.” | Return `400`; no schedule generation starts. |
+| Candidate confirmation has already been accepted | “This run has already continued.” | Return `409`; do not start a duplicate generation. |
+| Model output does not match the required schema | “The agent could not produce a usable draft.” | Count a repair round and validate nothing until schema-correct; after limits, return the best valid draft or explicit failure. |
+| Tool-call limit reached | Red warning: “Planning stopped after reaching the tool-call limit.” | Return best available draft with `TOOL_CALL_LIMIT`; do not invoke call 13. |
+| Execution-time limit reached | Red warning: “Planning stopped after reaching the time limit.” | Return best available draft with `TIME_LIMIT`; stop model/tool work. |
+| Two repairs do not resolve validation issues | Red warning: “The agent could not resolve all plan issues.” | Return best available draft with `REPAIR_LIMIT` and known violations; do not share. |
+| Model provider unavailable | “The planning service is temporarily unavailable.” | Return `502`/`503` and mark failed unless a specified execution limit has produced a best draft. |
+| Required tool data unavailable | “Travel data is temporarily unavailable.” | Return explicit tool/run failure; do not fabricate a tool success. |
+| Unknown run or run belongs to another user | “This planning run is unavailable.” | Return `404`; do not reveal another member's run. |
+
+## Acceptance
+
+### AC1 — Real model runs only on the backend
+
+Given a valid authenticated request,
+when a run is started in the deployed environment,
+then the backend calls the configured real model,
+the browser bundle contains no provider key,
+and no model request is made directly by the browser.
+
+### AC2 — Tool-only data access
+
+Given the model requests place/profile/travel/weather data,
+then the backend serves data only through the seven registered tools,
+rejects an unregistered tool name or unknown argument,
+and never provides direct database or whole-catalog access.
+
+### AC3 — Session-bound tools
+
+Given a model tool call containing a forged `userId`, `accountId`, or `groupId`,
+then the backend rejects the extra argument and executes no tool with that identity.
+
+Given a valid group run,
+then each tool uses the run's server-resolved session owner and active group, not a model-selected identity.
+
+### AC4 — Candidate scoring and first confirmation
+
+Given enough eligible places,
+when candidate collection completes,
+then it returns 8–12 distinct verified places with one 0–10 score and one evidence-based sentence for each member/place pair.
+
+Before candidate confirmation, no itinerary schedule is generated.
+
+After confirmation, every pinned place appears in the draft and no removed place appears.
+
+### AC5 — All seven tools are constrained and useful
+
+Given valid tool arguments, each tool returns only the data described in its contract.
+
+Given missing hours/menu eligibility, `search_places` never offers that place as a candidate.
+
+Given an unknown place/item or missing matrix entry, the relevant tool returns an explicit error rather than invented data.
+
+### AC6 — Money comes only from code
+
+Given a schedule with menu item IDs and quantities,
+when `compute_cost` is called,
+then backend code calculates per-member and group totals from authoritative catalog prices and session-bound budgets.
+
+Given the model returns a `totalCost`, cost estimate, or budget override,
+then the field is rejected by schema validation and never used as a computed total.
+
+### AC7 — Schema before validation
+
+Given malformed or schema-invalid model output,
+then it is never passed to `validate_plan`.
+
+Given schema-valid output,
+then it is passed to the tool validator as structured JSON.
+
+### AC8 — Repair round cap
+
+Using a fake model with no network, test that the initial attempt plus at most 2 repair cycles occur; a third repair is never requested, and an unresolved result returns `REPAIR_LIMIT` with the best available draft and known violations.
+
+### AC9 — Tool-call cap
+
+Using a fake model with no network, test that 12 tool invocations may execute and the thirteenth attempt is rejected without execution; invalid calls and tool errors also consume the limit.
+
+### AC10 — Active execution timeout
+
+Using a fake model/tool clock with no network, test that active execution stops at 90 seconds, returns the best available draft with `TIME_LIMIT` and a visible red-warning state, and pauses the timer while awaiting candidate confirmation.
+
+### AC11 — Candidate shortage and empty states
+
+Given no eligible places or fewer than 8 eligible candidates,
+then the agent returns `422 insufficient-candidates`, invents none, and does not create an itinerary.
+
+Given an unknown run ID or a run owned by another user,
+then its content is not returned.
+
+### AC12 — Provider failure is explicit
+
+Using a fake provider that fails before any usable result,
+then the run returns `502` or `503`, is marked failed, and does not return a success-shaped empty draft.
+
+### AC13 — Red warning does not bypass Save validation
+
+Given a draft returned with any limit warning,
+when the owner submits it to Save,
+then F6 revalidates the final revision; the warning never changes the validation result or shares the draft by itself.
+
+### AC14 — Privacy and run log
+
+Given a complete run,
+then its tool log reflects actual tool calls, call order, repair rounds, outcomes, and durations,
+contains no names, emails, credentials, or session tokens,
+and the model receives no account/group IDs.
+
+## Constraints
+
+- Follow the existing ASP.NET Core and backend configuration patterns; do not expose a model key through React, `VITE_*`, `NEXT_PUBLIC_*`, or any browser-delivered configuration.
+- Provider and model selection remain configurable on the backend. The chosen provider/model, plan-cost estimate, and calculation must be documented in the project README and AI log before claiming a live deployment.
+- Model calls and tools together must complete within 90 seconds of active run time; there are at most 12 tool invocations and 2 repair rounds per run.
+- A limit warning is a draft status, not proof of validity, and never bypasses F5 confirmations or F6 Save validation.
+- Automated tests use fake models and deterministic tool/data fixtures; tests make no real model or weather network calls.
+- Keep tool schemas, model output schemas, and argument validation versioned and strict. Do not silently coerce invalid arguments or supply success-shaped defaults.
