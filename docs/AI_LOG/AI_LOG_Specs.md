@@ -63,3 +63,28 @@
 - **How we found the problem:** Compared the user-provided F4 requirement with the brief's seven tools and fallback orchestration, the final rubric's R1/R2/R4/R5 definitions, and PA#3 criterion 2. Documentation only; no model call or executable test was run.
 - **Evidence:** `docs/Specs/feature-4-agent-through-seven-tools.md`; source references `Brief.md`, `Final.md`, `docs/PA/PA_3.md`, and `README.md`. No commit or PR has been created for this task.
 - **Led to rules-file line:** none.
+## 2026-12-03 — F1 dataset inspection and design recommendations
+
+- **Tool / model:** Codex / GPT-6.
+- **Part of the work:** F1 specification preparation; no feature specification or implementation written yet.
+- **Task given:** Inspect the newly supplied atp-data-export, recommend a separation between public browsing and planning eligibility, and reconsider the existing API for PA3. The user permits a deliberate old-API change if needed and selected public catalog access.
+- **Sources read:** atp-data-export/README.md and all three JSON data files; PA3 rubric and product brief under knowledge/project; existing Places contract/model and F2/F4 specifications.
+- **What the assistant produced:** Read-only structural data analysis found 150 unique place IDs, 602 menu entries, 12 categories, 20 district labels, complete weekday-hours objects, nonnegative integer ticket/menu prices, at least one menu entry per place, no orphan/duplicate item IDs, and a 150-by-150 travel-time matrix with matching IDs. Counted 30 one-item and 16 two-item places, 84 split-opening weekday entries and 49 overnight-opening entries. Identified absent photo fields, absent dataset manifest, optional English names/notes, and absent verified/publication flags. Proposed a shared public catalog with explicit computed planning eligibility and reasons, while tools/manual selection always require eligibility; proposed dataset string IDs and a reviewed in-place API migration rather than a silent contract break. These remain recommendations awaiting the user's review.
+- **Changed:** TODO(human)
+- **Rejected:** TODO(human)
+- **How we found the problem:** Parsed the supplied JSON locally and compared it with its PO README, which permits attractions with at least one item, defines extended-hour closing times and warns that ticket prices already appear in menu items. F4 currently says get_menu returns 3–8 entries without that exception; this cross-spec issue is reported, not silently changed. No freshness policy or real-world venue verification was invented. No tests, contract, dataset, API code or existing spec was modified.
+- **Evidence:** Local atp-data-export/README.md, places.json, menu_items.json and travel_time_matrix.json. SHA256: places.json b2ef9a68dfea5e76dc16f535cecaf60f80e956f94b5debb6eba4499e729c6730; menu_items.json 39614f40b9ee016cd1ba3cf79878c4f6db7780c322bb644f7c0c4f0db355a26c; travel_time_matrix.json 9a00dd2ccc3e06c3c570f0761e1c9503e12f9b0cb90346dfef3d80eb08be7a46. The supplied export is currently untracked; no publication/commit is claimed.
+- **Led to rules-file line:** none.
+
+## 2026-12-03 — F1 specification draft after dataset review
+
+- **Tool / model:** Codex.
+- **Part of the work:** F1 public catalog search and details specification.
+- **Task given:** Follow the PO's minimum-one menu clarification, explain extended opening hours and photo requirements, use supplied coordinates, and write F1 using the reviewed design direction.
+- **Sources read:** Repository AGENTS.md; atp-data-export/README.md and the previously inspected JSON export; knowledge/project product brief, final feature table and PA3/PA5 rubrics; existing F2/F4/F6 specifications and PA2 Places contract. Existing specification headings guided the document structure.
+- **What the assistant produced:** docs/Specs/feature-1-places-search-and-details.md, a draft for team review covering anonymous browse/detail/filter routes, source string IDs, dataset filters, stable pagination, browse versus planning eligibility, minimum-one menu/ticket handling, midnight carry-over, source coordinates, photo gaps, error responses and acceptance criteria. The proposed breaking API transition explicitly requires a later contract revision before tests/code changes. Clarified safe representation of an unusable menu rather than exposing invalid prices or treating a partial menu as valid.
+- **Changed:** TODO(human)
+- **Rejected:** TODO(human)
+- **How we found the problem:** Compared the PO README with the brief/rubrics and current specifications. Recorded the F4 universal 3–8 menu wording as a cross-spec follow-up, kept F6's same-day stop rule separate, and left actual venue photos as an open delivery item. Reviewed the document for heading consistency, eligibility/response consistency and fixed-date overnight examples. No API, contract, existing specification, dataset or test was modified; no executable quality checks were run for this documentation-only change.
+- **Evidence:** Local docs/Specs/feature-1-places-search-and-details.md on spec/feat-1; source photo requirements in knowledge/project/ai-travel-planner-brief.vi.md section 4.1 and knowledge/project/pa5-rubric.vi.md criterion 2. No commit or PR has been created for this task.
+- **Led to rules-file line:** none.
