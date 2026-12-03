@@ -1,5 +1,18 @@
 # AI-LOG — Feature specifications
 
+## 2026-12-03 — Five F10 feature specifications
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Part of the work:** Five separate specifications for F10 posts and travel companions.
+- **Task given:** Specify (1) member moment posts with likes/comments, (2) business promotions hidden until admin approval and never sent to the agent, (3) opt-in-only companion discovery, (4) advisory AI match scores that do not create a connection, and (5) distinct block and report actions.
+- **Sources read:** `Brief.md` section 4 scope items 9–10 and out-of-scope constraints; `Final.md` feature F10 and P3; PA#4 criterion 3 and PA#5 criterion 2; F2 account/profile and F4 agent privacy specifications; repository `AGENTS.md` and `README.md`.
+- **What the assistant produced:** Five separate draft specifications: `docs/Specs/feature-10-1-moment-posts-and-interactions.md`, `docs/Specs/feature-10-2-business-promotions-approval.md`, `docs/Specs/feature-10-3-companion-discovery-opt-in.md`, `docs/Specs/feature-10-4-ai-companion-match-scores.md`, and `docs/Specs/feature-10-5-blocking-and-reporting.md`. They define the role-specific contracts, visibility/consent boundaries, errors, data, limits, and runnable acceptance criteria.
+- **Changed:** The user reviewed all five specifications and said they were all OK; no changes were requested.
+- **Rejected:** No private messaging, automatic connection, paid promotion, personalized feed, media upload, or unapproved/approved promotional content in any F4 agent input was specified.
+- **How we found the problem:** Mapped each requested behavior to the brief's F10 scope and P3's approval/agent-exclusion gate, while preserving F2 session identity and F4 model data minimization. Documentation only; no implementation or executable tests were performed.
+- **Evidence:** The five files listed above. Source references: `Brief.md`, `Final.md`, and the F2/F4 specifications.
+- **Led to rules-file line:** none.
+
 ## 2026-12-03 — Accounts, profile, and your places specification
 
 - **Tool / model:** Copilot SDK / VS Code coding assistant.
