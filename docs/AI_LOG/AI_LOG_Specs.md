@@ -12,6 +12,19 @@
 - **Evidence:** Local specification `docs/Specs/feature-2-accounts-profile-your-places.md`, specifically the **In** scope item “Check in at a catalog place,” the **Check-ins** contract, and acceptance criteria AC6–AC9.
 - **Led to rules-file line:** none.
 
+## 2026-12-03 — Collaborative schedule editing specification (F8)
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Part of the work:** Feature specification for F8, editing a saved group schedule together.
+- **Task given:** Specify how two accounts can edit one schedule without silently overwriting each other's changes, grounded in Brief 4.7, PA#5 criterion 2, and H3.
+- **Sources read:** `Brief.md` section 4 scope item 7 and its cut order; `Final.md` feature F8, H3, and PA#5 criterion 2; F6 validator specification.
+- **What the assistant produced:** Draft `docs/Specs/feature-8-collaborative-schedule-editing.md`, defining group-member access, a revision-checked shared working copy, stale-write warnings and recovery, request retry behavior, polling, error responses, limits, and PostgreSQL-backed acceptance criteria. Updated F6 wording so collaborative working copies remain subject to the same Save-time validator and do not replace the visible schedule before a successful Save.
+- **Changed:** At the user's request, removed the redundant `hasUnsavedChanges` response field from the F8 working-copy examples. The `savedRevision` and `workingRevision` fields remain for saved-state tracking and concurrency control.
+- **Rejected:** No automatic merge, private-draft sharing, chat/presence feature, or realtime dependency; stale updates are rejected and must be explicitly reviewed and reapplied.
+- **How we found the problem:** Compared the two-account/no-silent-overwrite requirement with F5's pre-Save privacy, F6's revision and Save contract, and H3's requirement to validate user-changed schedules again at Save. Documentation only; no implementation or executable tests were performed.
+- **Evidence:** `docs/Specs/feature-8-collaborative-schedule-editing.md` and the F6 cross-reference in `docs/Specs/feature-6-backend-validator.md`; source references `Brief.md` and `Final.md`.
+- **Led to rules-file line:** none.
+
 ## 2026-12-03 — Backend schedule validator specification (F6)
 
 - **Tool / model:** Copilot SDK / VS Code coding assistant.
