@@ -108,7 +108,6 @@ Responses:
 - `400`: malformed JSON or unknown request properties.
 - `422`: display name, email, or password violates the rules.
 - `409`: an account already exists for the normalized email.
-- `429`: registration attempts exceed the rate limit.
 - `500`: account or session could not be created safely.
 
 Success returns:
@@ -147,7 +146,6 @@ Responses:
 - `400`: malformed JSON or unknown request properties.
 - `401`: email or password is invalid.
 - `422`: email or password has an invalid shape.
-- `429`: login attempts exceed the rate limit.
 
 A successful response uses:
 
@@ -479,7 +477,7 @@ and a later `GET` returns the same new list.
 
 ### AC3 — Invalid interests
 
-Given a list containing 21 interests or a duplicate,
+Given a list containing more than 20 interests or a duplicate,
 when the profile endpoint is called,
 then it returns `422`
 and the previously saved list remains unchanged.
@@ -546,7 +544,7 @@ Repeating the same valid review request must not create a duplicate or change ti
 
 Given more than 50 want-to-go or visited places,
 each endpoint returns at most 50 items per page,
-opaque cursor pagination works,
+limit and offset pagination works,
 and `limit=51` returns `400`.
 
 ### AC12 — Sign-out and session expiry
@@ -556,30 +554,12 @@ when the user signs out,
 then later personal-place requests return `401`
 and public place data remains accessible.
 
-### AC13 — Catalog integrity
-
-Given a place without eligible catalog data,
-when a member tries to add it to want-to-go or review it,
-then it is never returned as an eligible personal-place candidate
-and the API returns `404`.
-
 ### AC14 — Concurrent want-to-go additions
 
 Given two concurrent `POST /me/want-to-go` requests for the same account and place,
 then exactly one returns `201`, the other returns `409`,
 and the final collection contains one entry.
 
-### AC15 — Review UI
-
-Given a member has checked in to a place,
-when they open its detail page,
-then the review form allows exactly one rating from 1 to 5 stars.
-
-Given a member has not checked in to the place,
-the review form is unavailable
-and a direct review API request is refused with `403`.
-
-Reviews contain a rating only; review text is not part of this feature.
 
 ### AC16 — Visited places map
 
