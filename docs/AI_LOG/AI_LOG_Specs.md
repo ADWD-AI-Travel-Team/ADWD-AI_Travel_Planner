@@ -218,3 +218,68 @@
 - **How we found the problem:** Compared the existing PA2-style four-check workflow with PA3/PA4 requirements for fresh real-model output and the missing local evaluator/weather bundle. Reviewed output isolation, secrets/fork handling, complete-request coverage, no production publication and fake-versus-live evidence boundaries. No script, workflow, existing spec, test, dependency, dataset or protection change; no executable quality checks or model calls were run.
 - **Evidence:** Local docs/Specs/feature-11-agent-cli-and-evaluation-gate.md on spec/feat-11. No commit, push, PR, merge, cost measurement, evaluator execution or CI result performed/claimed by the assistant.
 - **Led to rules-file line:** none.
+
+## 2026-12-04 — Local Vietnamese specification reading copies
+
+- **Tool / model:** Codex.
+- **Part of the work:** Learning documentation for the existing feature specifications.
+- **Task given:** Provide Vietnamese versions of every specification in docs/Specs and store them under knowledge.
+- **Sources read:** AGENTS.md, all 15 docs/Specs Markdown files and the existing specification AI log; checked that knowledge is already ignored by Git.
+- **What the assistant produced:** Fifteen Vietnamese reading adaptations in knowledge/Specs, with a Vietnamese index/glossary, links to English sources, source fingerprints and unchanged fenced technical examples. Repeated prose is consolidated; these are explanatory reading copies rather than line-by-line translations. English specifications remain authoritative. Draft/proposed states, cross-spec reconciliation issues and F11 pending verification are retained.
+- **Changed:** TODO(human)
+- **Rejected:** TODO(human)
+- **How we found the problem:** Reviewed source-to-copy coverage and acceptance identifiers, preserved original code examples, checked local links/UTF-8 and corrected a PowerShell pipe encoding issue detected during inspection. No source specification, application, test, dependency, workflow or ignore rule changed. No executable application quality checks were needed for these local reading documents.
+- **Evidence:** Local ignored knowledge/Specs/README.md and 15 matching *.vi.md files. The files are not committed or pushed; no commit or PR was created for this task.
+- **Led to rules-file line:** none.
+
+## 2026-12-05 — Vietnamese odd-feature spec and operation-contract review drafts
+
+- **Tool / model:** Codex.
+- **Part of the work:** Local review drafts for F1, F3, F5, F7, F9 and F11 before approval of English changes.
+- **Task given:** Restructure the six Vietnamese specs using the agreed template plus Dependencies / Integration and Decisions / Open Questions; separate each API operation into a Request / Responses / Errors / Lists / Retries / Versions contract. Use Nhan as feature owner and wait for review before changing English specifications/contracts.
+- **Sources read:** AGENTS.md; the existing English F1/F3/F5/F7/F9/F11 specs and PA2 Places contract; current Vietnamese reading copies and prior review decisions. Existing dirty AI log content was preserved.
+- **What the assistant produced:** Six ten-section Vietnamese specs in ignored knowledge/Specs; 24 unique HTTP-operation drafts and two CLI-command drafts in knowledge/contract/endpoints; shared schema/business-rule references and a contract review index. Replaced the former multi-endpoint local F1 draft with migration-only notes. Marked newly concrete wire fields, type mappings, integration guards and unresolved official evaluator details as proposals/open questions rather than approved behavior. HTTP and CLI contracts distinguish applicable headers/statuses from process exit behavior.
+- **Changed:** TODO(human)
+- **Rejected:** TODO(human)
+- **How we found the problem:** Checked the new structure against all source acceptance identifiers and reviewed shared ownership so F5/F7 reuse draft/Save contracts instead of defining competing APIs. Preserved observability and evaluation rules in shared references. Local document checks verified section order, happy-path numbering, unique operations, response/error status coverage, relative links/anchors and UTF-8. No executable application checks, live model calls, dependency, migration, workflow, protection or implementation changes were performed. These drafts still require human/content review and are not claimed implementation-ready in pending areas.
+- **Evidence:** Local ignored knowledge/contract/README.md, six Vietnamese spec paths and 26 operation/command documents. English docs/Specs and docs/contract have no task diff. No commit, push, PR or merge was performed.
+- **Led to rules-file line:** none.
+
+## 2026-12-05 — Falsifiable acceptance examples for Vietnamese odd-feature specs
+
+- **Tool / model:** Codex.
+- **Part of the work:** Acceptance sections of the local Vietnamese F1/F3/F5/F7/F9/F11 review drafts.
+- **Task given:** Replace vague acceptance descriptions with concrete scenarios that can fail, following the user's examples of exact arithmetic, preserved failure state and concurrent-request outcomes.
+- **Sources read:** AGENTS.md; all six current Vietnamese Acceptance sections; the existing per-operation/shared contracts and prior design decisions; supplied dataset counts and optional-field values used in F1 examples; the existing AI log.
+- **What the assistant produced:** Rewrote 55 numbered AC groups with controlled initial fixtures, explicit requests/actions, exact IDs/amounts/times/statuses where defined, and assertions about persisted/private/shared state. Included simultaneous cap writes and Save/report retries, fixed pagination, code-only costs, SLO sample/boundary arithmetic, provider/scorer failure injection and actual Required-check evidence conditions. Official F11 schemas and unresolved integration status mappings remain explicitly conditional rather than invented.
+- **Changed:** TODO(human)
+- **Rejected:** TODO(human)
+- **How we found the problem:** The previous ACs listed coverage topics without consistently specifying observable outcomes. Compared revised cases with the draft contracts, checked fixture totals and supplied dataset facts, and verified all changes in the six files are confined to Acceptance while AC numbering remains contiguous. No English spec, API contract, assertion in executable tests, validator, implementation, dependency or workflow changed; no application tests or live model/evaluator/CI runs were performed.
+- **Evidence:** Local ignored knowledge/Specs/feature-{1,3,5,7,9,11}-*.vi.md files, with 11/10/9/9/8/8 numbered AC groups respectively. Documentation checks passed; no commit, push, PR or merge performed.
+- **Led to rules-file line:** none.
+
+## 2026-12-05 — Concise Vietnamese acceptance criteria before English review
+
+- **Tool / model:** Codex.
+- **Part of the work:** Acceptance wording for the six odd-numbered feature review drafts.
+- **Task given:** Express acceptance as concise observable pass/fail conditions, revising Vietnamese F1/F3/F5/F7/F9/F11 before any English conversion; work on a spec/contract branch.
+- **Sources read:** AGENTS.md; current branch/status; the six Vietnamese Acceptance sections and their reviewed contract context; existing specification AI log.
+- **What the assistant produced:** Reused docs/odd-features-contract-review, already created for this work. Replaced the 55 long AC groups with short behavior/outcome criteria, retaining exact examples for filters, time boundaries, budgets, conflicts, retries and metrics. Preserved the earlier fixture/procedure details separately in ignored knowledge/test-plans/odd-features-acceptance-details.vi.md as non-authoritative draft test notes. Explicitly distinguished a failed criterion from permission to waive requirements, and kept F11 official-format prerequisites pending.
+- **Changed:** TODO(human)
+- **Rejected:** TODO(human)
+- **How we found the problem:** The user clarified that the previous wording resembled a test plan rather than feature acceptance. Compared pre/post files to confirm that only Acceptance changed in the six specs, checked contiguous AC identifiers, local links and UTF-8, and verified no task changes in English docs/Specs or docs/contract. No application check, executable test, model call, CI/dependency or implementation change was performed.
+- **Evidence:** Local ignored knowledge/Specs files with 11/10/9/9/8/8 criteria, the linked local test-plan notes and branch docs/odd-features-contract-review. No commit, push, PR or merge performed.
+- **Led to rules-file line:** none.
+
+## 2026-12-05 — English odd-feature specs and separate operation contracts
+
+- **Tool / model:** Codex.
+- **Part of the work:** Replace English F1/F3/F5/F7/F9/F11 specifications with the reviewed structure and concise acceptance criteria; add their referenced English contract drafts.
+- **Task given:** Continue on the spec/contract branch, translate the reviewed Vietnamese version into English, replace the six older specs, keep review work open and provide a commit name without automatically committing, pushing or opening a PR.
+- **Sources read:** AGENTS.md and AI-PERMISSIONS.md; current branch/status; six Vietnamese review specs and per-operation/shared contract drafts; existing English odd-feature specs, PA2 Places contract and prior review decisions; existing AI log, whose prior uncommitted entries were preserved.
+- **What the assistant produced:** Replaced six docs/Specs files with the ten-section template, owner Nhan, dependency/decision sections and 55 concise observable acceptance criteria. Added 24 HTTP-operation and two CLI-command contracts under docs/contract/endpoints, with shared schemas, observability/evaluation rules, a PA2 migration record and an English index. Contracts retain explicit proposals/open questions for cross-feature mappings and official evaluator compatibility. Existing PA2 contract/code/tests and even-feature specs were not rewritten.
+- **Changed:** TODO(human)
+- **Rejected:** TODO(human)
+- **How we found the problem:** Verified section order, AC counts, happy-path numbering, unique method/path pairs, response/error status coverage, relative links/anchors, English prose, UTF-8 and whitespace across 37 English documents. Inspection caught PowerShell pipe punctuation substitutions; corrected those before the checks passed. These are document checks, not executable API/agent tests. No application, test, dependency, migration, workflow, branch-protection or deployment change and no live model/evaluator call was made.
+- **Evidence:** Working tree on docs/odd-features-contract-review; six docs/Specs/feature-{1,3,5,7,9,11}-*.md files and docs/contract/README.md with 26 operation/command links. Documentation checks passed. No commit, push, PR or merge was performed; no future CI or implementation success is claimed.
+- **Led to rules-file line:** none.
