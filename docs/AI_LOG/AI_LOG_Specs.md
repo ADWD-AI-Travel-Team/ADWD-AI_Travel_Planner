@@ -1,5 +1,18 @@
 # AI-LOG — Feature specifications
 
+## 2026-12-05 — Architecture document and requested specification removals
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Part of the work:** Architecture documentation and recording requested removals.
+- **Task given:** “Design architecture me my project. and write into file md.” Follow-up: record this prompt and the changed/rejected items based on the user's removals, then rearrange `docs/ARCHITECTURE.md`.
+- **Sources read:** `README.md`, `AGENTS.md`, `AITravelPlanner.sln`, current WebApi startup and Places flow, project files and architecture tests, current architecture document, and related F4–F7 specifications.
+- **What the assistant produced:** Created an initial architecture draft in `docs/ARCHITECTURE.md`. The retained version covers the system context, project layers, trust boundaries, planning and Save flows, persistence, security, CI, and deployment.
+- **Changed:** Reorganized the remaining architecture sections into a continuous numbered sequence after the user removed sections from the initial draft. Recorded that the user requested removal of the F4 candidate-confirmation endpoint and related behavior.
+- **Rejected:** Sections absent from the current architecture draft were not restored: the separate current-implementation walkthrough, target feature-module inventory, CLI/evaluation architecture, testing architecture, architecture-decision list, and unresolved-question list. No reason for omitting these sections was inferred. The attempted cross-spec removals in F4–F7 were undone; those specs currently retain candidate-confirmation behavior, so no such removal is claimed as applied.
+- **How we found the problem:** Compared the current architecture headings and contents with the earlier draft, inspected the project structure and current implementation, and checked the current F4–F7 references. Documentation only; no code, tests, migrations, or runtime configuration were changed.
+- **Evidence:** `docs/ARCHITECTURE.md`, `docs/Specs/feature-4-agent-through-seven-tools.md`, `docs/Specs/feature-5-human-confirmations-and-private-drafts.md`, `docs/Specs/feature-6-backend-validator.md`, and `docs/Specs/feature-7-manual-planning.md`.
+- **Led to rules-file line:** none.
+
 ## 2026-12-03 — Five F10 feature specifications
 
 - **Tool / model:** Copilot SDK / VS Code coding assistant.
