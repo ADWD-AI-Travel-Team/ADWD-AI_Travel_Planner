@@ -25,14 +25,18 @@ Happy path:
 
 ## Contract
 
-- [POST /schedules/{scheduleId}/problem-reports](../contract/endpoints/f9-create-problem-report.md)
-- [GET /problem-reports/{reportId}](../contract/endpoints/f9-get-problem-report.md)
-- [GET /schedules/{scheduleId}/problem-reports](../contract/endpoints/f9-list-problem-reports.md)
-- [GET /planning-sessions/{id}/events](../contract/endpoints/f9-session-events.md)
-- [GET /agent/runs/{runId}/events](../contract/endpoints/f9-run-events.md)
-- [POST /planning-sessions](../contract/endpoints/f9-open-planning-session.md)
+Detailed contracts are deferred until database and feature review is complete.
+The former draft contract files were removed during documentation cleanup; this
+does not waive existing feature behavior or modify the approved PA2 contract.
 
-Each operation has one Request / Responses / Errors / Lists / Retries / Versions document. Shared or externally owned operations are referenced rather than redefined here. [Shared schemas and business rules](../contract/shared-schemas.md) apply.
+Planned operations to specify later:
+
+- POST /schedules/{scheduleId}/problem-reports
+- GET /problem-reports/{reportId}
+- GET /schedules/{scheduleId}/problem-reports
+- GET /planning-sessions/{id}/events
+- GET /agent/runs/{runId}/events
+- POST /planning-sessions
 
 ## Data
 
@@ -44,7 +48,7 @@ observations, not verified venue corrections. Collector failure remains visible
 and recoverable rather than discarding committed events or rolling back valid
 Save solely for an external collector. Proposed telemetry/alert retention is at
 least 30 days with evidence export before expiry; this does not authorize deletion.
-Use [observability rules](../contract/observability-rules.md) for complete
+Use observability rules (detailed contract deferred) for complete
 span/metric/SLO definitions, separate active time from wall time and unknown costs
 from measured zero. Sensitive references stay in access storage, not metric labels.
 
@@ -62,7 +66,7 @@ These describe storage responsibility/invariants, not proof that the current sch
 | Application store failure before commit | Safe failure | No report/event orphan or fake success |
 | SLO missed with enough samples | Firing alert/history | Actual delivery evidence, not just configured rule |
 
-Exact bodies/headers/status/type or CLI exit semantics belong to the linked operation contracts. Do not invent a conflicting error policy here.
+Detailed request/response contracts and final error mappings are deferred. Existing behavioral requirements in this specification remain in force; do not invent conflicting semantics.
 
 ## Acceptance
 

@@ -283,3 +283,133 @@
 - **How we found the problem:** Verified section order, AC counts, happy-path numbering, unique method/path pairs, response/error status coverage, relative links/anchors, English prose, UTF-8 and whitespace across 37 English documents. Inspection caught PowerShell pipe punctuation substitutions; corrected those before the checks passed. These are document checks, not executable API/agent tests. No application, test, dependency, migration, workflow, branch-protection or deployment change and no live model/evaluator call was made.
 - **Evidence:** Working tree on docs/odd-features-contract-review; six docs/Specs/feature-{1,3,5,7,9,11}-*.md files and docs/contract/README.md with 26 operation/command links. Documentation checks passed. No commit, push, PR or merge was performed; no future CI or implementation success is claimed.
 - **Led to rules-file line:** none.
+
+## 2026-12-05 - F1 incremental database design and menu-rule alignment
+
+- **Tool / model:** Codex.
+- **Part of the work:** Feature-by-feature database design, starting with F1 only.
+- **Task given:** Explain each feature's storage needs, accumulate proposed tables/fields in one Markdown document, and resolve or identify decisions and cross-spec inconsistencies before continuing to another feature.
+- **Sources read:** AGENTS.md and AI-PERMISSIONS.md; current F1 spec and list/detail/filter contracts, shared API rules and migration proposal; F4 menu contract and related feature integration sections; knowledge/project brief/feature requirements; atp-data-export README and places/menu/matrix structures; current Domain, project references and WebApi catalog configuration; PostgreSQL official constraint/locking documentation.
+- **What the assistant produced:** Added docs/database/schema.md with F1 requirements-to-storage mapping, ten proposed table dictionaries, ERD, keys/types/nullability, derived API projections, opening-day/extended-minute examples, read/import transaction boundaries, initial index candidates, decision statuses and future implementation checks. Explicitly separated existing product rules from storage proposals and API schemas from database schemas. Linked the design from F1 and the contract index. Aligned F4 get_menu with the existing PO attraction minimum-one exception without changing the PA2 contract or executable tests.
+- **Changed:** TODO(human)
+- **Rejected:** TODO(human)
+- **How we found the problem:** Existing shared schemas describe wire objects rather than persistent tables. Inspection found no DbContext, EF/Npgsql package or migration to treat as implemented storage. Found and corrected the F4 universal 3-8 menu wording using the PO README. Local document verification passed for ten table dictionaries, thirteen sections, relative links and UTF-8; independently checked 150 places, 602 unique menu item IDs, valid place associations, twelve categories and twenty district labels. git diff --check passed. These are documentation/data checks, not executed API/database/CI tests.
+- **Evidence:** docs/database/schema.md, docs/Specs/feature-1-places-search-and-details.md, docs/Specs/feature-4-agent-through-seven-tools.md and docs/contract/README.md on docs/odd-features-contract-review. No application/test/dependency/workflow changes, migrations, database operations, live model calls, commit, push or PR were performed for this task. Later features and new storage proposals remain pending review.
+- **Led to rules-file line:** none.
+
+## 2026-12-05 - Separate F1 schema and Vietnamese reading version
+
+- **Tool / model:** Codex.
+- **Part of the work:** F1 database-design documentation and local learning copy.
+- **Task given:** Provide a Vietnamese version, rename schema.md to identify F1, and defer project-wide consolidation until feature reviews are complete.
+- **Sources read:** Existing docs/database/schema.md, F1/index references, current specification AI log, Git status and knowledge ignore rule.
+- **What the assistant produced:** Renamed the English design to docs/database/schema-f1.md; updated its title/scope and F1/contract-index links to use separate feature reviews before consolidation. Added a Vietnamese reading adaptation in ignored knowledge/database/schema-f1.vi.md, retaining all ten table dictionaries, columns, technical identifiers, thirteen main sections and twelve decision IDs. Prior log entries retain their historical paths; this entry records the rename.
+- **Changed:** TODO(human)
+- **Rejected:** TODO(human)
+- **How we found the problem:** The previous cumulative-document framing differed from the user's preferred feature-by-feature review. Documentation checks passed for the renamed path, section/table/column coverage, matching decision IDs, UTF-8 and local links; git check-ignore confirmed the Vietnamese copy is ignored, and git diff --check passed. No application/database/CI tests ran because this task only changes documentation.
+- **Evidence:** docs/database/schema-f1.md, local knowledge/database/schema-f1.vi.md, docs/Specs/feature-1-places-search-and-details.md and docs/contract/README.md. Existing working-tree changes, including .vscode, were preserved. No code, tests, dependencies, migrations, workflow, commit or push were changed/performed for this task.
+- **Led to rules-file line:** none.
+
+## 2026-12-05 - F6 cross-feature consistency review
+
+- **Tool / model:** Codex.
+- **Part of the work:** Read-only specification review, with this log entry as the only task edit.
+- **Task given:** Assess F6 and identify conflicts with the odd-numbered feature specifications before changing behavior.
+- **Sources read:** F6 backend-validator specification; F1/F3/F5/F7/F9/F11 specifications; F5 update-draft and F6 Save operation contracts; shared schemas and contract review index; current workflow and F11 rules read in the preceding explanation.
+- **What the assistant produced:** Vietnamese review distinguishing aligned owner/retry/budget/atomic-publication rules from unresolved origin/confirmation/content guards, previous-day opening coverage, submitted order/window guards, individual visibility and F9 event integration. Identified incomplete F1 eligibility coverage, an internal hourly-weather ambiguity, broad structural-limit status wording, overlapping access-denial conditions and a forged-field acceptance alternative inconsistent with strict unknown-field rejection. Proposed review directions without selecting new error mappings or rewriting specifications.
+- **Changed:** TODO(human)
+- **Rejected:** TODO(human)
+- **How we found the problem:** Compared explicit F6 rules and acceptance wording with linked operation/shared contracts and odd-feature scenarios. Findings are document-level conflicts or gaps, not observed implementation failures; no application/database/CI tests ran.
+- **Evidence:** docs/Specs/feature-6-backend-validator.md, related specs and docs/contract/endpoints/f6-save-schedule.md. Existing working-tree changes were preserved; no spec, contract, code, test, workflow, dependency or migration changed and no commit/push was performed.
+- **Led to rules-file line:** none.
+
+## 2026-12-06 - Align F6 and F8 before draft database design
+
+- **Tool / model:** Codex.
+- **Part of the work:** Schedule Save and collaborative-editing behavioral specifications.
+- **Task given:** Defer separate contracts, align F6/F8 first, then use the specifications as input to draft database design.
+- **Sources read:** Current F6/F8 specs, prior cross-feature review and F1/F3/F5/F7/F9/F11 integration context; current Git status and existing AI log.
+- **What the assistant produced:** Updated only F6/F8 specs plus this entry. Replaced embedded detailed HTTP examples with behavioral rules while retaining operation identity and existing outcome/limit semantics. Clarified private/working/saved separation, personal visibility, owner-only publication, origin/pin/context guards, exact persisted content, F1 eligibility/carry-over, submitted order and hourly forecast overlap. Aligned monotonic revisions, authorized retry receipts, both Save/edit race orders, source/membership change checks, durable deduplicated event intent and dirty-editor polling recovery. Added seven F6 and six F8 acceptance cases. New storage coordination choices and unresolved mappings remain explicitly reviewable.
+- **Changed:** TODO(human)
+- **Rejected:** TODO(human)
+- **How we found the problem:** Applied the preceding consistency review, distinguished structural validation from Save-time business validation, and corrected the hard polling-delivery promise. Documentation checks cover AC numbering, links, section placement, UTF-8 and whitespace. These are spec edits, not implemented/tested concurrency, API or database behavior.
+- **Evidence:** docs/Specs/feature-6-backend-validator.md and docs/Specs/feature-8-collaborative-schedule-editing.md. Separate contract files and all pre-existing changes were preserved; no code, executable test, dependency, migration, workflow, database operation, commit or push was performed. Physical draft database design is the next step, not completed in this task.
+- **Led to rules-file line:** none.
+
+## 2026-12-06 - Simplify the F1 schema for a fixed current catalog
+
+- **Tool / model:** Codex.
+- **Part of the work:** English F1 database proposal and local Vietnamese learning copy.
+- **Task given:** Adopt a simpler current-place model, simplify other unnecessary F1 storage, and update both language versions.
+- **Sources read:** Current English/Vietnamese F1 schemas, F1 Data/spec context, previous F6/F8 review and specification AI log; current Git status.
+- **What the assistant produced:** Replaced the ten-table proposal with four tables: places, menu_items, place_photos and catalog_metadata. Merged current details into places, stored seven-day hours/source attribution as validated JSONB, removed historical import/version/issue tables from the design and reduced redundant validity states. Preserved typed linked menu prices, invalid-whole-menu protection, source identity, licensed optional photos and an atomic current manifest. Documented current-only limitations, failed-import rollback, conservative handling of referenced removals and future saved-price evidence responsibilities. Explained that PO supplies one inspected snapshot, not the illustrative A/B historical prices. Separate API contracts remain deferred and unchanged.
+- **Changed:** TODO(human)
+- **Rejected:** TODO(human)
+- **How we found the problem:** The user identified version history as unnecessary complexity for the current fixed-dataset project scope. Verified that both documents have four matching table dictionaries and identical column identifiers, seven main sections, valid local links, UTF-8 and balanced fences. git check-ignore confirms the Vietnamese copy remains local; git diff --check passed. No application/database/CI tests ran.
+- **Evidence:** docs/database/schema-f1.md and ignored knowledge/database/schema-f1.vi.md. Existing working-tree edits were preserved. No code, executable tests, migrations, dependencies, database operations, workflow, contract edit, commit or push was performed in this task. Schedule snapshots and concrete source-change coordination are explicitly future design work.
+- **Led to rules-file line:** none.
+
+## 2026-12-06 - Integrated F2-F9 database review draft
+
+- **Tool / model:** Codex.
+- **Part of the work:** Shared storage design for accounts, groups, agent/manual planning, Save/collaboration and observability.
+- **Task given:** Expand the interrupted F2-only investigation to all F2-F9 schemas, defer F10 to PA5 and clarify whether F11 needs database storage.
+- **Sources read:** AGENTS.md, AI-PERMISSIONS.md, F2-F9 specs including F6/F8 alignment, simplified F1 schema, prior observability rules, supplied project brief/feature notes, current code searches for existing auth/persistence and Git status. No implementation of the proposed storage was found in those searches.
+- **What the assistant produced:** docs/database/schema-f2-f9.md and a local Vietnamese explanation in knowledge/database/schema-f2-f9.vi.md, plus docs/database/README.md. Proposed nineteen new shared tables, twenty-three including F1, with columns/types/keys, feature mappings, relationship diagrams, JSON validation boundaries, Save evidence, concurrency/transaction plans, query-index candidates and planned verification. Simplified profile/interests, bounded candidate and itinerary content; reused schedule revisions across F5-F8 and events as durable outbox. F10 remains out of scope and current file-based F11 needs no new application table. Thirteen explicit decisions retain unresolved review-update, participant-change, auth/worker/telemetry/interface questions without silently changing contracts or specs.
+- **Changed:** TODO(human)
+- **Rejected:** TODO(human)
+- **How we found the problem:** Compared feature storage responsibilities and removed duplicate draft/profile/visited/candidate storage where bounded JSON or derivation suffices. Documentation checks passed for nineteen matching English/Vietnamese table dictionaries and column lists, ten main sections, thirteen decision IDs, total count with F1, relative links, UTF-8 and balanced fences. git check-ignore confirmed the Vietnamese copy is local; git diff --check passed. An initial oversized shell write was rejected by the Windows command-length limit before execution; the document was then created with apply_patch. No application/database/CI tests or live model/provider calls ran.
+- **Evidence:** docs/database/schema-f2-f9.md, docs/database/README.md and ignored knowledge/database/schema-f2-f9.vi.md. Existing working-tree edits were preserved. No code, executable test, migration, dependency, workflow, contract/spec behavior, database operation, commit or push was changed/performed by this task. This is a review draft, not production-readiness or executed concurrency evidence.
+- **Led to rules-file line:** none.
+
+## 2026-12-06 - Consolidated initial schema and complete Mermaid ERD
+
+- **Tool / model:** Codex.
+- **Part of the work:** Single F1-F9 database design baseline and diagram.
+- **Task given:** Consolidate and complete the initial schema design and provide Mermaid diagram code.
+- **Sources read:** Existing English/Vietnamese F1 and F2-F9 schema drafts, database index, decision lists and current Git status. Retained all pre-existing work.
+- **What the assistant produced:** docs/database/schema.md combining twenty-three table dictionaries, a complete Mermaid ERD, explicit composite-key/uniqueness registry, transaction/privacy plan, actual-column index candidates and unresolved decisions/verification checklist. Added standalone docs/database/schema-erd.mmd and ignored knowledge/database/schema.vi.md; updated the database index to identify the consolidated review baseline. Scope remains F1-F9, F10 deferred and no new F11 application table. Kept per-feature rationale files and did not invent approval of open decisions.
+- **Changed:** TODO(human)
+- **Rejected:** TODO(human)
+- **How we found the problem:** The preceding feature drafts needed one navigable design and an ERD that distinguishes same-schedule composite revision references from globally unique revision numbers. Static checks passed for twenty-three entities, 208 column attributes matching both language dictionaries, thirty-five relationship endpoints, primary-key presence, identical standalone/embedded Mermaid, matching decision IDs, relative links and UTF-8. git check-ignore confirms the Vietnamese file is local; git diff --check passed. A whitespace assumption in the temporary static checker was corrected before rerunning it. Mermaid rendering, migrations, database constraints and application/concurrency behavior were not executed or claimed verified.
+- **Evidence:** docs/database/schema.md, docs/database/schema-erd.mmd, docs/database/README.md and ignored knowledge/database/schema.vi.md. No application/test, package, migration, workflow, separate contract/spec behavior, database operation, model call, commit or push changed/performed for this task. This completes the initial documentation artifact, not deployment or production-readiness approval.
+- **Led to rules-file line:** none.
+
+## 2026-12-06 - Feature-specific Mermaid database views
+
+- **Tool / model:** Codex.
+- **Part of the work:** Readable database diagrams for each feature.
+- **Task given:** Add Mermaid diagrams corresponding to individual features.
+- **Sources read:** Consolidated schema/ERD, database index, prior F1-F9 feature mappings and current Git status.
+- **What the assistant produced:** Nine standalone docs/database/features/f1.mmd through f9.mmd files and an English feature guide with embedded diagrams; a Vietnamese guide in ignored knowledge/database/feature-diagrams.vi.md; navigation links from the database index and consolidated language versions. Each view preserves full baseline column definitions and exact relationships whose endpoints are both visible. Notes explain shared tables, omitted external FK targets, JSON/read dependencies and separate SLO aggregation. No F10 schema or F11 application table was invented.
+- **Changed:** TODO(human)
+- **Rejected:** TODO(human)
+- **How we found the problem:** A complete twenty-three-table ERD is difficult to review feature by feature. Static checks passed for nine embedded/source diagrams, exact baseline entity/attribute/relationship subsets, coverage of all twenty-three baseline tables, manual view without agent_runs, local links, UTF-8 and fenced blocks. git check-ignore confirmed the Vietnamese guide remains local; git diff --check passed. Mermaid rendering and application/database tests were not executed.
+- **Evidence:** docs/database/features/README.md, nine adjacent f*.mmd files and ignored knowledge/database/feature-diagrams.vi.md. Schema structure, baseline ERD, contracts, specs, code, dependencies, migrations and workflows were not changed by this task; prior working-tree edits were preserved. No commit, push or database/model operation was performed.
+- **Led to rules-file line:** none.
+
+## 2026-12-06 - Retain two self-contained English database documents
+
+- **Tool / model:** Codex.
+- **Part of the work:** Database documentation consolidation and authorized auxiliary-file removal.
+- **Task given:** Keep the two consolidated documents corresponding to the knowledge versions in English under database, and delete the other database files.
+- **Sources read:** Existing consolidated schema, feature diagram guide, full and per-feature Mermaid sources, navigation references, current Git status and AI log.
+- **What the assistant produced:** Retained docs/database/schema.md and created docs/database/feature-diagrams.md as the only two files in docs/database, embedding the complete ERD and all nine feature diagrams. Preserved all Mermaid source before removing fourteen auxiliary files and their empty features directory as explicitly requested. Updated navigation-only references in F1 spec, contract index and local knowledge copies; repaired heading anchors. Historical log entries remain unchanged. Knowledge learning copies remain local; the deletion scope was docs/database.
+- **Changed:** TODO(human)
+- **Rejected:** TODO(human)
+- **How we found the problem:** The user wanted two self-contained documents instead of duplicated per-feature drafts and external Mermaid files. Verified every auxiliary deletion target resolved inside docs/database, and compared all ten embedded Mermaid blocks with their original source before deletion. Final static checks passed for exactly two remaining files, twenty-three entities, one full/nine feature diagrams, exact entity subsets, relative links/anchors and UTF-8; git diff --check passed. No renderer, application or database tests ran.
+- **Evidence:** docs/database/schema.md and docs/database/feature-diagrams.md. No schema behavior, code, executable test, dependency, migration, workflow, database operation, commit or push changed/performed in this task. Existing unrelated working-tree changes were preserved.
+- **Led to rules-file line:** none.
+
+## 2026-12-06 - Remove deferred contract drafts and preserve PA2
+
+- **Tool / model:** Codex.
+- **Part of the work:** Authorized documentation cleanup while prioritizing database design.
+- **Task given:** Remove contract files for a cleaner repository while retaining the two PA2 files.
+- **Sources read:** Contract directory contents, PA2/readme/evidence references, six affected feature specs, current database navigation, historical log and Git status.
+- **What the assistant produced:** Retained docs/contract/get-places.md and docs/contract/get-places-implementation-plan.md; removed thirty-one deferred endpoint/shared/index/migration/evaluation/observability draft files and the empty endpoints directory. Preserved docs/CONTRACT_IA#3.md outside the cleanup directory. Replaced deleted-file links in F1/F3/F5/F7/F9/F11 Contract sections with explicit deferred-contract notes and plain planned-operation lists, retaining existing feature behavioral requirements. Historical log entries and PA2 evidence remain unchanged.
+- **Changed:** TODO(human)
+- **Rejected:** TODO(human)
+- **How we found the problem:** The user deferred detailed contracts until after schema review and requested removal. Verified every deletion target resolved under docs/contract before removal. SHA256 checks confirm both PA2 files and IA#3 template remain byte-identical. Static checks passed for exactly two remaining contract files, active spec/database links, UTF-8 and git diff --check; database still contains only its two consolidated documents. No executable tests, CI run or API behavior verification occurred.
+- **Evidence:** docs/contract/get-places.md, docs/contract/get-places-implementation-plan.md and working-tree deletions of the thirty-one deferred drafts, with six spec navigation updates. No code/test, package, migration, workflow, branch protection, database/model operation, commit or push changed/performed. Contract reauthoring remains future work; this cleanup does not approve new endpoint behavior.
+- **Led to rules-file line:** none.

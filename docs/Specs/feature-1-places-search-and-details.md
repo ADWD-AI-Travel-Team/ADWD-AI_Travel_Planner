@@ -25,11 +25,15 @@ Happy path:
 
 ## Contract
 
-- [GET /places/filters](../contract/endpoints/f1-get-place-filters.md)
-- [GET /places](../contract/endpoints/f1-get-places.md)
-- [GET /places/{placeId}](../contract/endpoints/f1-get-place-detail.md)
+Detailed contracts are deferred until database and feature review is complete.
+The former draft contract files were removed during documentation cleanup; this
+does not waive existing feature behavior or modify the approved PA2 contract.
 
-Each operation has one Request / Responses / Errors / Lists / Retries / Versions document. Shared or externally owned operations are referenced rather than redefined here. [Shared schemas and business rules](../contract/shared-schemas.md) apply.
+Planned operations to specify later:
+
+- GET /places/filters
+- GET /places
+- GET /places/{placeId}
 
 ## Data
 
@@ -39,7 +43,7 @@ Each operation has one Request / Responses / Errors / Lists / Retries / Versions
 | menu_items.json | Source-linked item IDs/kinds/integer VND; never invented or padded |
 | Publication metadata | Accepted import, active/published/private/draft/restrictions stored separately from PO files |
 | Import manifest | Source/date/hashes/version/outcome, not falsely labeled the PO original dataset.json |
-| Photo metadata | Source-ID association, URL/alt/source/license/attribution; final storage design later |
+| Photo metadata | Source-ID association, URL/alt/source/license/attribution; proposed separate storage, not implemented |
 | Travel matrix | Shared F4/F6 input indexed through place_ids, not assumed places-file order |
 
 Public browsing and planning eligibility differ: incomplete public records remain
@@ -51,6 +55,8 @@ missing hours. Missing photos/English names/notes and street precision alone do
 not invalidate planning. Use complete visit coverage/carry-over, not closed-gap
 bridging; do not double charge tickets. Preserve source bytes and publish imports
 atomically, retaining the prior catalog on failure; no invented freshness policy.
+
+The [consolidated database schema](../database/schema.md) maps F1 to proposed tables, columns, keys and import/read transactions. It distinguishes existing product decisions from new storage proposals. The companion feature diagrams show each feature within the same shared schema.
 
 These describe storage responsibility/invariants, not proof that the current schema already supports them. Migrations/dependencies require the repository approval process.
 
@@ -66,7 +72,7 @@ These describe storage responsibility/invariants, not proof that the current sch
 | Photo/map rendering fails | Labeled placeholder or address/coordinates | Keep readable details and business eligibility |
 | Rejected import | Previous catalog remains usable | No partial version/data replacement |
 
-Exact bodies/headers/status/type or CLI exit semantics belong to the linked operation contracts. Do not invent a conflicting error policy here.
+Detailed request/response contracts and final error mappings are deferred. Existing behavioral requirements in this specification remain in force; do not invent conflicting semantics.
 
 ## Acceptance
 
@@ -137,6 +143,7 @@ Do not assert compatibility with the current database without checking it. Do no
 | Selected | Public browsing versus planning, minimum one valid item, dataset IDs/coordinates and placeholder fallback. |
 | Wire proposals | Photo field names and priceLevels object representation require final contract review. |
 | Migration | Review the explicit PA2 integer/enums/eligible-only transition and version-policy exception before adopting it; do not alter tagged history. |
-| Cross-spec/open | F4 universal 3-8 menu wording needs the PO attraction exception. Licensed photos, database/import design and Accept/406 policy remain open. |
+| Aligned | F4 get_menu now distinguishes the PO attraction minimum-one exception from the 3-8 supplied items for restaurants/cafes/bars/malls; no universal minimum-three planning rule. |
+| Storage proposal/open | Review the F1 tables/import design in the linked database document. Licensed photo acquisition, final wire fields and Accept/406 policy remain open; no database implementation is claimed. |
 
 Proposals are not completed implementation or automatically approved changes to another feature. Resolve pending items before relying on them in executable contracts.

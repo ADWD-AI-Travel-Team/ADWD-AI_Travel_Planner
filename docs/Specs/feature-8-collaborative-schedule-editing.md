@@ -19,7 +19,8 @@ Let two current group members edit the same saved schedule without silently over
 
 ### Out
 
-- Collaborative access to an agent's initial private draft before its first successful Save.
+- Collaborative access to any initial private draft, agent or manual, before its first successful Save.
+- Individual schedules, including after personal Save; F8 applies only to saved group schedules.
 - Automatic merging of simultaneous edits, character-level co-editing, cursors, chat, or presence indicators.
 - Changes to group membership, invitations, spending caps, F1–F7 behavior, or the V1–V5 rules.
 - Editing by former group members, users outside the group, or unauthenticated users.
@@ -31,112 +32,63 @@ Let two current group members edit the same saved schedule without silently over
 2. The editor loads the current working copy. If no unsaved working copy exists, the last saved revision is the starting content.
 3. The member edits the schedule and submits the complete working copy with the revision they loaded and a unique mutation ID.
 4. The backend checks the session and current group membership, validates the request shape, and atomically compares the expected revision with the current working revision.
-5. If the revision matches, the backend stores the whole working copy as the next revision. Other open editors refresh it within five seconds.
+5. If the revision matches, the backend stores the whole working copy as the next revision. Other open editors discover it on their next successful five-second polling cycle, plus request/render latency; dirty local edits are preserved.
 6. If the revision is stale, the backend returns `409` and the latest working revision without applying the stale body. The editor displays a warning, preserves the member's unsaved local edits, and lets them review the latest version and explicitly reapply their changes.
 7. The schedule owner submits the latest working revision through F6 Save. F6 validates it again. A successful Save atomically replaces the group-visible saved version; a failed Save leaves the previous saved version visible and retains the working copy for correction.
 
-## Contract
+## Collaboration rules
 
-All identity and group membership are derived from the authenticated server-side session and the schedule record. Clients must not supply an owner ID, account ID, or group ID as authorization data.
+Detailed HTTP contracts are deferred while behavioral/storage design is reviewed.
+Existing operation identities are working-copy read/update and the F6 Save operation;
+this specification does not finalize their wire payloads, headers or Problem types.
 
-### `GET /schedules/{scheduleId}/working-copy`
+### Access and visibility
 
-Returns the current working copy to an authenticated current group member. If no unsaved working copy exists, it returns the last saved revision as the edit starting point. It never makes a private pre-Save draft visible.
+- Derive identity from the session and group/owner from persisted schedule context.
+- F8 is available only after a group schedule's first successful F6 Save. Never-saved agent/manual drafts remain owner-only through F5/F7; F8 read/update returns 404 for these resources, including to their owner. Individual schedules also have no F8 working-copy access.
+- For a saved group schedule, current members may read/edit the working copy; only the schedule owner, still a current member, may publish through F6. A leader has no special Save privilege.
+- No session is 401. Missing/non-F8 resources are 404. For an existing saved group schedule, a nonmember is denied with 403 and no content. Recheck current access before returning any retry receipt or conflict content.
+- Ordinary group views show saved content, not pending working edits. The editor labels working changes as unsaved. No working edit emits a publication notification.
 
-Optional query:
+### Revision and complete-copy updates
 
-```text
-?sinceRevision=12
-```
+- One schedule identity has a monotonic current content revision and a separate savedRevision pointer. Saving does not increment/reset the content revision; it advances savedRevision to the exact validated current revision.
+- After first Save at revision n, the editor starts with that content/revision. Reading does not create a new revision or duplicate schedule. A changed working update increments current revision to n+1 atomically.
+- Update is a full replacement of days/stops/items against expectedRevision. Preserve submitted order, times and quantities, with no silent rescheduling, sorting or automatic merge.
+- The working payload uses the complete F6 structural shape: 1-7 bound dates, 1-12 stops/day, nonempty items, valid same-date times and quantities 1-99. F7 incomplete private-form allowances do not carry into F8. This restriction remains a team-review design choice.
+- Shape-valid business-invalid content, such as out-of-hours visits, wrong chronological order or excessive cost, may be retained as unsaved work. F6 rejects publication. Unknown/forged identity/price/budget fields, foreign allocations or malformed input are rejected before a write.
+- Reuse origin/context/selection and pin-removal rules from F5/F6. Members cannot retarget owner/group/dates/budget context, invent agent confirmation or acknowledge removal of the owner's original pin. An owner may explicitly acknowledge pin removal; a nonowner removal without that owner acknowledgment is rejected. Storage must retain acknowledgment separately from immutable original pin evidence.
+- If expectedRevision is stale, return 409 with currentRevision and the latest authorized working snapshot; write nothing. Local edits remain on the client for explicit reapplication.
 
-Response (`200`):
+### Retry receipts and concurrency
 
-```json
-{
-  "scheduleId": "schedule-opaque-id",
-  "savedRevision": 12,
-  "workingRevision": 14,
-  "updatedAt": "2026-12-03T07:00:00Z",
-  "updatedBy": "member-display-name",
-  "days": []
-}
-```
+- A mutation ID is a client-generated UUID scoped to schedule and authenticated member. Store a receipt with a canonical fingerprint of expectedRevision and all semantic update content (including applicable acknowledgment), resulting revision and original result. Preserve array order; ignore raw JSON formatting.
+- After authorization, an existing identical receipt is resolved before stale-revision checking: return its original result without another write, even if later revisions exist. The client must refresh current content and must not treat that old receipt revision as latest.
+- Same ID with a different fingerprint returns 409. New mutation IDs must pass current expectedRevision. A valid new submission, including unchanged content, increments once; only an exact receipt retry avoids another increment.
+- Concurrent changed writes at revision n with distinct IDs yield one n+1 and one 409. Concurrent identical retries of the same ID yield one mutation and the same applied result, not a duplicate/stale failure.
+- Data replacement, revision increment and receipt creation are one transaction. A pre-commit failure leaves all three unchanged. A lost response after commit is recovered through the receipt.
+- Authoritative membership must remain valid through commit. A concurrent removal must be coordinated so an unauthorized edit cannot commit after removal; concrete locking/generation checks belong to database review.
 
-If `sinceRevision` equals the current `workingRevision`, `days` may be omitted and `unchanged` is `true`. If the revision differs, return the complete current `days` and `unchanged: false`. Clients poll no more often than once every five seconds while the editor is open and refresh immediately after a conflict.
+### Save coordination
 
-### `PUT /schedules/{scheduleId}/working-copy`
+- Owner reviews and submits the exact persisted latest working content to F6. Save cannot silently accept an unpersisted body, and a collaborator cannot publish by calling the operation directly.
+- If a working edit commits first while Save validates, the older Save conflicts. If Save commits first and an edit follows, the validated saved version remains visible while the later revision stays unsaved. Serial order determines the outcome, never partial publication.
+- Failed Save preserves both the last saved version and the accepted working content/receipts. Successful Save advances only the saved pointer/evidence; it never deletes a concurrently accepted newer working revision.
+- Owner removal does not transfer ownership. Remaining members may read/edit an already-shared schedule while authorized, but cannot publish on behalf of the removed owner. Transfer/recovery is a separate open product decision.
 
-Replaces the complete working copy only if `expectedRevision` is current. The `days` shape and structural limits are identical to the F6 Save request; this endpoint does not validate V1–V5 or publish the schedule.
+### Polling and limits
 
-Request:
-
-```json
-{
-  "expectedRevision": 14,
-  "mutationId": "8e2674e4-5665-42ed-9e35-6f4f8d82a074",
-  "days": []
-}
-```
-
-Rules:
-
-- `expectedRevision` is the latest revision returned by the working-copy endpoint.
-- `mutationId` is a client-generated UUID unique per member and schedule. Retrying the same ID with the same body returns the original applied result; reusing it with different content returns `409`.
-- A successful new update increments `workingRevision` by exactly one.
-- A stale update never writes any part of its request. The `409` response includes `currentRevision` and the latest complete working copy so the client can show the conflict and support explicit recovery.
-- The backend uses an atomic compare-and-swap or equivalent database concurrency control. It must not use last-write-wins behavior.
-- Unknown fields, including client-supplied user/group identity, prices, costs, and budgets, are rejected.
-
-Success response (`200`):
-
-```json
-{
-  "scheduleId": "schedule-opaque-id",
-  "workingRevision": 15,
-  "savedRevision": 12,
-  "applied": true
-}
-```
-
-Stale response (`409`):
-
-```json
-{
-  "type": "urn:travel-planner:problem:schedule-edit-conflict",
-  "title": "Schedule changed",
-  "status": 409,
-  "detail": "Another member changed this schedule. Your edit was not applied. Review the latest version and reapply your changes.",
-  "currentRevision": 15,
-  "days": []
-}
-```
-
-Other responses:
-
-- `400`: malformed JSON, unknown properties, invalid date/time formats, or invalid `mutationId`.
-- `401`: no valid session.
-- `403`: caller is not a current member of the schedule's group.
-- `404`: schedule does not exist or is not accessible to the caller.
-- `409`: stale revision or `mutationId` reused with different content.
-- `413`: request body exceeds 256 KiB.
-- `422`: schedule shape exceeds F6 limits (1–7 days; 1–12 stops per day; valid stop/item structure).
-- `429`: more than 60 update attempts for this member and schedule in one minute.
-- `503`: the working copy could not be persisted; no partial update is applied.
-
-### Save and publication
-
-- Only the schedule owner may call `POST /schedules/{scheduleId}/save`, consistent with F6 authorization.
-- The owner must submit the current working revision. F6 reruns all V1–V5 checks against that exact revision.
-- If another edit is committed while Save is validating, Save must fail with `409`; it must not publish the older snapshot.
-- On successful Save, the saved revision advances atomically to the validated working revision. The already-shared schedule is updated in place; no duplicate schedule is created.
-- On `422`, `409`, or `503` from Save, the last saved version remains visible to the group and the unsaved working revision remains available to current group members.
+- Poll at most once every five seconds per open editor, only one in-flight poll. Refresh immediately after a conflict. This is next-poll detection plus network/render latency, not a hard five-second delivery guarantee.
+- When local edits exist, show a newer-revision warning and preserve those edits; do not auto-replace them with a poll response. Network failures display stale/offline state rather than claiming synchronization. Pause polling when the editor is closed; no realtime dependency is required.
+- Keep the existing proposal: 256 KiB body limit (413), more than 7 days/12 stops per day (422), malformed/empty required structure (400), more than 60 update attempts per member/schedule per minute (429), unavailable persistence (503), unexpected safe failure (500). Detailed error contracts remain deferred.
 
 ## Data
 
 ### Records used or changed
 
 - `schedules`: existing schedule and group references, owner, current working revision, last validated `savedRevision`, and timestamps.
-- The current working copy stores the same days, stops, and items defined by F6. It is not authoritative for price or computed cost.
+- Separate current working content from immutable validated saved content/pointer; use one monotonic content revision, never a second resettable counter. Logical storage may use JSON revisions or normalized child rows; physical layout is still open.
+- The working copy stores the same days, stops, and allocations defined by F6 plus applicable acknowledgment metadata. It is not authoritative for prices or costs.
 - A mutation receipt keyed by schedule, member, and `mutationId` stores the request fingerprint and resulting revision so network retries cannot apply a duplicate update.
 - Existing group membership and session records are read for authorization; F8 does not change them.
 
@@ -165,7 +117,7 @@ Other responses:
 | --- | --- | --- |
 | No session | “Please sign in to edit this schedule.” | Return `401`; do not return schedule contents. |
 | Caller is not a current group member | “You do not have permission to edit this schedule.” | Return `403`; do not reveal schedule contents. |
-| Schedule is missing or inaccessible | “This schedule is unavailable.” | Return `404`; do not reveal whether another group owns it. |
+| Schedule is missing, never-saved or individual | “This schedule is unavailable.” | Return `404`; do not reveal whether another group owns it. |
 | Another member saved an edit first | “Another member changed this schedule. Your edit was not applied. Review the latest version and reapply your changes.” | Return `409` with the latest working copy; preserve the local unsaved edit in the UI and make no database change. |
 | Mutation ID is reused with different content | “This edit could not be retried. Refresh the schedule and try again.” | Return `409`; do not apply the new body. |
 | Invalid or oversized request | “This schedule edit is invalid or too large.” | Return `400`, `413`, or `422`; no state change. |
@@ -207,14 +159,14 @@ and the stored working copy equals the accepted request.
 
 Given one member's edit receives `409`,
 when the editor displays the result,
-then it shows the warning text from the contract, preserves the rejected local edits, and presents the latest working copy for review;
+then it shows a clear conflict warning, preserves the rejected local edits, and presents the latest working copy for review;
 the rejected changes are not silently discarded or automatically applied over the newer copy.
 
 ### AC6 — Accepted changes reach the other editor
 
 Given two members have the same schedule open,
 when one member's working-copy update succeeds,
-then the other editor receives the new revision through polling within five seconds and displays the updated schedule.
+then the other editor detects it on the next successful five-second poll plus network/render latency. Clean editors display the new content; dirty editors preserve local changes and show a newer-revision warning.
 
 ### AC7 — Retry after lost response is idempotent
 
@@ -245,6 +197,15 @@ Given an update exceeds the 7-day or 12-stops-per-day F6 limits, it returns `422
 
 Given a member exceeds 60 update attempts for one schedule in a minute, further updates return `429` without changing the schedule.
 
+### Additional alignment acceptance criteria
+
+- AC11: Save revision 4; apply an edit to revision 5; Save 5; next changed edit becomes 6, never 1 or 5 again. Ordinary views show revision 5 until another successful Save.
+- AC12: A delayed exact retry for mutation M applied at revision 5 returns its recorded result after revision 6 exists, without overwriting 6. Reusing M with changed acknowledgment/content conflicts.
+- AC13: Two concurrent identical retries with the same mutation ID create one receipt/update. Two distinct edits at one expected revision produce one accepted update and one conflict against PostgreSQL.
+- AC14: Polling discovers revision 6 while the user has dirty local revision-5 changes: local content survives and a conflict warning appears. A failed poll never claims the editor is current.
+- AC15: Nonowner publication or unacknowledged removal of an original owner pin is rejected without changing saved/working state. Owner-authorized acknowledgment does not erase original pin evidence.
+- AC16: Force both edit-before-Save and Save-before-edit transaction orders: the first conflicts the stale Save; the second retains the valid saved revision and the later unsaved edit. A pre-commit storage failure leaves content/revision/receipt unchanged.
+
 ## Constraints
 
 - Use the existing ASP.NET Core, EF Core, and PostgreSQL stack; add no dependency for realtime collaboration.
@@ -254,3 +215,19 @@ Given a member exceeds 60 update attempts for one schedule in a minute, further 
 - The F6 Save endpoint remains the only way to publish or replace the group-visible validated schedule.
 - Use PostgreSQL integration tests for concurrent updates, stale revisions, retry idempotency, and atomic rollback.
 - The F8 iteration limit is 60 update attempts per member and schedule per minute; the request body limit is 256 KiB.
+
+## Dependencies / Integration
+
+| Feature | Shared responsibility |
+| --- | --- |
+| F5/F7 | Initial drafts remain owner-only, use existing origin/context/pin rules; no pre-Save collaboration |
+| F6 | Sole publication gate, exact persisted content, current authorization/data, V1-V5 and atomic saved pointer |
+| F3 | Current membership at read/write/commit; ownership is not the group-leader role |
+| F9 | Correlated edit/conflict events and snapshots, no extra first-completion event on update/retry |
+
+## Decisions / Open Questions
+
+- Aligned for team review: saved-group-only collaboration, member edits/owner Save, separate working/saved content, one monotonic revision and durable retry receipts.
+- Existing F6/F8 structural/rate limits remain team proposals, not new lecturer requirements. Working edits require complete structural shape; business-invalid work may remain unsaved.
+- Database review must choose revision representation, uniqueness/locking/transaction strategy, receipt retention and event delivery. Do not expire receipts without a documented retry window; no deletion job is authorized here.
+- Owner departure/transfer, personal post-Save editing, and final wire/error mappings remain open. Existing separate contracts are unchanged and need a later reconciliation pass.

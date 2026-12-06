@@ -25,10 +25,14 @@ Happy path:
 
 ## Contract
 
-- [CLI run-agent](../contract/endpoints/f11-run-agent.md)
-- [CLI run-eval](../contract/endpoints/f11-run-eval.md)
+Detailed contracts are deferred until database and feature review is complete.
+The former draft contract files were removed during documentation cleanup; this
+does not waive existing feature behavior or modify the approved PA2 contract.
 
-Each operation has one Request / Responses / Errors / Lists / Retries / Versions document. Shared or externally owned operations are referenced rather than redefined here. These are CLI contracts: HTTP-only concepts are explicitly not applicable. [Evaluation rules](../contract/evaluation-rules.md) apply.
+Planned operations to specify later:
+
+- CLI run-agent
+- CLI run-eval
 
 ## Data
 
@@ -52,7 +56,7 @@ These describe storage responsibility/invariants, not proof that the current sch
 | Unknown cost | Unavailable usage/cost | Do not claim measured zero |
 | Missing official evaluator | Pending verification | Do not claim schema compatibility or a scored run |
 
-Exact bodies/headers/status/type or CLI exit semantics belong to the linked operation contracts. Do not invent a conflicting error policy here.
+Detailed request/response contracts and final error mappings are deferred. Existing behavioral requirements in this specification remain in force; do not invent conflicting semantics.
 
 ## Acceptance
 

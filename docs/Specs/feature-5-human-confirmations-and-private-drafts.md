@@ -25,12 +25,16 @@ Happy path:
 
 ## Contract
 
-- [POST /agent/runs/{runId}/candidate-confirmations](../contract/endpoints/f4-confirm-candidates.md)
-- [GET /schedules/{scheduleId}/draft](../contract/endpoints/f5-get-draft.md)
-- [PUT /schedules/{scheduleId}/draft](../contract/endpoints/f5-update-draft.md)
-- [POST /schedules/{scheduleId}/save](../contract/endpoints/f6-save-schedule.md)
+Detailed contracts are deferred until database and feature review is complete.
+The former draft contract files were removed during documentation cleanup; this
+does not waive existing feature behavior or modify the approved PA2 contract.
 
-Each operation has one Request / Responses / Errors / Lists / Retries / Versions document. Shared or externally owned operations are referenced rather than redefined here. [Shared schemas and business rules](../contract/shared-schemas.md) apply.
+Planned operations to specify later:
+
+- POST /agent/runs/{runId}/candidate-confirmations
+- GET /schedules/{scheduleId}/draft
+- PUT /schedules/{scheduleId}/draft
+- POST /schedules/{scheduleId}/save
 
 ## Data
 
@@ -55,7 +59,7 @@ These describe storage responsibility/invariants, not proof that the current sch
 | Limit warning | Red historical warning | Review/edit allowed, never a validation bypass |
 | Persistence failure | Safe failure/retry | Rollback, no partial publication |
 
-Exact bodies/headers/status/type or CLI exit semantics belong to the linked operation contracts. Do not invent a conflicting error policy here.
+Detailed request/response contracts and final error mappings are deferred. Existing behavioral requirements in this specification remain in force; do not invent conflicting semantics.
 
 ## Acceptance
 

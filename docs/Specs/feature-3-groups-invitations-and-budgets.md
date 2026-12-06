@@ -25,18 +25,22 @@ Happy path:
 
 ## Contract
 
-- [POST /groups](../contract/endpoints/f3-create-group.md)
-- [GET /groups](../contract/endpoints/f3-list-groups.md)
-- [GET /groups/{groupId}](../contract/endpoints/f3-group-detail.md)
-- [PUT /groups/{groupId}/budget](../contract/endpoints/f3-update-group-budget.md)
-- [PUT /groups/{groupId}/members/{memberId}/cap](../contract/endpoints/f3-update-own-cap.md)
-- [POST /groups/{groupId}/invitations](../contract/endpoints/f3-create-invitation.md)
-- [DELETE /groups/{groupId}/invitations/current](../contract/endpoints/f3-revoke-invitation.md)
-- [POST /group-invitations/accept](../contract/endpoints/f3-accept-invitation.md)
-- [GET /me/active-group](../contract/endpoints/f3-get-active-group.md)
-- [PUT /me/active-group](../contract/endpoints/f3-set-active-group.md)
+Detailed contracts are deferred until database and feature review is complete.
+The former draft contract files were removed during documentation cleanup; this
+does not waive existing feature behavior or modify the approved PA2 contract.
 
-Each operation has one Request / Responses / Errors / Lists / Retries / Versions document. Shared or externally owned operations are referenced rather than redefined here. [Shared schemas and business rules](../contract/shared-schemas.md) apply.
+Planned operations to specify later:
+
+- POST /groups
+- GET /groups
+- GET /groups/{groupId}
+- PUT /groups/{groupId}/budget
+- PUT /groups/{groupId}/members/{memberId}/cap
+- POST /groups/{groupId}/invitations
+- DELETE /groups/{groupId}/invitations/current
+- POST /group-invitations/accept
+- GET /me/active-group
+- PUT /me/active-group
 
 ## Data
 
@@ -61,7 +65,7 @@ These describe storage responsibility/invariants, not proof that the current sch
 | Unset cap | Configuration incomplete | GET succeeds, group planning blocked; never infer a cap |
 | Unexpected persistence failure | Safe retry guidance | Rollback, no orphan group/membership or leaked tokens |
 
-Exact bodies/headers/status/type or CLI exit semantics belong to the linked operation contracts. Do not invent a conflicting error policy here.
+Detailed request/response contracts and final error mappings are deferred. Existing behavioral requirements in this specification remain in force; do not invent conflicting semantics.
 
 ## Acceptance
 

@@ -28,15 +28,15 @@ Before sharing a schedule, validate the complete schedule on the backend against
 
 ## Flow
 
-1. The schedule owner has either a private draft after the required candidate confirmation or the latest F8 working revision for an already-saved schedule.
-2. The owner reviews or edits the itinerary and submits the complete latest draft to the Save endpoint, including its revision number.
-3. The backend verifies the session, draft ownership, and current group membership. It loads the current catalog data, opening hours, menu/ticket prices, travel-time matrix, group membership and caps, group total, and weather snapshot from trusted backend data sources.
-4. The backend checks the request shape, then evaluates V1–V5 against the submitted schedule and trusted data. It does not trust client-supplied costs, prices, caps, weather, opening hours, or travel times.
-5. If any rule fails, the backend returns `422` with all detected violations and does not change the draft's saved state or expose it to the group.
-6. If all rules pass, the backend computes each member's cost in code and atomically marks this revision as saved. For a first Save, the schedule becomes visible to the group only after the transaction commits; for a later F8 Save, the newly validated revision replaces the group-visible revision only after commit.
-7. Retrying the same successfully saved revision returns the existing saved schedule; it never creates or shares a second schedule. A changed revision must be validated again before it can replace the group-visible revision.
+1. The owner prepares an agent draft after candidate confirmation, or an F7 manual draft without agent confirmation. F5/F7 persist edits privately before Save. For an already-saved group schedule, members prepare an F8 working revision instead.
+2. The owner reviews and submits the exact persisted current revision. Save is not an alternative draft-update operation.
+3. The backend authenticates the owner, checks current group membership when applicable, and checks origin, confirmation, acknowledged pin removals and immutable planning context.
+4. The backend captures the persisted content and a coherent trusted catalog/menu/hours/matrix/weather/budget/membership context. It validates shape, contextual guards, eligibility and V1-V5 without model calls.
+5. If validation fails, it returns safe issues without publishing or changing accepted draft/working content. An existing saved version remains visible.
+6. Before commit, the backend verifies that content/revision, authorization and relevant trusted-data versions still match the validated snapshot. It atomically stores the validated version, code-computed costs, provenance and durable event intent.
+7. First successful Save returns 201; later changed F8 revisions return 200. Exact successful retries return the recorded result without another publication or completion event.
 
-## Contract
+## Business rules
 
 ### Validation rules
 
@@ -45,120 +45,36 @@ All time values are interpreted in the `Asia/Ho_Chi_Minh` time zone. Schedule in
 | Rule | Backend check | Failure code |
 | --- | --- | --- |
 | **V1 — Place and item existence** | Every `placeId` identifies an active, published catalog place. Every selected `itemId` exists in that place's current menu or ticket list. An item belonging to a different place is invalid. | `unknown-place`, `unknown-item`, or `item-place-mismatch` |
-| **V2 — Opening hours** | Each stop's complete start-to-end interval falls within one opening period for that place on that weekday. Missing or unusable hours fail this rule. | `outside-opening-hours` or `opening-hours-unavailable` |
-| **V3 — Travel time** | For every consecutive pair of stops in chronological order on a day, the time from the previous stop's end to the next stop's start is at least the motorbike travel time in the backend matrix. Missing matrix data fails this rule; the validator must not guess. | `travel-gap-too-short` or `travel-time-unavailable` |
+| **V2 — Opening hours** | Each stop's complete half-open interval is covered by usable opening periods, including previous-day extended-hour carry-over; overlapping/touching periods may form continuous coverage, but a closed gap must never be bridged. Missing or unusable hours fail this rule. | `outside-opening-hours` or `opening-hours-unavailable` |
+| **V3 — Travel time** | For every consecutive pair in the submitted, already validated chronological order on a day, the time from the previous stop's end to the next stop's start is at least the motorbike travel time in the backend matrix. Missing matrix data fails this rule; the validator must not guess. | `travel-gap-too-short` or `travel-time-unavailable` |
 | **V4 — Spending limits** | Backend code calculates item prices times quantities for each member. For an individual plan, the member's total is within that member's budget. For a group plan, each member's total is within their own cap and the lowest cap among current group members; the sum of all members' totals is within the group total. A missing required cap or group total fails this rule. | `member-budget-exceeded`, `lowest-group-cap-exceeded`, `group-total-exceeded`, or `budget-not-configured` |
-| **V5 — Outdoor rain** | For each outdoor stop, inspect every hourly forecast point falling within the stop interval. A probability strictly greater than 60% fails. If an outdoor stop has no forecast coverage for its scheduled interval, it fails closed. Indoor stops are not rejected for rain. | `rain-risk-too-high` or `weather-unavailable` |
+| **V5 — Outdoor rain** | For each outdoor stop, inspect every hourly forecast interval overlapping the stop. An hourly value at H covers [H,H+1 hour) in the normalized snapshot. A probability strictly greater than 60% fails. If an outdoor stop has no forecast coverage for its scheduled interval, it fails closed. Indoor stops are not rejected for rain. | `rain-risk-too-high` or `weather-unavailable` |
 
 The backend returns all detected V1–V5 violations, ordered by rule identifier (V1 through V5), then by schedule order. Multiple violations may have the same rule identifier.
 For V5, every forecast hour overlapping an outdoor stop must have a probability; a missing value for any overlapping hour fails closed.
 
-### `POST /schedules/{scheduleId}/save`
+### Save identity, lifecycle and context guards
 
-Saves a private draft revision after backend validation. The session account and the schedule's group are resolved server-side; the request cannot choose an account, group, budget, or owner.
-
-Request:
-
-```json
-{
-  "revision": 3,
-  "days": [
-    {
-      "date": "2026-12-10",
-      "stops": [
-        {
-          "placeId": "place-123",
-          "startTime": "09:00",
-          "endTime": "10:00",
-          "items": [
-            {
-              "memberId": "member-opaque-id",
-              "itemId": "menu-item-456",
-              "quantity": 1
-            }
-          ]
-        }
-      ]
-    }
-  ]
-}
-```
-
-Request rules:
-
-- The body is the complete schedule revision, including all user edits; partial patches are not accepted.
-- `days` contains 1–7 unique HCMC local dates in ISO `YYYY-MM-DD` format. Each day contains 1–12 stops.
-- Each stop's `startTime` and `endTime` are 24-hour `HH:mm` local times on that date; `endTime` must be later than `startTime`. Overnight stops are not supported.
-- Each stop contains at least one selected item.
-- Every selected item has an integer `quantity` from 1 through 99 and a `memberId` belonging to the schedule's group. For an individual plan, the only permitted `memberId` is the schedule owner's account.
-- The backend verifies each `memberId`; request membership does not grant authorization or change the group's membership.
-- A `memberId` that is not part of the schedule's group is invalid request data and returns `400`; it is not counted as a V1–V5 violation.
-- Costs, prices, group totals, personal caps, opening hours, indoor/outdoor attributes, travel times, and weather are not accepted as authoritative request fields. Unknown properties return `400`.
-- `revision` is the current positive draft revision. A stale revision is rejected; it is never merged implicitly.
-
-Responses:
-
-- `201`: this revision passed all five rules and the schedule was saved for the first time.
-- `200`: this exact revision was already saved, or a later revision passed all five rules and replaced the saved revision; return the same schedule ID without creating another schedule.
-- `400`: malformed JSON, unknown properties, invalid field formats, empty `days`, or a day with no stops.
-- `401`: no valid session.
-- `403`: the caller is not the draft owner or is no longer a member of its group.
-- `404`: the draft does not exist or is not accessible to the caller.
-- `409`: the submitted revision is stale, or a previously saved schedule is submitted with different content but the same revision.
-- `429`: the schedule has reached the validation-attempt rate limit.
-- `413`: request body exceeds 256 KiB.
-- `422`: one or more V1–V5 rules fail, or the schedule exceeds the structural limits below.
-- `503`: a required backend data source is temporarily unavailable; no schedule is saved or shared.
-
-Successful response:
-
-```json
-{
-  "scheduleId": "schedule-opaque-id",
-  "status": "saved",
-  "revision": 3,
-  "savedAt": "2026-12-03T06:00:00Z",
-  "memberCosts": [
-    {
-      "memberId": "member-opaque-id",
-      "totalVnd": 120000
-    }
-  ],
-  "groupTotalVnd": 120000
-}
-```
-
-`memberCosts` and `groupTotalVnd` are computed by backend code. They are never copied from the request or accepted from model output.
-For a group plan, `memberCosts` contains every current group member, including members whose computed total is zero.
-
-Validation failure response (`application/problem+json`):
-
-```json
-{
-  "type": "urn:travel-planner:problem:schedule-validation",
-  "title": "Schedule validation failed",
-  "status": 422,
-  "detail": "The schedule must be corrected before it can be saved.",
-  "instance": "/schedules/schedule-opaque-id/save",
-  "violations": [
-    {
-      "rule": "V2",
-      "code": "outside-opening-hours",
-      "path": "days[0].stops[0]",
-      "message": "This stop is outside the place's opening hours."
-    }
-  ]
-}
-```
-
-The `violations` array is nonempty for this problem type. Messages are safe for display and must not contain SQL, stack traces, secrets, or internal file paths.
+- The Save operation remains the single publication path. Existing route identity is `POST /schedules/{scheduleId}/save`; detailed wire schemas, Problem types, headers and error precedence will be reconciled later, not redesigned in this spec pass.
+- Authenticate before returning private data. Missing session is 401. A missing schedule is 404. A known schedule with an unauthorized Save caller is 403 with no content. Never return a private body with an error.
+- Only the schedule owner can Save, including after F8 collaboration. For group mode, the owner must still be a current member. Individual mode requires the owner and has no group-membership requirement or group publication.
+- Origin and bound owner/group/budget mode/dates/daily window/starting place are trusted persisted context, never retargeted by Save input.
+- Agent-origin schedules require the recorded candidate confirmation, selected-place boundary and explicit acknowledgment for absent original pins. Manual origin has no fabricated confirmation/run and no agent shortlist requirement. This does not exempt it from final validation.
+- Require the exact current persisted content/revision. Any supplied full body must match that revision under a documented structural comparison preserving array order and typed values; raw JSON whitespace/property order is not meaningful. Same revision with different content or missing lifecycle gates is 409. Private edits must be persisted through F5/F7 first; shared edits through F8.
+- Complete Save needs 1-7 unique configured dates, exactly the bound dates, 1-12 stops/day, nonempty items, local HH:mm times with end > start on the same date, quantities 1-99 and distinct (itemId,memberId) allocations per stop. Incomplete private forms are allowed by F7, not by Save.
+- Validate the submitted stop order without silently sorting: times must be chronological, nonoverlapping and inside the bound daily window. Context/order failures reject Save as separate guards; they must not be mislabeled as new V1-V5 definitions. Detailed error mapping remains for contract review.
+- Foreign member allocations and unknown properties, including forged prices/costs/budgets, are rejected with 400, never ignored. No request identity grants authorization.
+- Reevaluate the shared F1 planning-eligibility predicate, not only public existence. Missing admission/menu or invalid menu/restricted data cannot pass merely because a selected item exists. Keep existing V1-V5 codes where applicable; remaining eligibility/context reason mappings require joint contract review before implementation.
+- Aggregate independently evaluable V1-V5 failures in rule/schedule order. An unknown place does not cause invented dependent hours/prices/weather errors; do not call unavailable facts valid either.
+- First Save 201; exact saved retry 200; changed later F8 Save 200; stale/content/context conflict 409; V1-V5 failures 422. A missing required value in an available source fails closed; an unavailable source is 503. Unexpected application failure is safe 500. Detailed response contracts remain deferred.
+- Exact saved retries are authorized first and return the stored validated result without revalidating it against newer catalog prices. They do not republish an older version over a newer saved version. A revision that was never successfully saved cannot use this retry path.
 
 ### Structural limits
 
 - At most 7 days and 12 stops per day; every day and stop must contain at least one stop and item selection respectively.
 - At most 256 KiB per request body.
 - At most 12 validation attempts per schedule per minute. Excess requests return `429`; no schedule state changes.
-- Structural-limit failures return `422` with code `schedule-limit-exceeded`, except the body-size limit, which returns `413`.
+- Exceeding 7 days or 12 stops/day is 422; missing/empty days/stops/items or malformed fields is 400; body size is 413 and the attempt limit is 429. No failure changes visibility.
 
 ### Visibility and events
 
@@ -171,7 +87,7 @@ The `violations` array is nonempty for this problem type. Messages are safe for 
 ### Records used or changed
 
 - `schedules`: existing draft ID, owner account ID, group ID when applicable, individual/group budget mode, current revision, status (`draft` or `saved`), saved revision, and saved timestamp.
-- `schedule_days` and `schedule_stops`: local date, place ID, start/end local times, and stable ordering. Persist only after the entire Save transaction passes.
+- `schedule_days` and `schedule_stops`: local date, place ID, start/end local times, and stable ordering. Private/working content may already be persisted; only validated saved rows or the saved pointer advance after the Save transaction passes.
 - `schedule_items`: item ID, member ID, and quantity. Never persist client-supplied prices or calculated totals as source data.
 - Group membership, personal caps, group total, and individual budget are read from their authoritative records; Save does not modify them.
 - Catalog place status, opening periods, menu/ticket prices, indoor/outdoor attribute, travel-time matrix, and forecast snapshot are read-only validator inputs.
@@ -180,11 +96,12 @@ The `violations` array is nonempty for this problem type. Messages are safe for 
 
 - A failed schema check, authorization check, V1–V5 check, or required-data lookup never changes a draft to `saved`.
 - A successful Save stores exactly the validated revision and computed cost breakdown in one transaction, replacing the visible saved revision only after commit.
-- A group can see a schedule only when its saved status has committed.
+- Ordinary group views show only committed saved content. F8 editors may separately read the shared unsaved working copy. Individual saved content remains owner-only.
 - A failed Save of an F8 working revision leaves the previous saved revision visible and retains the working revision for correction.
 - A group ID, member ID, user ID, price, budget, forecast, opening-hours value, or travel-time value supplied in the body never overrides trusted backend state.
 - The selected items used for V4 are the same items checked by V1.
-- The same canonical catalog and group-budget snapshot is used for all five checks in one validation attempt.
+- One canonical catalog, matrix, weather and budget/membership snapshot feeds validation. Retain source versions, validated item unit prices and cost breakdown as evidence, not future pricing authority.
+- Recheck authorization/revisions and relevant source generations at commit using concurrency control; changed inputs cause 409/retry, never publication based on a knowingly stale snapshot. The database design must choose the concrete coordination mechanism before implementation.
 - A unique schedule ID and saved revision prevent duplicate publication on retry.
 
 ### Partial failure and concurrency
@@ -249,8 +166,8 @@ when Save is called,
 then it returns `422` with rule `V4`.
 
 Given the request includes forged prices or totals,
-the request is rejected as an unknown-property/schema error or those fields are never used;
-the returned successful totals, if saved, equal calculations from catalog prices and quantities.
+Save returns 400 without mutation. For a valid request without those fields,
+returned totals equal code calculations from catalog prices and quantities.
 
 ### AC6 — V5 rejects risky outdoor stops
 
@@ -273,7 +190,7 @@ then the response is `422`, identifies every detected rule in deterministic V1�
 ### AC8 — Edited agent draft is revalidated
 
 Given an agent draft that was previously valid,
-when its owner changes a place, time, item, or quantity and submits the edited revision to Save,
+when its owner persists a changed place, time, item, or quantity and submits that exact edited revision to Save,
 then the backend validates the submitted revision anew,
 and refuses it with the relevant rule if it is now invalid.
 
@@ -289,7 +206,7 @@ Given no session, Save returns `401`.
 
 Given a session that is not the draft owner or a current member of its group, Save returns `403` without returning the draft.
 
-Given a valid private draft before successful Save, another group member cannot retrieve it through the group schedule listing. After Save commits, that member can see the saved schedule.
+Given a valid private group draft before successful Save, another group member cannot retrieve it through the group schedule listing. After Save commits, that member can see the saved schedule. Individual Save stays personal.
 
 ### AC11 — Successful Save and duplicate submission
 
@@ -332,6 +249,16 @@ Given a fixed weather fixture with hourly probabilities at 60% and above 60%,
 tests prove that exactly 60% passes and a value greater than 60% fails for outdoor stops.
 These tests require no live weather service.
 
+### Additional alignment acceptance criteria
+
+- AC17: Saturday 17:00-26:00 covers Sunday 01:00-01:30; a stop crossing a lunch closure fails. Overnight stops themselves remain unsupported.
+- AC18: A manual draft needs no agent confirmation. An agent draft missing confirmation or required pin acknowledgment cannot Save even when V1-V5 would pass.
+- AC19: Same revision with changed content conflicts; a persisted B/A order with later B time is rejected without sorting. A stop outside the bound date/window is not published.
+- AC20: Individual Save stays owner-only. A public place missing admission or holding an invalid menu cannot pass final eligibility through direct Save.
+- AC21: A working update or relevant membership/budget/source-generation change committed during validation makes the old Save conflict without publishing. Exact retry after a successful Save returns its stored costs, not recalculated new prices.
+- AC22: Outdoor 10:30-10:45 overlaps the 10:00-11:00 forecast interval: 61% fails, 60% passes, missing probability fails closed.
+- AC23: One successful first Save and two retries produce one first-completion event. A failed external collector leaves the saved schedule intact with recoverable event delivery.
+
 ## Constraints
 
 - Follow the existing ASP.NET Core, EF Core, and PostgreSQL stack; add no dependency solely for this validator.
@@ -342,3 +269,24 @@ These tests require no live weather service.
 - Tests use fixed catalog, hours, travel-time, budget, and weather data; no real model or external weather call is required.
 - PostgreSQL integration tests verify unique-save and concurrent-request behavior.
 - Do not change V1–V5 definitions or weaken tests to make an invalid schedule save.
+
+## Dependencies / Integration
+
+| Feature | Boundary |
+| --- | --- |
+| F1 | Current shared eligibility, original IDs, opening carry-over, minimum one valid item and no duplicated admission cost |
+| F3 | Authoritative current membership/caps/total; coordination prevents stale budget publication |
+| F5/F7 | Persisted private revisions and origin-aware confirmation/context guards; incomplete is not Save-valid |
+| F8 | Same identity and monotonic revision, owner-only publication, saved/working separation |
+| F9 | Durable deduplicated events, first-Save timing and snapshot correlation; no collector-dependent transaction |
+| F11 | Reuse pure validator/cost logic with file adapters, without HTTP session requirements or publication |
+
+## Decisions / Open Questions
+
+This revision proposes behavioral alignment for team review, not implemented storage.
+Separate contracts are temporarily deferred and may still describe older behavior.
+
+- Selected alignment: individual stays personal; agent/manual origin guards differ; exact persisted content; carry-over hours; submitted order; saved/working separation and monotonic revisions.
+- For database review: choose source-version/authorization locking or optimistic generation checks, revision storage, immutable saved evidence and durable event/receipt constraints. No migrations are authorized.
+- Still open: starting-place departure-leg validation, weather adapter interval normalization against the official evaluator, and exact error mappings for eligibility/context guards. Do not invent a zero-minute departure leg or claim those issues resolved.
+- Individual post-Save editing is outside F8; its workflow must be specified separately before implementation. No owner transfer/removal workflow is introduced.
