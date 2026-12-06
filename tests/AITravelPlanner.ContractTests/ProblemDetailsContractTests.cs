@@ -7,6 +7,8 @@ namespace AITravelPlanner.ContractTests;
 
 public sealed class ProblemDetailsContractTests
 {
+    private static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web);
+
     [Fact]
     public void Validation_failure_uses_rfc9457_problem_shape()
     {
@@ -27,7 +29,7 @@ public sealed class ProblemDetailsContractTests
 
         using var document = JsonDocument.Parse(JsonSerializer.Serialize(
             response.Value,
-            new JsonSerializerOptions(JsonSerializerDefaults.Web)));
+            SerializerOptions));
         var body = document.RootElement;
         Assert.Equal("https://menu.example/problems/unknown-menu-item", body.GetProperty("type").GetString());
         Assert.Equal("Unknown menu item", body.GetProperty("title").GetString());

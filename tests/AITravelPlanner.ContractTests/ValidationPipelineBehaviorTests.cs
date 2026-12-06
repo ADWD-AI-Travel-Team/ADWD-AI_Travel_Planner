@@ -30,7 +30,7 @@ public sealed class ValidationPipelineBehaviorTests
             CancellationToken.None);
 
         Assert.False(nextCalled);
-        var validationResult = Assert.IsAssignableFrom<IValidationResult>(result);
+        var validationResult = Assert.IsType<IValidationResult>(result, exactMatch: false);
         var validationError = Assert.Single(validationResult.Errors);
         Assert.Equal("/Name", validationError.Pointer);
         Assert.Equal("Name is required", validationError.Detail);
