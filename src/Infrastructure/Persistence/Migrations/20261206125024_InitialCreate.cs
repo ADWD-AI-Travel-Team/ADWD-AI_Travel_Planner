@@ -10,6 +10,12 @@ namespace AITravelPlanner.Infrastructure.Persistence.Migrations
     /// <inheritdoc />
     public partial class InitialCreate : Migration
     {
+        private static readonly string[] CheckInUniqueColumns = { "account_id", "place_id", "local_date" };
+        private static readonly string[] MenuItemSourceAndPlaceColumns = { "source_item_id", "place_id" };
+        private static readonly string[] PlacePhotoDisplayOrderColumns = { "place_id", "display_order" };
+        private static readonly string[] AccountAndPlaceColumns = { "account_id", "place_id" };
+        private static readonly string[] WantToGoCursorColumns = { "account_id", "saved_at", "place_id" };
+
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
@@ -423,7 +429,7 @@ namespace AITravelPlanner.Infrastructure.Persistence.Migrations
             migrationBuilder.CreateIndex(
                 name: "IX_check_ins_account_id_place_id_local_date",
                 table: "check_ins",
-                columns: new[] { "account_id", "place_id", "local_date" },
+                columns: CheckInUniqueColumns,
                 unique: true);
 
             migrationBuilder.CreateIndex(
@@ -439,13 +445,13 @@ namespace AITravelPlanner.Infrastructure.Persistence.Migrations
             migrationBuilder.CreateIndex(
                 name: "IX_menu_items_source_item_id_place_id",
                 table: "menu_items",
-                columns: new[] { "source_item_id", "place_id" },
+                columns: MenuItemSourceAndPlaceColumns,
                 unique: true);
 
             migrationBuilder.CreateIndex(
                 name: "IX_place_photos_place_id_display_order",
                 table: "place_photos",
-                columns: new[] { "place_id", "display_order" },
+                columns: PlacePhotoDisplayOrderColumns,
                 unique: true);
 
             migrationBuilder.CreateIndex(
@@ -457,7 +463,7 @@ namespace AITravelPlanner.Infrastructure.Persistence.Migrations
             migrationBuilder.CreateIndex(
                 name: "IX_reviews_account_id_place_id",
                 table: "reviews",
-                columns: new[] { "account_id", "place_id" },
+                columns: AccountAndPlaceColumns,
                 unique: true);
 
             migrationBuilder.CreateIndex(
@@ -479,13 +485,13 @@ namespace AITravelPlanner.Infrastructure.Persistence.Migrations
             migrationBuilder.CreateIndex(
                 name: "IX_want_to_go_account_id_place_id",
                 table: "want_to_go",
-                columns: new[] { "account_id", "place_id" },
+                columns: AccountAndPlaceColumns,
                 unique: true);
 
             migrationBuilder.CreateIndex(
                 name: "IX_want_to_go_account_id_saved_at_place_id",
                 table: "want_to_go",
-                columns: new[] { "account_id", "saved_at", "place_id" });
+                columns: WantToGoCursorColumns);
 
             migrationBuilder.CreateIndex(
                 name: "IX_want_to_go_place_id",
