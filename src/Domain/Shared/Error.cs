@@ -5,15 +5,18 @@ public class Error : IEquatable<Error>
     public static readonly Error None = new(string.Empty, string.Empty);
     public static readonly Error NullValue = new("Error.NullValue", "The specified result value is null.");
 
-    public Error(string code, string message)
+    public Error(string code, string message, string? title = null)
     {
         Code = code;
         Message = message;
+        Title = title ?? message;
     }
 
     public string Code { get; }
 
     public string Message { get; }
+
+    public string Title { get; }
 
     public static implicit operator string(Error error) => error.Code;
 
@@ -41,12 +44,12 @@ public class Error : IEquatable<Error>
             return false;
         }
 
-        return Code == other.Code && Message == other.Message;
+        return Code == other.Code && Message == other.Message && Title == other.Title;
     }
 
     public override bool Equals(object? obj) => obj is Error error && Equals(error);
 
-    public override int GetHashCode() => HashCode.Combine(Code, Message);
+    public override int GetHashCode() => HashCode.Combine(Code, Message, Title);
 
     public override string ToString() => Code;
 }

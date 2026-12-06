@@ -25,6 +25,17 @@ public class Result
         Error = Error.None;
     }
 
+    protected internal Result(Error error)
+    {
+        if (error == Error.None)
+        {
+            throw new InvalidOperationException();
+        }
+
+        IsSuccess = false;
+        Error = error;
+    }
+
     public bool IsSuccess { get; }
 
     public bool IsFailure => !IsSuccess;
@@ -40,5 +51,6 @@ public class Result
 
     public static Result<TValue> Failure<TValue>(Error error) => new(default, false, error);
     public static Result<TValue> Failure<TValue>(Error[] errors) => new(errors);
+    public static Result<TValue> Failure<TValue>(Error error, ValidationError[] errors) => ValidationResult<TValue>.WithErrors(error, errors);
     public static Result<TValue> Create<TValue>(TValue? value) => value is not null ? Success(value) : Failure<TValue>(Error.NullValue);
 }

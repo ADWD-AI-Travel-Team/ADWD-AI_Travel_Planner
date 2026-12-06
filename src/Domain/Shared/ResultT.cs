@@ -8,6 +8,10 @@ public class Result<TValue> : Result
         : base(isSuccess, error) =>
         _value = value;
 
+    protected internal Result(TValue? value, Error error)
+        : base(error) =>
+        _value = value;
+
     protected internal Result(Error[] errors)
         : base(errors)
     {
