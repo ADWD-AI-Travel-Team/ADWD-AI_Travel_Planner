@@ -13,7 +13,7 @@ public abstract class BaseEntity : IEquatable<BaseEntity>
         CreatedAt = DateTime.UtcNow;
     }
 
-    protected BaseEntity() : this(Guid.Empty) { }
+    protected BaseEntity() : this(Guid.NewGuid()) { }
 
     public void SetUpdated()
         => UpdatedAt = DateTime.UtcNow;
