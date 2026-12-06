@@ -2,18 +2,18 @@ namespace Domain.Common;
 
 public abstract class BaseEntity : IEquatable<BaseEntity>
 {
-    public long Id { get; init; }
+    public Guid Id { get; init; }
     public DateTime CreatedAt { get; set; }
     public DateTime? UpdatedAt { get; set; }
     public DateTime? DeletedAt { get; protected set; }
 
-    protected BaseEntity(long id)
+    protected BaseEntity(Guid id)
     {
         Id = id;
         CreatedAt = DateTime.UtcNow;
     }
 
-    protected BaseEntity() : this(0) { }
+    protected BaseEntity() : this(Guid.Empty) { }
 
     public void SetUpdated()
         => UpdatedAt = DateTime.UtcNow;

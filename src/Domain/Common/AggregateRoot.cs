@@ -7,7 +7,7 @@ public abstract class AggregateRoot : BaseEntity, IHasDomainEvents
     public IReadOnlyCollection<IDomainEvent> DomainEvents
         => _domainEvents.AsReadOnly();
 
-    protected AggregateRoot(long id) : base(id)
+    protected AggregateRoot(Guid id) : base(id)
     {
     }
 
