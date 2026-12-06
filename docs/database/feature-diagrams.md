@@ -16,7 +16,7 @@ No migration, live database or rendered-layout verification is claimed here.
 | Feature | Embedded diagram |
 | --- | --- |
 | F1 - Place search and details | [F1 diagram](#f1---place-search-and-details) |
-| F2 - Accounts, profile and personal places | [F2 diagram](#f2---accounts-profile-and-personal-places) |
+| F2 - Identity user, profile and personal places | [F2 diagram](#f2---identity-user-profile-and-personal-places) |
 | F3 - Groups, invitations and budgets | [F3 diagram](#f3---groups-invitations-and-budgets) |
 | F4 - Agent execution and confirmation | [F4 diagram](#f4---agent-execution-and-confirmation) |
 | F5 - Private drafts, review and Save | [F5 diagram](#f5---private-drafts-review-and-save) |
@@ -36,7 +36,7 @@ Copy the Mermaid block below; all source is embedded in this document.
 ```mermaid
 erDiagram
     places {
-        text place_id PK "required"
+        uuid id PK "required"
         text name "required"
         text name_en "nullable"
         text category_code "required"
@@ -58,23 +58,34 @@ erDiagram
         text publication_state "required"
         boolean planning_restricted "required"
         text menu_data_state "required"
+        text source_place_id UQ "required"
+        timestamptz created_at "required"
+        timestamptz updated_at "nullable"
+        timestamptz deleted_at "nullable"
     }
     menu_items {
-        text item_id PK "required"
-        text place_id FK "required"
+        uuid id PK "required"
+        uuid place_id FK "required"
         text name "required"
         text kind "required"
         bigint price_vnd "required"
+        text source_item_id "required"
+        timestamptz created_at "required"
+        timestamptz updated_at "nullable"
+        timestamptz deleted_at "nullable"
     }
     place_photos {
-        uuid photo_id PK "required"
-        text place_id FK "required"
+        uuid id PK "required"
+        uuid place_id FK "required"
         text url "required"
         text alt_text "required"
         text source_url "required"
         text license "required"
         text attribution "required"
         integer display_order "required"
+        timestamptz created_at "required"
+        timestamptz updated_at "nullable"
+        timestamptz deleted_at "nullable"
     }
     catalog_metadata {
         smallint singleton_id PK "required"
@@ -88,18 +99,21 @@ erDiagram
     places ||--o{ place_photos : has
 ```
 
-## F2 - Accounts, profile and personal places
+## F2 - Identity user, profile and personal places
 
-Focus: accounts, sessions, want_to_go, check_ins, reviews.
+Focus: AspNetUsers, sessions, want_to_go, check_ins, reviews.
 
-Profile/interests are in accounts; visited map is derived from check-ins. Review requires a prior check-in by application validation, not an invented direct FK. sessions.active_group_id points to groups outside this view.
+Profile/interests are fields on the Identity user; there is no separate accounts
+table. The visited map is derived from check-ins. Review requires a prior check-in
+by application validation, not an invented direct FK. sessions.active_group_id
+points to groups outside this view.
 
 Copy the Mermaid block below; all source is embedded in this document.
 
 ```mermaid
 erDiagram
-    accounts {
-        uuid account_id PK "required"
+    AspNetUsers {
+        uuid id PK "required"
         text normalized_email "required"
         text password_hash "required"
         text display_name "required"
@@ -110,37 +124,47 @@ erDiagram
         timestamptz updated_at "required"
     }
     sessions {
-        uuid session_id PK "required"
+        uuid id PK "required"
         uuid account_id FK "required"
         bytea token_hash "required"
         timestamptz created_at "required"
         timestamptz expires_at "required"
         timestamptz revoked_at "nullable"
         uuid active_group_id FK "nullable"
+        timestamptz updated_at "nullable"
+        timestamptz deleted_at "nullable"
     }
     want_to_go {
-        uuid account_id PK,FK "required"
-        text place_id PK,FK "required"
+        uuid id PK "required"
+        uuid account_id FK "required"
+        uuid place_id FK "required"
         timestamptz saved_at "required"
+        timestamptz created_at "required"
+        timestamptz updated_at "nullable"
+        timestamptz deleted_at "nullable"
     }
     check_ins {
-        uuid check_in_id PK "required"
+        uuid id PK "required"
         uuid account_id FK "required"
-        text place_id FK "required"
+        uuid place_id FK "required"
         timestamptz checked_in_at "required"
         date local_date "required"
+        timestamptz created_at "required"
+        timestamptz updated_at "nullable"
+        timestamptz deleted_at "nullable"
     }
     reviews {
-        uuid review_id PK "required"
+        uuid id PK "required"
         uuid account_id FK "required"
-        text place_id FK "required"
+        uuid place_id FK "required"
         smallint rating "required"
-        bigint revision "required"
+        integer revision "required"
         timestamptz created_at "required"
         timestamptz updated_at "required"
+        timestamptz deleted_at "nullable"
     }
     places {
-        text place_id PK "required"
+        uuid id PK "required"
         text name "required"
         text name_en "nullable"
         text category_code "required"
@@ -162,13 +186,17 @@ erDiagram
         text publication_state "required"
         boolean planning_restricted "required"
         text menu_data_state "required"
+        text source_place_id UQ "required"
+        timestamptz created_at "required"
+        timestamptz updated_at "nullable"
+        timestamptz deleted_at "nullable"
     }
-    accounts ||--o{ sessions : authenticates
-    accounts ||--o{ want_to_go : owns
+    AspNetUsers ||--o{ sessions : authenticates
+    AspNetUsers ||--o{ want_to_go : owns
     places ||--o{ want_to_go : saved_place
-    accounts ||--o{ check_ins : checks_in
+    AspNetUsers ||--o{ check_ins : checks_in
     places ||--o{ check_ins : visited_place
-    accounts ||--o{ reviews : rates
+    AspNetUsers ||--o{ reviews : rates
     places ||--o{ reviews : rated_place
 ```
 
@@ -182,8 +210,8 @@ Copy the Mermaid block below; all source is embedded in this document.
 
 ```mermaid
 erDiagram
-    accounts {
-        uuid account_id PK "required"
+    AspNetUsers {
+        uuid id PK "required"
         text normalized_email "required"
         text password_hash "required"
         text display_name "required"
@@ -194,13 +222,15 @@ erDiagram
         timestamptz updated_at "required"
     }
     sessions {
-        uuid session_id PK "required"
+        uuid id PK "required"
         uuid account_id FK "required"
         bytea token_hash "required"
         timestamptz created_at "required"
         timestamptz expires_at "required"
         timestamptz revoked_at "nullable"
         uuid active_group_id FK "nullable"
+        timestamptz updated_at "nullable"
+        timestamptz deleted_at "nullable"
     }
     groups {
         uuid group_id PK "required"
@@ -224,11 +254,11 @@ erDiagram
         timestamptz expires_at "required"
         timestamptz revoked_at "nullable"
     }
-    accounts ||--o{ sessions : authenticates
+    AspNetUsers ||--o{ sessions : authenticates
     groups |o--o{ sessions : active_selection
-    accounts ||--o{ groups : creates
+    AspNetUsers ||--o{ groups : creates
     groups ||--|{ group_memberships : has_members
-    accounts ||--o{ group_memberships : joins
+    AspNetUsers ||--o{ group_memberships : joins
     groups ||--o{ group_invitations : invites
 ```
 
@@ -242,8 +272,8 @@ Copy the Mermaid block below; all source is embedded in this document.
 
 ```mermaid
 erDiagram
-    accounts {
-        uuid account_id PK "required"
+    AspNetUsers {
+        uuid id PK "required"
         text normalized_email "required"
         text password_hash "required"
         text display_name "required"
@@ -357,15 +387,15 @@ erDiagram
         timestamptz next_attempt_at "nullable"
         text last_error_code "nullable"
     }
-    accounts ||--o{ groups : creates
-    accounts ||--o{ planning_sessions : owns
+    AspNetUsers ||--o{ groups : creates
+    AspNetUsers ||--o{ planning_sessions : owns
     groups |o--o{ planning_sessions : bound_group
     planning_sessions ||--|{ planning_members : binds
-    accounts ||--o{ planning_members : mapped_identity
+    AspNetUsers ||--o{ planning_members : mapped_identity
     planning_sessions ||--o| agent_runs : executes
     planning_sessions ||--o| schedules : creates
     schedules ||--|{ schedule_revisions : contains
-    accounts ||--o{ schedule_revisions : edits
+    AspNetUsers ||--o{ schedule_revisions : edits
     schedule_revisions ||--o| schedules : current_pointer
     schedule_revisions |o--o| schedules : saved_pointer
     planning_sessions ||--o{ planning_events : emits
@@ -384,8 +414,8 @@ Copy the Mermaid block below; all source is embedded in this document.
 
 ```mermaid
 erDiagram
-    accounts {
-        uuid account_id PK "required"
+    AspNetUsers {
+        uuid id PK "required"
         text normalized_email "required"
         text password_hash "required"
         text display_name "required"
@@ -474,13 +504,13 @@ erDiagram
         timestamptz next_attempt_at "nullable"
         text last_error_code "nullable"
     }
-    accounts ||--o{ groups : creates
-    accounts ||--o{ planning_sessions : owns
+    AspNetUsers ||--o{ groups : creates
+    AspNetUsers ||--o{ planning_sessions : owns
     groups |o--o{ planning_sessions : bound_group
     planning_sessions ||--o| agent_runs : executes
     planning_sessions ||--o| schedules : creates
     schedules ||--|{ schedule_revisions : contains
-    accounts ||--o{ schedule_revisions : edits
+    AspNetUsers ||--o{ schedule_revisions : edits
     schedule_revisions ||--o| schedules : current_pointer
     schedule_revisions |o--o| schedules : saved_pointer
     planning_sessions ||--o{ planning_events : emits
@@ -496,8 +526,8 @@ Copy the Mermaid block below; all source is embedded in this document.
 
 ```mermaid
 erDiagram
-    accounts {
-        uuid account_id PK "required"
+    AspNetUsers {
+        uuid id PK "required"
         text normalized_email "required"
         text password_hash "required"
         text display_name "required"
@@ -586,7 +616,7 @@ erDiagram
         jsonb saved_evidence "nullable"
     }
     places {
-        text place_id PK "required"
+        uuid id PK "required"
         text name "required"
         text name_en "nullable"
         text category_code "required"
@@ -608,13 +638,21 @@ erDiagram
         text publication_state "required"
         boolean planning_restricted "required"
         text menu_data_state "required"
+        text source_place_id UQ "required"
+        timestamptz created_at "required"
+        timestamptz updated_at "nullable"
+        timestamptz deleted_at "nullable"
     }
     menu_items {
-        text item_id PK "required"
-        text place_id FK "required"
+        uuid id PK "required"
+        uuid place_id FK "required"
         text name "required"
         text kind "required"
         bigint price_vnd "required"
+        text source_item_id "required"
+        timestamptz created_at "required"
+        timestamptz updated_at "nullable"
+        timestamptz deleted_at "nullable"
     }
     catalog_metadata {
         smallint singleton_id PK "required"
@@ -657,17 +695,17 @@ erDiagram
         text error_code "nullable"
     }
     places ||--o{ menu_items : contains
-    accounts ||--o{ groups : creates
+    AspNetUsers ||--o{ groups : creates
     groups ||--|{ group_memberships : has_members
-    accounts ||--o{ group_memberships : joins
-    accounts ||--o{ planning_sessions : owns
+    AspNetUsers ||--o{ group_memberships : joins
+    AspNetUsers ||--o{ planning_sessions : owns
     groups |o--o{ planning_sessions : bound_group
     planning_sessions ||--|{ planning_members : binds
-    accounts ||--o{ planning_members : mapped_identity
+    AspNetUsers ||--o{ planning_members : mapped_identity
     planning_sessions ||--o| agent_runs : executes
     planning_sessions ||--o| schedules : creates
     schedules ||--|{ schedule_revisions : contains
-    accounts ||--o{ schedule_revisions : edits
+    AspNetUsers ||--o{ schedule_revisions : edits
     schedule_revisions ||--o| schedules : current_pointer
     schedule_revisions |o--o| schedules : saved_pointer
     planning_sessions ||--o{ planning_events : emits
@@ -686,8 +724,8 @@ Copy the Mermaid block below; all source is embedded in this document.
 
 ```mermaid
 erDiagram
-    accounts {
-        uuid account_id PK "required"
+    AspNetUsers {
+        uuid id PK "required"
         text normalized_email "required"
         text password_hash "required"
         text display_name "required"
@@ -750,7 +788,7 @@ erDiagram
         jsonb saved_evidence "nullable"
     }
     places {
-        text place_id PK "required"
+        uuid id PK "required"
         text name "required"
         text name_en "nullable"
         text category_code "required"
@@ -772,13 +810,21 @@ erDiagram
         text publication_state "required"
         boolean planning_restricted "required"
         text menu_data_state "required"
+        text source_place_id UQ "required"
+        timestamptz created_at "required"
+        timestamptz updated_at "nullable"
+        timestamptz deleted_at "nullable"
     }
     menu_items {
-        text item_id PK "required"
-        text place_id FK "required"
+        uuid id PK "required"
+        uuid place_id FK "required"
         text name "required"
         text kind "required"
         bigint price_vnd "required"
+        text source_item_id "required"
+        timestamptz created_at "required"
+        timestamptz updated_at "nullable"
+        timestamptz deleted_at "nullable"
     }
     planning_events {
         uuid event_id PK "required"
@@ -813,14 +859,14 @@ erDiagram
         text error_code "nullable"
     }
     places ||--o{ menu_items : contains
-    accounts ||--o{ groups : creates
-    accounts ||--o{ planning_sessions : owns
+    AspNetUsers ||--o{ groups : creates
+    AspNetUsers ||--o{ planning_sessions : owns
     groups |o--o{ planning_sessions : bound_group
     planning_sessions ||--|{ planning_members : binds
-    accounts ||--o{ planning_members : mapped_identity
+    AspNetUsers ||--o{ planning_members : mapped_identity
     planning_sessions ||--o| schedules : creates
     schedules ||--|{ schedule_revisions : contains
-    accounts ||--o{ schedule_revisions : edits
+    AspNetUsers ||--o{ schedule_revisions : edits
     schedule_revisions ||--o| schedules : current_pointer
     schedule_revisions |o--o| schedules : saved_pointer
     planning_sessions ||--o{ planning_events : emits
@@ -838,8 +884,8 @@ Copy the Mermaid block below; all source is embedded in this document.
 
 ```mermaid
 erDiagram
-    accounts {
-        uuid account_id PK "required"
+    AspNetUsers {
+        uuid id PK "required"
         text normalized_email "required"
         text password_hash "required"
         text display_name "required"
@@ -923,18 +969,18 @@ erDiagram
         timestamptz next_attempt_at "nullable"
         text last_error_code "nullable"
     }
-    accounts ||--o{ groups : creates
+    AspNetUsers ||--o{ groups : creates
     groups ||--|{ group_memberships : has_members
-    accounts ||--o{ group_memberships : joins
-    accounts ||--o{ planning_sessions : owns
+    AspNetUsers ||--o{ group_memberships : joins
+    AspNetUsers ||--o{ planning_sessions : owns
     groups |o--o{ planning_sessions : bound_group
     planning_sessions ||--o| schedules : creates
     schedules ||--|{ schedule_revisions : contains
-    accounts ||--o{ schedule_revisions : edits
+    AspNetUsers ||--o{ schedule_revisions : edits
     schedule_revisions ||--o| schedules : current_pointer
     schedule_revisions |o--o| schedules : saved_pointer
     schedules ||--o{ schedule_mutations : deduplicates
-    accounts ||--o{ schedule_mutations : submits
+    AspNetUsers ||--o{ schedule_mutations : submits
     schedule_revisions ||--o{ schedule_mutations : applied_revision
     planning_sessions ||--o{ planning_events : emits
 ```
@@ -949,8 +995,8 @@ Copy the Mermaid block below; all source is embedded in this document.
 
 ```mermaid
 erDiagram
-    accounts {
-        uuid account_id PK "required"
+    AspNetUsers {
+        uuid id PK "required"
         text normalized_email "required"
         text password_hash "required"
         text display_name "required"
@@ -1086,14 +1132,14 @@ erDiagram
         timestamptz delivered_at "nullable"
         text last_error_code "nullable"
     }
-    accounts ||--o{ planning_sessions : owns
+    AspNetUsers ||--o{ planning_sessions : owns
     planning_sessions ||--o| agent_runs : executes
     planning_sessions ||--o| schedules : creates
     schedules ||--|{ schedule_revisions : contains
-    accounts ||--o{ schedule_revisions : edits
+    AspNetUsers ||--o{ schedule_revisions : edits
     schedule_revisions ||--o| schedules : current_pointer
     schedule_revisions |o--o| schedules : saved_pointer
-    accounts ||--o{ problem_reports : reports
+    AspNetUsers ||--o{ problem_reports : reports
     schedule_revisions ||--o{ problem_reports : captured_revision
     planning_sessions ||--o{ planning_events : emits
     planning_sessions ||--o{ execution_steps : traces

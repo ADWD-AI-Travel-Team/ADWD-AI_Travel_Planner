@@ -15,13 +15,14 @@ The dictionaries below retain the design rationale and constraints.
 
 ## 1. Scope and table inventory
 
-23 proposed application tables; count excludes unselected authentication-framework
-internals. PostgreSQL + EF Core remain the intended stack. No database per feature.
+23 proposed application tables, including the configured ASP.NET Core Identity
+`AspNetUsers` table but excluding its other framework tables. PostgreSQL + EF Core
+remain the intended stack. No database per feature.
 
 | Area | Tables |
 | --- | --- |
 | F1 current catalog | places, menu_items, place_photos, catalog_metadata |
-| F2 identity/personal data | accounts, sessions, want_to_go, check_ins, reviews |
+| F2 identity/personal data | AspNetUsers, sessions, want_to_go, check_ins, reviews |
 | F3 groups | groups, group_memberships, group_invitations |
 | F4/F7/F9 planning context | planning_sessions, planning_members, agent_runs |
 | F5-F8 schedules | schedules, schedule_revisions, schedule_mutations |
@@ -49,7 +50,7 @@ committed states, including creator membership; some require application transac
 ```mermaid
 erDiagram
     places {
-        text place_id PK "required"
+        uuid id PK "required"
         text name "required"
         text name_en "nullable"
         text category_code "required"
@@ -71,23 +72,34 @@ erDiagram
         text publication_state "required"
         boolean planning_restricted "required"
         text menu_data_state "required"
+        text source_place_id UQ "required"
+        timestamptz created_at "required"
+        timestamptz updated_at "nullable"
+        timestamptz deleted_at "nullable"
     }
     menu_items {
-        text item_id PK "required"
-        text place_id FK "required"
+        uuid id PK "required"
+        uuid place_id FK "required"
         text name "required"
         text kind "required"
         bigint price_vnd "required"
+        text source_item_id "required"
+        timestamptz created_at "required"
+        timestamptz updated_at "nullable"
+        timestamptz deleted_at "nullable"
     }
     place_photos {
-        uuid photo_id PK "required"
-        text place_id FK "required"
+        uuid id PK "required"
+        uuid place_id FK "required"
         text url "required"
         text alt_text "required"
         text source_url "required"
         text license "required"
         text attribution "required"
         integer display_order "required"
+        timestamptz created_at "required"
+        timestamptz updated_at "nullable"
+        timestamptz deleted_at "nullable"
     }
     catalog_metadata {
         smallint singleton_id PK "required"
@@ -97,8 +109,8 @@ erDiagram
         jsonb file_manifest "required"
         timestamptz imported_at "required"
     }
-    accounts {
-        uuid account_id PK "required"
+    AspNetUsers {
+        uuid id PK "required"
         text normalized_email "required"
         text password_hash "required"
         text display_name "required"
@@ -109,34 +121,44 @@ erDiagram
         timestamptz updated_at "required"
     }
     sessions {
-        uuid session_id PK "required"
+        uuid id PK "required"
         uuid account_id FK "required"
         bytea token_hash "required"
         timestamptz created_at "required"
         timestamptz expires_at "required"
         timestamptz revoked_at "nullable"
         uuid active_group_id FK "nullable"
+        timestamptz updated_at "nullable"
+        timestamptz deleted_at "nullable"
     }
     want_to_go {
-        uuid account_id PK,FK "required"
-        text place_id PK,FK "required"
+        uuid id PK "required"
+        uuid account_id FK "required"
+        uuid place_id FK "required"
         timestamptz saved_at "required"
+        timestamptz created_at "required"
+        timestamptz updated_at "nullable"
+        timestamptz deleted_at "nullable"
     }
     check_ins {
-        uuid check_in_id PK "required"
+        uuid id PK "required"
         uuid account_id FK "required"
-        text place_id FK "required"
+        uuid place_id FK "required"
         timestamptz checked_in_at "required"
         date local_date "required"
+        timestamptz created_at "required"
+        timestamptz updated_at "nullable"
+        timestamptz deleted_at "nullable"
     }
     reviews {
-        uuid review_id PK "required"
+        uuid id PK "required"
         uuid account_id FK "required"
-        text place_id FK "required"
+        uuid place_id FK "required"
         smallint rating "required"
-        bigint revision "required"
+        integer revision "required"
         timestamptz created_at "required"
         timestamptz updated_at "required"
+        timestamptz deleted_at "nullable"
     }
     groups {
         uuid group_id PK "required"
@@ -304,32 +326,32 @@ erDiagram
     }
     places ||--o{ menu_items : contains
     places ||--o{ place_photos : has
-    accounts ||--o{ sessions : authenticates
+    AspNetUsers ||--o{ sessions : authenticates
     groups |o--o{ sessions : active_selection
-    accounts ||--o{ want_to_go : owns
+    AspNetUsers ||--o{ want_to_go : owns
     places ||--o{ want_to_go : saved_place
-    accounts ||--o{ check_ins : checks_in
+    AspNetUsers ||--o{ check_ins : checks_in
     places ||--o{ check_ins : visited_place
-    accounts ||--o{ reviews : rates
+    AspNetUsers ||--o{ reviews : rates
     places ||--o{ reviews : rated_place
-    accounts ||--o{ groups : creates
+    AspNetUsers ||--o{ groups : creates
     groups ||--|{ group_memberships : has_members
-    accounts ||--o{ group_memberships : joins
+    AspNetUsers ||--o{ group_memberships : joins
     groups ||--o{ group_invitations : invites
-    accounts ||--o{ planning_sessions : owns
+    AspNetUsers ||--o{ planning_sessions : owns
     groups |o--o{ planning_sessions : bound_group
     planning_sessions ||--|{ planning_members : binds
-    accounts ||--o{ planning_members : mapped_identity
+    AspNetUsers ||--o{ planning_members : mapped_identity
     planning_sessions ||--o| agent_runs : executes
     planning_sessions ||--o| schedules : creates
     schedules ||--|{ schedule_revisions : contains
-    accounts ||--o{ schedule_revisions : edits
+    AspNetUsers ||--o{ schedule_revisions : edits
     schedule_revisions ||--o| schedules : current_pointer
     schedule_revisions |o--o| schedules : saved_pointer
     schedules ||--o{ schedule_mutations : deduplicates
-    accounts ||--o{ schedule_mutations : submits
+    AspNetUsers ||--o{ schedule_mutations : submits
     schedule_revisions ||--o{ schedule_mutations : applied_revision
-    accounts ||--o{ problem_reports : reports
+    AspNetUsers ||--o{ problem_reports : reports
     schedule_revisions ||--o{ problem_reports : captured_revision
     planning_sessions ||--o{ planning_events : emits
     planning_sessions ||--o{ execution_steps : traces
@@ -349,7 +371,8 @@ require explicit Application validation and do not provide database FK enforceme
 
 | Column | Type | Meaning / constraint |
 | --- | --- | --- |
-| place_id | text PK | Exact nonempty source ID, e.g. p001 |
+| id | uuid PK | Application identity from `BaseEntity` |
+| source_place_id | text UQ | Exact nonempty source ID, e.g. p001 |
 | name | text | Nonempty Vietnamese name |
 | name_en | text? | Optional English name |
 | category_code | text | Supported source code |
@@ -371,11 +394,18 @@ require explicit Application validation and do not provide database FK enforceme
 | publication_state | text | published / draft / private / inactive |
 | planning_restricted | boolean | Default false; can only narrow eligibility |
 | menu_data_state | text | valid / missing / invalid |
+| created_at | timestamptz | `BaseEntity` creation time |
+| updated_at | timestamptz? | `BaseEntity` last-update time |
+| deleted_at | timestamptz? | `BaseEntity` soft-delete timestamp |
 
 Publication/restriction/menu state are application metadata, not fabricated PO
 fields or proof of independent verification. Only accepted HCMC provenance can
 supply public records. No owner_id, user_id, freely editable eligible flag or
 historical version row is needed.
+
+The public/catalog identifier remains `source_place_id`; relational FKs use the
+internal UUID `id`. This keeps imported source IDs stable without using them as
+database primary keys.
 
 Store source schedules such as {"sat":[["17:00","26:00"]],...} with all seven
 weekday keys. [] is known closed; null is missing/unusable weekly data, never
@@ -394,13 +424,15 @@ Raw invalid values belong in sanitized diagnostics, not a trusted typed column.
 
 | Column | Type | Meaning / constraint |
 | --- | --- | --- |
-| item_id | text PK | Exact nonempty source item ID |
-| place_id | text FK places.place_id | Correct linked place |
+| id | uuid PK | Application identity from `BaseEntity` |
+| source_item_id | text | Exact nonempty source item ID |
+| place_id | uuid FK places.id | Correct linked place |
 | name | text | Nonempty item name |
 | kind | text | ticket / food / drink / service |
 | price_vnd | bigint | >=0; includes a free-entry item |
+| created_at / updated_at / deleted_at | timestamptz | `BaseEntity` audit fields; updated/deleted nullable |
 
-UQ(item_id,place_id) can support future composite references preventing cross-place
+UQ(source_item_id,place_id) can support future composite references preventing cross-place
 allocation; final schedule relations are designed with F5-F8, not invented here.
 Use integer code arithmetic for quantities and prices. Admission already included
 in selected items is not added again.
@@ -416,19 +448,20 @@ valid child and no malformed source item; the importer checks the whole menu.
 
 | Column | Type | Meaning / constraint |
 | --- | --- | --- |
-| photo_id | uuid PK | Application identity |
-| place_id | text FK places.place_id | Linked stable place |
+| id | uuid PK | Application identity from `BaseEntity` |
+| place_id | uuid FK places.id | Linked stable place |
 | url | text | HTTP(S), no embedded credentials |
 | alt_text | text | Meaningful nonempty description |
 | source_url | text | Provenance URL |
 | license | text | Nonempty license |
 | attribution | text | Nonempty credit |
 | display_order | integer | >=0; UQ(place_id,display_order) |
+| created_at / updated_at / deleted_at | timestamptz | `BaseEntity` audit fields; updated/deleted nullable |
 
 Separate table supports multiple optional licensed photos without modifying PO
-files. No photo created_at is needed for current F1 behavior. No upload/scraper
-feature is added. No rows means thumbnail null/photos []; a frontend placeholder
-is not a stored venue photo and missing photos do not change eligibility.
+files. No upload/scraper feature is added. No rows means thumbnail null/photos [];
+a frontend placeholder is not a stored venue photo and missing photos do not
+change eligibility.
 
 ### 3.4 catalog_metadata
 
@@ -448,35 +481,40 @@ catalog can have metadata and zero places. Missing setup/unavailable storage is
 not silently treated as a successful empty catalog. The manifest/version changes
 whenever trusted catalog content changes; untracked writes are unsupported.
 
-### 3.5 accounts
+### 3.5 AspNetUsers (Identity User)
 
 | Column | Type / rule |
 | --- | --- |
-| account_id | uuid PK |
+| id | uuid PK; `IdentityUser<Guid>` key |
 | normalized_email | text UQ; trim + invariant lowercase, 3-254 characters |
-| password_hash | text; approved authentication encoder only, never plaintext |
+| password_hash | text; ASP.NET Core Identity-managed hash, never plaintext |
 | display_name | text; trimmed 1-100 characters |
 | status | text: active / disabled |
 | interests | jsonb default []; ordered {key,displayValue} objects, max 20 |
 | diagnostics_access | boolean default false; manually provisioned operations read privilege |
 | created_at / updated_at | timestamptz |
 
-Merge profile into account; no profiles/profile_interests tables or interest CRUD.
+There is no separate `accounts` table. Profile and product-specific fields are
+stored on the Identity `User`; ASP.NET Core Identity also supplies its standard
+authentication columns and related framework tables. The diagram shows only the
+application-managed user fields.
+
+Merge profile into the Identity user; no profiles/profile_interests tables or interest CRUD.
 Validate keys as trim+invariant lowercase, unique per list, display values 1-64
 characters preserving trimmed case/order. Empty clears. Replace only this field
 atomically; F2 currently chooses last-committed-wins for interests, not stale
 whole-account overwrites. Password validation stays in auth code, hashing in a
-reviewed framework implementation. No auth package/hash algorithm selected here.
-An eventual Identity adapter can add framework tables; review before installation.
+reviewed framework implementation. Do not store credentials outside Identity.
 
 ### 3.6 sessions
 
 | Column | Type / rule |
 | --- | --- |
-| session_id | uuid PK |
-| account_id | uuid FK accounts |
+| id | uuid PK from `BaseEntity` |
+| account_id | uuid FK AspNetUsers.id |
 | token_hash | bytea UQ; no raw cookie token |
 | created_at / expires_at | timestamptz; expiry > creation |
+| updated_at / deleted_at | timestamptz?; `BaseEntity` audit fields |
 | revoked_at | timestamptz? |
 | active_group_id | uuid? FK groups; session selection only |
 
@@ -491,22 +529,25 @@ Unique email resolves races, never merges credentials. No real secrets in docs.
 
 | Column | Type / rule |
 | --- | --- |
-| account_id | uuid FK accounts |
-| place_id | text FK places |
+| id | uuid PK from `BaseEntity` |
+| account_id | uuid FK AspNetUsers.id |
+| place_id | uuid FK places.id |
 | saved_at | timestamptz; server time |
+| created_at / updated_at / deleted_at | timestamptz; `BaseEntity` audit fields, updated/deleted nullable |
 
-PK(account_id,place_id). Duplicate addition conflicts. Cursor index/order:
+UQ(account_id,place_id). Duplicate addition conflicts. Cursor index/order:
 (account_id,saved_at DESC,place_id ASC); max page 50 per F2.
 
 ### 3.8 check_ins
 
 | Column | Type / rule |
 | --- | --- |
-| check_in_id | uuid PK |
-| account_id | uuid FK accounts |
-| place_id | text FK places |
+| id | uuid PK from `BaseEntity` |
+| account_id | uuid FK AspNetUsers.id |
+| place_id | uuid FK places.id |
 | checked_in_at | timestamptz; server clock only |
 | local_date | date; derived HCMC day |
+| created_at / updated_at / deleted_at | timestamptz; `BaseEntity` audit fields, updated/deleted nullable |
 
 UQ(account_id,place_id,local_date). Same-day retries/races return one committed
 record; another day can add another. No GPS verification or backdating implied.
@@ -515,12 +556,13 @@ record; another day can add another. No GPS verification or backdating implied.
 
 | Column | Type / rule |
 | --- | --- |
-| review_id | uuid PK |
-| account_id | uuid FK accounts |
-| place_id | text FK places |
+| id | uuid PK from `BaseEntity` |
+| account_id | uuid FK AspNetUsers.id |
+| place_id | uuid FK places.id |
 | rating | smallint CHECK 1..5 |
-| revision | bigint >0; optimistic-update proposal |
-| created_at / updated_at | timestamptz |
+| revision | integer >0; optimistic-update proposal |
+| created_at | timestamptz |
+| updated_at / deleted_at | timestamptz?; `BaseEntity` audit fields |
 
 UQ(account_id,place_id). Application checks a committed check-in for that pair in
 the rating transaction; FK alone does not enforce this prerequisite. No check-in
@@ -541,7 +583,7 @@ matching with F4 is still a review item.
 | Column | Type / rule |
 | --- | --- |
 | group_id | uuid PK |
-| creator_account_id | uuid FK accounts |
+| creator_account_id | uuid FK AspNetUsers.id |
 | name | text; validated group name |
 | total_budget_vnd | bigint?; 0..1000000000, null only legacy unset |
 | revision | bigint >=1; membership/cap/total generation |
@@ -552,7 +594,7 @@ matching with F4 is still a review item.
 | Column | Type / rule |
 | --- | --- |
 | group_id | uuid FK groups |
-| account_id | uuid FK accounts; proposed internal memberId mapping |
+| account_id | uuid FK AspNetUsers.id; proposed internal memberId mapping |
 | cap_vnd | bigint?; 0..1000000000, null unset, zero configured |
 | joined_at | timestamptz |
 
@@ -584,7 +626,7 @@ retargets an already-created planning context.
 | Column | Type / rule |
 | --- | --- |
 | planning_session_id | uuid PK |
-| owner_account_id | uuid FK accounts |
+| owner_account_id | uuid FK AspNetUsers.id |
 | creation_mode | text: agent / manual |
 | budget_mode | text: individual / group |
 | group_id | uuid? FK groups; required iff group mode |
@@ -607,7 +649,7 @@ refresh and failed Save do not reset wall time. No Save means incomplete, not ze
 | Column | Type / rule |
 | --- | --- |
 | planning_session_id | uuid FK planning_sessions |
-| account_id | uuid FK accounts; private mapping |
+| account_id | uuid FK AspNetUsers.id; private mapping |
 | traveler_alias | text; UQ(session,alias), e.g. traveler-1 |
 | profile_snapshot | jsonb; sanitized interests/visited IDs |
 | initial_cap_vnd | bigint?; planning evidence, not final Save authority |
@@ -674,7 +716,7 @@ pointer at commit. Generation failure may leave session/run without a schedule.
 | days | jsonb; ordered dates/stops/place IDs/times/items/member allocations |
 | removed_pinned_place_ids | jsonb; explicit owner acknowledgments, manual [] |
 | content_hash | text; canonical content+ack fingerprint preserving arrays |
-| edited_by_account_id | uuid FK accounts; authenticated editor |
+| edited_by_account_id | uuid FK AspNetUsers.id; authenticated editor |
 | created_at | timestamptz |
 | preview | jsonb?; revision-tied advisory cost/validation/source stamp |
 | saved_at | timestamptz?; attach once after successful F6 validation |
@@ -705,7 +747,7 @@ identity mappings are not exported to model/logs. No model-generated money autho
 | Column | Type / rule |
 | --- | --- |
 | schedule_id | uuid FK schedules |
-| actor_account_id | uuid FK accounts |
+| actor_account_id | uuid FK AspNetUsers.id |
 | mutation_id | uuid; PK(schedule_id,actor_account_id,mutation_id) |
 | expected_revision | bigint >0 |
 | request_fingerprint | text; canonical content/context/acknowledgment |
@@ -723,7 +765,7 @@ same-key retries create one mutation. No receipt expiry without reviewed retry w
 | Column | Type / rule |
 | --- | --- |
 | report_id | uuid PK |
-| reporter_account_id | uuid FK accounts |
+| reporter_account_id | uuid FK AspNetUsers.id |
 | schedule_id / revision | uuid / bigint; composite FK to schedule_revisions |
 | day_index / stop_index | integer >=0 |
 | scope | text: private / shared; fixed at creation |
@@ -827,16 +869,16 @@ or real alert exercise is performed by this design.
 
 | Table | Additional uniqueness / foreign-key notes |
 | --- | --- |
-| places | Exact source text PK; range/enumeration checks; shared eligibility derived |
-| menu_items | FK place_id; UQ(item_id,place_id) for possible later composite references |
+| places | UUID PK; UQ(source_place_id); range/enumeration checks; shared eligibility derived |
+| menu_items | FK place_id; UQ(source_item_id,place_id) for possible later composite references |
 | place_photos | FK place_id; UQ(place_id,display_order) |
 | catalog_metadata | singleton_id CHECK =1, current manifest only |
-| accounts | UQ(normalized_email); auth/provisioned diagnostics fields never client writable |
+| AspNetUsers | UQ(normalized_email); Identity/auth and provisioned diagnostics fields never client writable |
 | sessions | UQ(token_hash); expiry>creation; active group does not authorize membership |
-| want_to_go | PK(account_id,place_id); owner and place FKs |
+| want_to_go | PK(id); UQ(account_id,place_id); owner and place FKs |
 | check_ins | UQ(account_id,place_id,local_date); server-derived HCMC date |
 | reviews | UQ(account_id,place_id); rating 1..5; prior check-in checked by application |
-| groups | Creator FK accounts; creator membership ensured in creation transaction |
+| groups | Creator FK AspNetUsers; creator membership ensured in creation transaction |
 | group_memberships | PK(group_id,account_id); nullable cap differs from zero |
 | group_invitations | UQ(token_hash); partial UQ(group_id) WHERE revoked_at IS NULL |
 | planning_sessions | UQ(owner_account_id,client_submission_id); mode/group/budget conditional checks |
@@ -858,7 +900,7 @@ must target a validated evidence-bearing revision of that same schedule. Creator
 member/session/run context, JSON references, continuous opening coverage and private
 visibility are application/transaction invariants, not implied by a drawn line.
 
-Initialize tables with dependency-aware migrations later: accounts/catalog/groups,
+Initialize tables with dependency-aware migrations later: AspNetUsers/catalog/groups,
 memberships/sessions and planning context, schedules/revisions with deferred pointers,
 then receipts/reports/events/steps/operations. Self-links start null. Creating this
 artifact does not create migrations or run this initialization.
@@ -908,7 +950,7 @@ PK/UQ already provide identity indexes. Extra candidates, using actual column na
 | execution_steps | Existing UQ(planning_session_id,sequence) |
 | slo_evaluations | (environment,rule_key,window_end) |
 | alert_deliveries | Pending next_attempt_at |
-| menu_items | (place_id,item_id) |
+| menu_items | (place_id,source_item_id) |
 | place_photos | Existing UQ(place_id,display_order) |
 
 Filter-index candidates on places remain subject to measured query plans. Compute
@@ -919,7 +961,7 @@ materialization or JSON GIN index. Preserve cursor tie-breakers and AND filters.
 
 | ID | State | Decision / remaining work |
 | --- | --- | --- |
-| DB-01 | Simplification proposal | Profile/interests in accounts JSON, visited map derived |
+| DB-01 | Simplification proposal | Profile/interests on Identity User, visited map derived |
 | DB-02 | Existing rule | F2 public actions do not require planning eligibility |
 | DB-03 | Open spec conflict | F2 review stale-write wording has no expectedRevision input and permits latest-state alternatives. Proposed optimistic token needs explicit later spec/contract review; not silently implemented |
 | DB-04 | Mapping proposal | Stable account ID is internal member identity; aliases isolate model context |
