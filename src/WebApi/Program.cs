@@ -1,3 +1,4 @@
+using AITravelPlanner.Application;
 using AITravelPlanner.Application.Places;
 using AITravelPlanner.Infrastructure.Places;
 using AITravelPlanner.WebApi.Places;
@@ -7,6 +8,7 @@ var builder = WebApplication.CreateBuilder(args);
 // Add services to the container.
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
 builder.Services.AddOpenApi();
+builder.Services.AddApplicationDependencies();
 builder.Services.AddTransient<ListPlaces>();
 if (builder.Environment.IsDevelopment() && builder.Configuration.GetValue<bool>("Catalog:UsePa2Fixture"))
 {
