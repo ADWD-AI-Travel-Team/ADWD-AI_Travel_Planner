@@ -1,5 +1,19 @@
 # AI-LOG — Feature specifications
 
+## 2026-12-07 — Feature 2 endpoint contract split
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Part of the work:** Split the Feature 2 API requirements into one contract file per endpoint.
+- **Task given:** Write each Feature 2 endpoint as a separate contract following the menu-service contract structure: conventions, errors, resources, endpoint, processing, responses, lists, retries, and versions.
+- **Sources read:** `docs/Specs/feature-2-accounts-profile-your-places.md` and the existing repository contract format.
+- **What the assistant produced:** Created 12 endpoint contracts under `docs/contract/feature-2/`: CSRF, account registration, session sign-in, session sign-out, profile read, profile interests replacement, want-to-go add, want-to-go remove, want-to-go list, check-in creation, visited-place list, and review update. Reworked the contracts to follow the menu-service-style numbered specification format.
+- **Changed:** Changed the Feature 2 contract format to match the menu-service API contract style, including a specification preface, numbered conventions/errors/resources/endpoint/versions sections, explicit processing order, status-and-type error tables, and endpoint-level request, response, list, retry, and version sections. Added the session-persistence rule that registration and sign-in create a database session before setting a cookie whose value is the opaque session ID, and that sign-out revokes that database session and clears the cookie.
+- **Removed:** Removed the `**Frozen:** 7 Dec 2026` line from all 12 Feature 2 endpoint contract files at the user's request.
+- **Rejected:** No implementation, migration, test, or production behavior was changed. The endpoint contracts remain documentation proposals for team review.
+- **How we found the problem:** The Feature 2 specification contains 12 endpoint sections, so each HTTP endpoint was mapped to a separate file with one pinned contract. The source specification remains the requirements authority.
+- **Evidence:** `docs/contract/feature-2/` and `docs/Specs/feature-2-accounts-profile-your-places.md`.
+- **Led to rules-file line:** none.
+
 ## 2026-12-05 — Architecture document and requested specification removals
 
 - **Tool / model:** Copilot SDK / VS Code coding assistant.
