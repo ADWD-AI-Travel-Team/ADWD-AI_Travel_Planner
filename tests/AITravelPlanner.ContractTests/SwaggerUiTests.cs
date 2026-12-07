@@ -35,11 +35,19 @@ public sealed class SwaggerUiTests
         AssertCsrfHeader(paths.GetProperty("/me/profile/interests").GetProperty("put"));
         AssertCsrfHeader(paths.GetProperty("/me/want-to-go").GetProperty("post"));
         AssertCsrfHeader(paths.GetProperty("/me/want-to-go/{placeId}").GetProperty("delete"));
+        AssertCsrfHeader(paths.GetProperty("/place/check-ins").GetProperty("post"));
+        AssertCsrfHeader(paths.GetProperty("/place/reviews/{placeId}").GetProperty("put"));
         AssertIntegerQueryParameter(
             paths.GetProperty("/me/want-to-go").GetProperty("get"),
             "page");
         AssertIntegerQueryParameter(
             paths.GetProperty("/me/want-to-go").GetProperty("get"),
+            "pageSize");
+        AssertIntegerQueryParameter(
+            paths.GetProperty("/place/visited-places").GetProperty("get"),
+            "page");
+        AssertIntegerQueryParameter(
+            paths.GetProperty("/place/visited-places").GetProperty("get"),
             "pageSize");
     }
 

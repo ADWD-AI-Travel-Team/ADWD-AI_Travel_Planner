@@ -1,5 +1,6 @@
 using Application.Abstractions.Messaging;
 using AITravelPlanner.Application.DTOs;
+using AITravelPlanner.Application.Place;
 using FluentValidation;
 
 namespace AITravelPlanner.Application.Me;
