@@ -20,6 +20,10 @@ public sealed class MeHttpContractTests
         Guid.Parse("11111111-1111-1111-1111-111111111111");
     private const string SessionId = "test-session";
     private const string ValidationType = "https://ai-travel.example/problems/validation";
+    private static readonly string[] ProfileInterests = ["coffee", "history"];
+    private static readonly string[] RequestedInterests = ["  Coffee ", "History  "];
+    private static readonly string[] ReplacedInterests = ["Coffee", "History"];
+    private static readonly string[] DuplicateInterests = [" Coffee ", "coffee"];
 
     [Fact]
     public async Task Get_profile_returns_only_the_authenticated_members_profile()
@@ -37,7 +41,7 @@ public sealed class MeHttpContractTests
         Assert.Equal(AccountId, host.Repository.LastAccountId);
         Assert.Equal("Member", body.RootElement.GetProperty("displayName").GetString());
         Assert.Equal(
-            new[] { "coffee", "history" },
+            ProfileInterests,
             body.RootElement.GetProperty("interests").EnumerateArray()
                 .Select(item => item.GetString()).ToArray());
     }
@@ -67,15 +71,15 @@ public sealed class MeHttpContractTests
             HttpMethod.Put,
             "/me/profile/interests",
             csrf,
-            new { interests = new[] { "  Coffee ", "History  " } });
+            new { interests = RequestedInterests });
 
         using var response = await client.SendAsync(request);
         using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal("no-store", response.Headers.CacheControl?.ToString());
-        Assert.Equal(new[] { "Coffee", "History" }, host.Repository.SavedInterests);
-        Assert.Equal(new[] { "Coffee", "History" },
+        Assert.Equal(ReplacedInterests, host.Repository.SavedInterests);
+        Assert.Equal(ReplacedInterests,
             body.RootElement.GetProperty("interests").EnumerateArray()
                 .Select(item => item.GetString()).ToArray());
     }
@@ -90,7 +94,7 @@ public sealed class MeHttpContractTests
             HttpMethod.Put,
             "/me/profile/interests",
             csrf,
-            new { interests = new[] { " Coffee ", "coffee" } });
+            new { interests = DuplicateInterests });
 
         using var response = await client.SendAsync(request);
 

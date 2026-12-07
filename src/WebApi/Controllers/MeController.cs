@@ -230,7 +230,7 @@ public sealed class MeController(
         return null;
     }
 
-    private IActionResult Failure(
+    private JsonResult Failure(
         Result result,
         int validationStatus = StatusCodes.Status422UnprocessableEntity,
         string validationType = ValidationType,
@@ -279,14 +279,14 @@ public sealed class MeController(
         return CreateProblem(status, type, title, result.Error.Message);
     }
 
-    private IActionResult Unauthenticated()
+    private JsonResult Unauthenticated()
         => CreateProblem(
             StatusCodes.Status401Unauthorized,
             UnauthenticatedType,
             "Authentication required",
             "A valid session is required.");
 
-    private IActionResult CreateProblem(
+    private JsonResult CreateProblem(
         int status,
         string type,
         string title,

@@ -4,12 +4,18 @@ namespace AITravelPlanner.ContractTests;
 
 public sealed class PagedListTests
 {
+    private static readonly List<int> ExpectedPageItems = [3, 4];
+
     [Fact]
     public void Reports_page_counts_and_navigation_state()
     {
-        var page = new PagedList<int>([3, 4], pageNumber: 2, pageSize: 2, totalCount: 5);
+        var page = new PagedList<int>(
+            ExpectedPageItems,
+            pageNumber: 2,
+            pageSize: 2,
+            totalCount: 5);
 
-        Assert.Equal(new[] { 3, 4 }, page.Items);
+        Assert.Equal(ExpectedPageItems, page.Items);
         Assert.Equal(2, page.PageNumber);
         Assert.Equal(2, page.PageSize);
         Assert.Equal(5, page.TotalCount);
