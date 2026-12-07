@@ -28,10 +28,10 @@ Every error contains `type`, `title`, `status`, `detail`, and `instance`.
 The `401` response is identical in public shape for an unknown email and a wrong password.
 
 ## 3. Resources
-**AccountSession** contains `accountId`, `displayName`, `email`, and `sessionExpiresAt`.
-IDs are opaque strings; timestamps are ISO 8601 UTC strings.
-The database session row has `sessionId`, `accountId`, `expiresAt`, and optional
-`revokedAt`. The cookie value is the opaque `sessionId`, not an account ID.
+No success resource is returned to the caller.
+The server-side database session row has `sessionId`, `accountId`, `expiresAt`,
+and optional `revokedAt`. The cookie value is the opaque `sessionId`, not an
+account ID.
 
 ## 4. Endpoint
 ### `POST /auth/sessions`
@@ -59,16 +59,7 @@ On success, persist the session record and only then set
 `session_id=<opaque-session-id>` in the session cookie.
 
 #### Responses
-- `200 application/json`:
-
-```json
-{
-  "accountId": "opaque-account-id",
-  "displayName": "Member",
-  "email": "member@example.com",
-  "sessionExpiresAt": "2026-12-03T12:00:00Z"
-}
-```
+- `200` with no response body.
 
 Response headers: `Set-Cookie: session_id=<opaque-session-id>; HttpOnly; Secure; SameSite=Lax`
 and `Cache-Control: no-store`.
