@@ -1,5 +1,46 @@
 # AI-LOG — Feature specifications
 
+## 2026-12-07 — Feature 2 organization and pagination contract review
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Part of the work:** Reorganized the Feature 2 profile and want-to-go application code and verified its pagination contract before commit.
+- **Task given:** Move the auth and member controllers into a controller folder; split the member commands, queries, and handlers into focused files; move the repository interface under application abstractions; place application DTOs under `Application/DTOs`; use the shared `PagedList<T>` for want-to-go; and ensure tests, specification, API contract, and build agree.
+- **Human decisions and feedback:** The user chose page-number/page-size pagination instead of cursors. Through iterative follow-ups, the user requested more focused files and DTO organization, then asked for full pre-push verification and a commit. This records explicit requests and choices, not inferred personal traits.
+- **What the assistant produced:** Moved controllers to `src/WebApi/Controllers`; split application request/handler files; moved the repository abstraction to `Application/Abstractions/Repositories`; moved application result DTOs to `Application/DTOs`; changed `GET /me/want-to-go` to return `PagedList<T>` using `page` and `pageSize`; aligned the Feature 2 specification, endpoint contract, HTTP example, contract tests, and OpenAPI query parameter types.
+- **Changed:** Want-to-go pagination is 1-based, with page size default 20 and maximum 50. The old cursor contract is no longer accepted for this endpoint. Visited-place pagination remains cursor-based and is documented independently.
+- **Compatibility note:** If the old cursor-based want-to-go contract has already been released, the new page-based contract requires a new API version. The current route remains `/me/want-to-go`; release/version status was not established during this task.
+- **Validation:** `dotnet build --no-restore` succeeded with 0 warnings and 0 errors; `dotnet test --no-build` passed 186 tests (4 architecture, 182 contract); `dotnet format whitespace AITravelPlanner.sln --verify-no-changes` passed.
+- **Evidence:** `src/Application/DTOs/`, `src/Application/Me/`, `src/Application/Shared/PagedList.cs`, `src/WebApi/Controllers/`, `docs/Specs/feature-2-accounts-profile-your-places.md`, `docs/contract/feature-2/get-me-want-to-go.md`, and the Feature 2 contract tests.
+- **Led to rules-file line:** none.
+
+## 2026-12-07 — Shared EF-backed paged list
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Part of the work:** Added a shared paged-list abstraction and applied it to want-to-go database paging.
+- **Task given:** Add `Application.Shared.PagedList<T>` using Entity Framework Core, use it for the existing paged query, and record the change.
+- **Sources read:** `src/Application/AITravelPlanner.Application.csproj`, the current want-to-go cursor contract, and `src/Infrastructure/Persistence/Repositories/MemberProfileRepository.cs`.
+- **What the assistant produced:** Added `PagedList<T>` with asynchronous EF Core count and page retrieval, page metadata validation, and navigation properties; added focused tests for page metadata and boundaries.
+- **Changed:** The want-to-go repository now lives in `Infrastructure.Persistence.Repositories` and uses `PagedList<T>` for DB-level count and page selection while keeping the endpoint's opaque cursor response unchanged. Added the existing EF Core package version to the Application project.
+- **Removed:** No endpoint, response field, or cursor behavior was removed.
+- **Rejected:** Did not change the contract to page-number pagination.
+- **How we found the problem:** The existing repository used `Take(limit + 1)` for cursor pagination; the new helper can perform ordered, database-side page retrieval and supply `HasNextPage` to determine whether to create the next cursor.
+- **Evidence:** `src/Application/Shared/PagedList.cs`, `src/Infrastructure/Persistence/Repositories/MemberProfileRepository.cs`, and `tests/AITravelPlanner.ContractTests/PagedListTests.cs`.
+- **Led to rules-file line:** none.
+
+## 2026-12-07 — Feature 2 profile and want-to-go endpoints
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Part of the work:** Implemented the five authenticated profile and want-to-go endpoints from their Feature 2 contracts.
+- **Task given:** Implement and test `GET /me/profile`, `PUT /me/profile/interests`, `POST /me/want-to-go`, `GET /me/want-to-go`, and `DELETE /me/want-to-go/{placeId}` using the current command/query architecture, Web API contracts, and validators.
+- **Sources read:** The five Feature 2 endpoint contracts, Feature 2 specification, existing `ApiController`, MediatR validation pipeline, account/session and place entities, EF configurations, and contract-test patterns.
+- **What the assistant produced:** Added Web API request/response contracts, MediatR queries/commands and validators, a database-backed profile/want-to-go repository, persisted-session account resolution, secure CSRF/Origin checks, paginated list cursors, consistent RFC 9457 errors, manual HTTP examples, and HTTP contract tests.
+- **Changed:** The want-to-go API treats `Place.SourcePlaceId` as the opaque public ID and maps it to the internal place GUID. Eligibility requires a non-deleted, published, unrestricted database place. Interests are persisted as the existing JSONB array; no migration was needed.
+- **Removed:** No existing endpoint or data was removed.
+- **Rejected:** Did not implement the other Feature 2 check-in, visited-place, or review endpoints.
+- **How we found the problem:** The existing project already had the `sessions`, `AspNetUsers.interests`, `places`, and `want_to_go` schema plus a MediatR/FluentValidation pipeline. The public fixture catalog uses integer IDs while the Feature 2 contracts require opaque strings; implementation therefore uses the existing unique `source_place_id` and internal database relation. Focused endpoint tests passed 38 cases; the full solution test suite passed 176 tests, the Release build passed with warnings as errors, and formatting verification passed. HTTP contract tests use a fake repository; database integration against PostgreSQL was not run.
+- **Evidence:** `src/Application/Me/`, `src/Infrastructure/Me/`, `src/WebApi/Contracts/Me/`, `src/WebApi/Me/MeController.cs`, `tests/AITravelPlanner.ContractTests/MeHttpContractTests.cs`, and `tests/AITravelPlanner.ContractTests/WantToGoCursorTests.cs`.
+- **Led to rules-file line:** none.
+
 ## 2026-12-07 — Feature 2 authentication implementation
 
 - **Tool / model:** Copilot SDK / VS Code coding assistant.

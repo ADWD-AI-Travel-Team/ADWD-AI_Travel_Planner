@@ -8,6 +8,10 @@ using AITravelPlanner.WebApi.Places;
 using Microsoft.AspNetCore.Http.Json;
 using System.Text.Json.Serialization;
 using AITravelPlanner.WebApi.Auth;
+using AITravelPlanner.WebApi.Middleware;
+using AITravelPlanner.WebApi.Shared;
+using Domain.Shared;
+using Microsoft.AspNetCore.Mvc;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -21,12 +25,72 @@ builder.Services.AddControllers()
         options.JsonSerializerOptions.AllowDuplicateProperties = false;
         options.JsonSerializerOptions.UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow;
     });
+builder.Services.Configure<ApiBehaviorOptions>(options =>
+{
+    options.InvalidModelStateResponseFactory = context =>
+    {
+        if (HttpMethods.IsGet(context.HttpContext.Request.Method)
+            && context.HttpContext.Request.Path == "/me/want-to-go")
+        {
+            var paginationProblem = new ProblemDetails
+            {
+                Type = "https://ai-travel.example/problems/invalid-pagination",
+                Title = "Invalid pagination",
+                Status = StatusCodes.Status400BadRequest,
+                Detail = "The page or page size is invalid.",
+                Instance = context.HttpContext.Request.Path
+            };
+            return new JsonResult(paginationProblem)
+            {
+                StatusCode = StatusCodes.Status400BadRequest,
+                ContentType = "application/problem+json"
+            };
+        }
+
+        var errors = context.ModelState
+            .Where(entry => entry.Value?.Errors.Count > 0)
+            .SelectMany(entry => entry.Value!.Errors.Select(_ =>
+                new ValidationError(
+                    string.IsNullOrEmpty(entry.Key) ? string.Empty : $"/{entry.Key}",
+                    "The request body is malformed or contains an invalid field.")))
+            .ToArray();
+        if (errors.Length == 0)
+        {
+            errors =
+            [
+                new ValidationError(
+                    string.Empty,
+                    "The request body is malformed or contains an invalid field.")
+            ];
+        }
+
+        var error = new Error(
+            "https://ai-travel.example/problems/validation",
+            "The request body is malformed or contains an invalid field.",
+            "Invalid request");
+        var problem = new CustomProblemDetails(
+            error.Title,
+            StatusCodes.Status400BadRequest,
+            error,
+            errors)
+        {
+            Instance = context.HttpContext.Request.Path
+        };
+        return new JsonResult(problem)
+        {
+            StatusCode = StatusCodes.Status400BadRequest,
+            ContentType = "application/problem+json"
+        };
+    };
+});
 builder.Services.AddAntiforgery(options =>
 {
     options.HeaderName = "X-CSRF-TOKEN";
     options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
 });
 builder.Services.AddHealthChecks();
+builder.Services.AddProblemDetails();
+builder.Services.AddExceptionHandler<ApiExceptionHandler>();
 builder.Services.AddApplicationDependencies();
 builder.Services.AddInfrastructureDependencies();
 builder.Services.AddScoped<IAuthService, AuthService>();
@@ -50,6 +114,7 @@ else
 var app = builder.Build();
 
 // Configure the HTTP request pipeline.
+app.UseExceptionHandler();
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();

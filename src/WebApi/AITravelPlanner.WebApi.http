@@ -42,3 +42,51 @@ Origin: https://localhost:7204
 DELETE https://localhost:7204/auth/session
 X-CSRF-TOKEN: replace-with-requestToken
 Origin: https://localhost:7204
+
+###
+
+### Get my profile
+GET https://localhost:7204/me/profile
+Accept: application/json
+Cookie: session_id=replace-with-session-id
+
+###
+
+### Replace my interests
+PUT https://localhost:7204/me/profile/interests
+Content-Type: application/json
+X-CSRF-TOKEN: replace-with-requestToken
+Origin: https://localhost:7204
+Cookie: session_id=replace-with-session-id; antiforgery-cookie-name=replace-with-cookie-value
+
+{
+  "interests": ["coffee", "history", "street-food"]
+}
+
+###
+
+### Add a place to my want-to-go list
+POST https://localhost:7204/me/want-to-go
+Content-Type: application/json
+X-CSRF-TOKEN: replace-with-requestToken
+Origin: https://localhost:7204
+Cookie: session_id=replace-with-session-id; antiforgery-cookie-name=replace-with-cookie-value
+
+{
+  "placeId": "place-123"
+}
+
+###
+
+### Get my want-to-go list
+GET https://localhost:7204/me/want-to-go?page=1&pageSize=20
+Accept: application/json
+Cookie: session_id=replace-with-session-id
+
+###
+
+### Remove a place from my want-to-go list
+DELETE https://localhost:7204/me/want-to-go/place-123
+X-CSRF-TOKEN: replace-with-requestToken
+Origin: https://localhost:7204
+Cookie: session_id=replace-with-session-id; antiforgery-cookie-name=replace-with-cookie-value
