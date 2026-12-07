@@ -4,3 +4,41 @@ GET {{AITravelPlanner.WebApi_HostAddress}}/weatherforecast/
 Accept: application/json
 
 ###
+
+### Get anti-forgery token
+GET https://localhost:7204/auth/csrf
+Accept: application/json
+
+###
+
+### Register account
+POST https://localhost:7204/auth/accounts
+Content-Type: application/json
+X-CSRF-TOKEN: replace-with-requestToken
+Origin: https://localhost:7204
+
+{
+  "displayName": "Member",
+  "email": "member@example.com",
+  "password": "A-strong-example-password1"
+}
+
+###
+
+### Sign in
+POST https://localhost:7204/auth/sessions
+Content-Type: application/json
+X-CSRF-TOKEN: replace-with-requestToken
+Origin: https://localhost:7204
+
+{
+  "email": "member@example.com",
+  "password": "A-strong-example-password1"
+}
+
+###
+
+### Sign out
+DELETE https://localhost:7204/auth/session
+X-CSRF-TOKEN: replace-with-requestToken
+Origin: https://localhost:7204

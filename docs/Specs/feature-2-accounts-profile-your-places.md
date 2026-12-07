@@ -52,7 +52,10 @@ Let a signed-in member maintain interests and a personal place history: want-to-
 - `DELETE /auth/session` is anonymous-safe and idempotent.
 - All profile and personal-place endpoints require an authenticated session. A missing or expired session returns `401 application/problem+json`.
 - The session identity is taken only from the authenticated session; request bodies and query parameters must not accept a user ID.
-- The session cookie is `HttpOnly`, `Secure`, and `SameSite=Lax` or stricter; JavaScript cannot read it.
+- The session is persisted in the `sessions` table. The cookie stores only an opaque
+  session ID and is `HttpOnly`, `Secure`, and `SameSite=Lax` or stricter; JavaScript cannot read it.
+- Registration and sign-in persist the session before setting the success cookie.
+- Sign-out revokes the database session identified by the cookie and clears the cookie.
 - All state-changing requests require a valid anti-forgery request token in `X-CSRF-TOKEN`, including registration and sign-in; the backend also rejects a disallowed `Origin` when the header is present. `SameSite` alone is not sufficient.
 - Passwords are accepted only by registration and sign-in, are never persisted or logged in plaintext, and are not returned to the browser.
 - JSON request and response properties are case-sensitive. Unknown request properties are rejected with `400`.
@@ -110,6 +113,10 @@ Responses:
 - `409`: an account already exists for the normalized email.
 - `500`: account or session could not be created safely.
 
+Account creation and session creation are committed together. A registration that
+creates the account but fails to create the session returns `500` without setting
+a session cookie.
+
 Success returns:
 
 ```json
@@ -147,16 +154,8 @@ Responses:
 - `401`: email or password is invalid.
 - `422`: email or password has an invalid shape.
 
-A successful response uses:
-
-```json
-{
-  "accountId": "opaque-account-id",
-  "displayName": "Member",
-  "email": "member@example.com",
-  "sessionExpiresAt": "2026-12-03T12:00:00Z"
-}
-```
+A successful sign-in returns `200` with no JSON response body. The response sets
+the opaque `session_id` cookie for the persisted database session.
 
 #### `DELETE /auth/session`
 

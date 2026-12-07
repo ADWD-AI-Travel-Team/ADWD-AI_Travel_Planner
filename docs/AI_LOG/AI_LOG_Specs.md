@@ -1,5 +1,19 @@
 # AI-LOG — Feature specifications
 
+## 2026-12-07 — Feature 2 authentication implementation
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Part of the work:** Implemented and tested the Feature 2 authentication API surface.
+- **Task given:** Implement Feature 2 auth and add API-contract tests following the Feature 2 specification and endpoint contracts.
+- **Sources read:** `docs/Specs/feature-2-accounts-profile-your-places.md`, the Feature 2 auth contracts, `src/Infrastructure/DependencyInjection.cs`, `src/Infrastructure/Persistence/Contexts/AppDbContext.cs`, the Session entity, and existing contract-test hosts.
+- **What the assistant produced:** Added an MVC `AuthController` derived from `WebApi.Abstractions.ApiController` for CSRF, registration, sign-in, and sign-out; database-backed sessions with hashed session IDs; session and rate-limit services; registration validation and neutral sign-in failures; RFC 9457 Problem Details; secure session cookies; manual HTTP examples; and 10 focused auth HTTP contract tests.
+- **Changed:** Updated the Feature 2 specification to require a persisted session plus opaque `session_id` cookie for registration/sign-in and database-session revocation for sign-out. Changed the sign-in contract and specification so successful sign-in returns `200` with no JSON response body. At the user's request, replaced the minimal-API handlers with an MVC controller using the existing `ApiController` base class and ensured controller-generated error responses use `application/problem+json`.
+- **Removed:** No implementation endpoint or existing contract was removed.
+- **Rejected:** Did not implement profile or personal-place endpoints, database migrations, third-party authentication, or password-reset delivery in this task.
+- **How we found the problem:** Traced the Feature 2 auth requirements against the existing ASP.NET Core/Identity/EF setup, then added service and controller boundaries with fake-service HTTP tests. The controller refactor initially returned `application/json` for two error responses; explicit Problem Details content type fixed that. The first full run then caught a missing `HttpContext` in a controller-helper unit test; the helper now handles context-free use. The focused auth suite passes all 10 tests, and the full contract-test suite passes all 148 tests.
+- **Evidence:** `src/WebApi/Auth/AuthController.cs`, `src/Application/Auth/`, `src/Infrastructure/Auth/`, `tests/AITravelPlanner.ContractTests/AuthHttpContractTests.cs`, `tests/AITravelPlanner.ContractTests/SwaggerUiTests.cs`, `src/WebApi/AITravelPlanner.WebApi.http`, and `docs/Specs/feature-2-accounts-profile-your-places.md`.
+- **Led to rules-file line:** none.
+
 ## 2026-12-07 — Feature 2 endpoint contract split
 
 - **Tool / model:** Copilot SDK / VS Code coding assistant.
