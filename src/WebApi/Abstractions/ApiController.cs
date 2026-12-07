@@ -35,10 +35,13 @@ public abstract class ApiController : ControllerBase
                         result.Error))
         };
 
-    private static ObjectResult CreateProblemDetails(CustomProblemDetails problemDetails) =>
-        new(problemDetails)
+    private ObjectResult CreateProblemDetails(CustomProblemDetails problemDetails)
+    {
+        problemDetails.Instance = ControllerContext?.HttpContext?.Request.Path.Value;
+        return new(problemDetails)
         {
             StatusCode = problemDetails.Status,
             ContentTypes = { "application/problem+json" }
         };
+    }
 }

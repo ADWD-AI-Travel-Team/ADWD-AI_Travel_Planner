@@ -1,18 +1,42 @@
 using AITravelPlanner.Application;
 using AITravelPlanner.Application.Places;
+using AITravelPlanner.Application.Auth;
 using Infrastructure;
+using Infrastructure.Auth;
 using AITravelPlanner.Infrastructure.Places;
 using AITravelPlanner.WebApi.Places;
+using Microsoft.AspNetCore.Http.Json;
+using System.Text.Json.Serialization;
+using AITravelPlanner.WebApi.Auth;
 
 var builder = WebApplication.CreateBuilder(args);
 
 // Add services to the container.
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
 builder.Services.AddOpenApi();
-builder.Services.AddControllers();
+builder.Services.AddControllers()
+    .AddJsonOptions(options =>
+    {
+        options.JsonSerializerOptions.PropertyNameCaseInsensitive = false;
+        options.JsonSerializerOptions.AllowDuplicateProperties = false;
+        options.JsonSerializerOptions.UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow;
+    });
+builder.Services.AddAntiforgery(options =>
+{
+    options.HeaderName = "X-CSRF-TOKEN";
+    options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
+});
 builder.Services.AddHealthChecks();
 builder.Services.AddApplicationDependencies();
 builder.Services.AddInfrastructureDependencies();
+builder.Services.AddScoped<IAuthService, AuthService>();
+builder.Services.AddSingleton<IAuthAttemptLimiter, AuthAttemptLimiter>();
+builder.Services.ConfigureHttpJsonOptions(options =>
+{
+    options.SerializerOptions.PropertyNameCaseInsensitive = false;
+    options.SerializerOptions.AllowDuplicateProperties = false;
+    options.SerializerOptions.UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow;
+});
 builder.Services.AddTransient<ListPlaces>();
 if (builder.Environment.IsDevelopment() && builder.Configuration.GetValue<bool>("Catalog:UsePa2Fixture"))
 {
@@ -29,6 +53,13 @@ var app = builder.Build();
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
+    app.UseSwaggerUi(settings =>
+    {
+        settings.Path = "/swagger";
+        settings.DocumentPath = "/openapi/v1.json";
+        settings.DocumentTitle = "AI Travel Planner API";
+        settings.EnableTryItOut = true;
+    });
 }
 
 app.UseHttpsRedirection();
