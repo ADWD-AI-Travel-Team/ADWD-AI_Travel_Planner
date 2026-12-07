@@ -1,4 +1,4 @@
-# Feature 2 API contract — `PUT /me/reviews/{placeId}`
+# Feature 2 API contract — `PUT /place/reviews/{placeId}`
 
 This file is the specification. If implementation disagrees, implementation is wrong.
 If this file is wrong, change it in a separately reviewed commit that records why.
@@ -31,11 +31,11 @@ If this file is wrong, change it in a separately reviewed commit that records wh
 ```
 
 ## 4. Endpoint
-### `PUT /me/reviews/{placeId}`
+### `PUT /place/reviews/{placeId}`
 
 #### Request
 - Method: `PUT`
-- Path: `/me/reviews/{placeId}`
+- Path: `/place/reviews/{placeId}`
 - Authentication: valid session required
 - Headers: `Content-Type: application/json`, `X-CSRF-TOKEN: <token>`, and `Origin` if present
 - Path: `placeId` is required opaque eligible-catalog place ID

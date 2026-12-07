@@ -1,4 +1,4 @@
-# Feature 2 API contract — `POST /me/check-ins`
+# Feature 2 API contract — `POST /place/check-ins`
 
 This file is the specification. If implementation disagrees, implementation is wrong.
 If this file is wrong, change it in a separately reviewed commit that records why.
@@ -26,11 +26,11 @@ If this file is wrong, change it in a separately reviewed commit that records wh
 All fields are required. `checkedInAt` is UTC; HCMC local date is derived in `Asia/Ho_Chi_Minh`.
 
 ## 4. Endpoint
-### `POST /me/check-ins`
+### `POST /place/check-ins`
 
 #### Request
 - Method: `POST`
-- Path: `/me/check-ins`
+- Path: `/place/check-ins`
 - Authentication: valid session required
 - Headers: `Content-Type: application/json`, `X-CSRF-TOKEN: <token>`, and `Origin` if present
 - Body:

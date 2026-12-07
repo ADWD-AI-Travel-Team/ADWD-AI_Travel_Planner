@@ -30,6 +30,7 @@ public static class DependencyInjection
 
         services.AddScoped<IUnitOfWork, UnitOfWork>();
         services.AddScoped<IMemberProfileRepository, MemberProfileRepository>();
+        services.AddScoped<IPlaceRepository, PlaceRepository>();
 
         services.AddIdentityCore<User>(options =>
             {

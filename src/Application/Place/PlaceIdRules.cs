@@ -1,4 +1,4 @@
-namespace AITravelPlanner.Application.Me;
+namespace AITravelPlanner.Application.Place;
 
 public static class PlaceIdRules
 {

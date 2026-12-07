@@ -30,7 +30,8 @@ builder.Services.Configure<ApiBehaviorOptions>(options =>
     options.InvalidModelStateResponseFactory = context =>
     {
         if (HttpMethods.IsGet(context.HttpContext.Request.Method)
-            && context.HttpContext.Request.Path == "/me/want-to-go")
+            && (context.HttpContext.Request.Path == "/me/want-to-go"
+                || context.HttpContext.Request.Path == "/place/visited-places"))
         {
             var paginationProblem = new ProblemDetails
             {
@@ -43,6 +44,33 @@ builder.Services.Configure<ApiBehaviorOptions>(options =>
             return new JsonResult(paginationProblem)
             {
                 StatusCode = StatusCodes.Status400BadRequest,
+                ContentType = "application/problem+json"
+            };
+        }
+
+        if (HttpMethods.IsPut(context.HttpContext.Request.Method)
+            && context.HttpContext.Request.Path.Value?.StartsWith(
+                "/place/reviews/",
+                StringComparison.Ordinal) == true
+            && context.ModelState.Keys.Any(key =>
+                key.EndsWith("rating", StringComparison.OrdinalIgnoreCase)))
+        {
+            const string ratingError = "Rating must be a whole number from 1 to 5.";
+            var ratingValidationError = new Error(
+                "https://ai-travel.example/problems/validation",
+                ratingError,
+                "Invalid request");
+            var ratingProblem = new CustomProblemDetails(
+                ratingValidationError.Title,
+                StatusCodes.Status422UnprocessableEntity,
+                ratingValidationError,
+                [new ValidationError("/rating", ratingError)])
+            {
+                Instance = context.HttpContext.Request.Path
+            };
+            return new JsonResult(ratingProblem)
+            {
+                StatusCode = StatusCodes.Status422UnprocessableEntity,
                 ContentType = "application/problem+json"
             };
         }

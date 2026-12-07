@@ -66,7 +66,7 @@ public class AppDbContext : IdentityDbContext<User, IdentityRole<Guid>, Guid>
 
         foreach (var entry in ChangeTracker.Entries<CheckIn>())
         {
-            if (entry.State == EntityState.Added)
+            if (entry.State == EntityState.Added && entry.Entity.CheckedInAt == default)
             {
                 entry.Entity.CheckedInAt = now;
             }

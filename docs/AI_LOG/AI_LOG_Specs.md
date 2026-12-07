@@ -1,5 +1,32 @@
 # AI-LOG — Feature specifications
 
+## 2026-12-07 — Feature 2 place endpoint paths
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Part of the work:** Updated Feature 2 place-related endpoint paths.
+- **Task given:** Change the visited-places, check-in, and review endpoints to use a `/place/` prefix instead of `/me/`.
+- **Human decision:** The user explicitly requested `/place/` paths.
+- **What the assistant produced:** Updated the three endpoint contracts and all corresponding paths in the Feature 2 specification.
+- **Changed:** `GET /place/visited-places`, `POST /place/check-ins`, and `PUT /place/reviews/{placeId}` are now the specified paths.
+- **Implementation status:** These three endpoints are not implemented in the current codebase; this change updates documentation only.
+- **Validation:** Endpoint references were searched and reviewed; `git diff --check` passed.
+- **Evidence:** `docs/contract/feature-2/get-me-visited-places.md`, `docs/contract/feature-2/post-me-check-ins.md`, `docs/contract/feature-2/put-me-reviews-placeId.md`, and `docs/Specs/feature-2-accounts-profile-your-places.md`.
+- **Led to rules-file line:** none.
+
+## 2026-12-07 — Visited places pagination contract update
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Part of the work:** Aligned the visited-places contract with the shared `PagedList<T>` pagination format.
+- **Task given:** Replace cursor-based pagination in `GET /me/visited-places` with page-number/page-size pagination.
+- **Human decision:** The user requested that the visited-places API contract use `PagedList` after the want-to-go endpoint adopted it.
+- **What the assistant produced:** Updated the visited-places endpoint contract and Feature 2 specification to use 1-based `page` and `pageSize` parameters and the `PagedList` response metadata.
+- **Changed:** The visited-places contract no longer describes an opaque cursor. The feature specification, error handling, and pagination acceptance criteria now match the page-number contract.
+- **Implementation status:** No visited-places endpoint or contract tests exist in the current codebase; this change updates the specifications only.
+- **Compatibility note:** If the earlier cursor contract has already been released, this pagination change requires a new API version.
+- **Validation:** Documentation consistency review and `git diff --check`; no tests apply because the endpoint is not implemented.
+- **Evidence:** `docs/contract/feature-2/get-me-visited-places.md` and `docs/Specs/feature-2-accounts-profile-your-places.md`.
+- **Led to rules-file line:** none.
+
 ## 2026-12-07 — Feature 2 organization and pagination contract review
 
 - **Tool / model:** Copilot SDK / VS Code coding assistant.
