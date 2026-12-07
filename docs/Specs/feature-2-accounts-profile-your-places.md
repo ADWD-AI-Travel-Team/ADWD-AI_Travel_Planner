@@ -256,7 +256,7 @@ Returns want-to-go entries for the session member.
 
 ### Check-ins
 
-#### `POST /me/check-ins`
+#### `POST /place/check-ins`
 
 Request:
 
@@ -295,11 +295,11 @@ uniqueness for `(accountId, placeId, localDate)`.
 
 ### Visited places
 
-#### `GET /me/visited-places`
+#### `GET /place/visited-places`
 
-Uses `limit` and opaque `cursor` pagination; default limit is `20`, maximum is
-`50`. This cursor contract is independent of the page-number pagination for
-`GET /me/want-to-go`.
+Uses the same 1-based `page` and `pageSize` pagination as
+`GET /me/want-to-go`; default page is `1`, default page size is `20`, and
+maximum page size is `50`.
 Stable order: `lastCheckedInAt` descending, then `placeId` ascending.
 
 - `200`:
@@ -322,14 +322,19 @@ Stable order: `lastCheckedInAt` descending, then `placeId` ascending.
       }
     }
   ],
-  "nextCursor": null
+  "pageNumber": 1,
+  "pageSize": 20,
+  "totalCount": 1,
+  "totalPages": 1,
+  "hasNextPage": false,
+  "hasPreviousPage": false
 }
 ```
 
 The review field is omitted when no review exists.
 
 - `200` with an empty `items` array for a member with no check-ins.
-- `400`: invalid limit or cursor.
+- `400`: invalid page or page size.
 - `401`: no valid session.
 
 The frontend renders returned places with valid coordinates as map markers,
@@ -338,7 +343,7 @@ Selecting a marker shows the place name and a link to its detail page.
 
 ### Reviews
 
-#### `PUT /me/reviews/{placeId}`
+#### `PUT /place/reviews/{placeId}`
 
 Request:
 
@@ -440,7 +445,7 @@ The endpoint is idempotent by `(accountId, placeId)`: repeated identical request
 | Review submitted without check-in | “Check in at this place before leaving a review.” | Return `403`; create no review. |
 | Invalid rating | “Rating must be a whole number from 1 to 5.” | Return `422`; preserve the existing review. |
 | Want-to-go page or page size is invalid | “This page could not be loaded.” | Return `400`; correct the page or page size. |
-| Visited-place cursor is invalid or expired | “This page could not be loaded.” | Return `400`; the caller may restart from the first page. |
+| Visited-place page or page size is invalid | “This page could not be loaded.” | Return `400`; correct the page or page size. |
 | Concurrent interest replacement | No user-facing conflict by default | Last committed replace wins; only interests are changed. |
 | Concurrent review update | “The latest review was saved.” | Apply an optimistic update or return the latest committed state; no stale response may claim a lower revision. |
 | Unexpected database failure | “We could not save that change. Try again.” | Return `500`; roll back the affected transaction. |
@@ -510,7 +515,7 @@ and no account B data is returned.
 ### AC6 — Check-in and first-run visited state
 
 Given an account with no check-ins,
-when `GET /me/visited-places` is called,
+when `GET /place/visited-places` is called,
 then it returns `200` with an empty `items` array.
 
 Given the account then checks in at an eligible place,
@@ -554,8 +559,8 @@ the endpoint returns the requested 1-based page with no more than `pageSize`
 items, accepts page sizes from 1 to 50, and rejects `pageSize=51` with `400`.
 
 Given more than 50 visited places,
-the endpoint returns at most 50 items per page using its `limit` and cursor
-contract, and rejects `limit=51` with `400`.
+the endpoint returns the requested 1-based page with no more than `pageSize`
+items, accepts page sizes from 1 to 50, and rejects `pageSize=51` with `400`.
 
 ### AC12 — Sign-out and session expiry
 
