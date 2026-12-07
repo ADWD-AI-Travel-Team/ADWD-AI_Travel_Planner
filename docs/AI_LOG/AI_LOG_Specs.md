@@ -1,5 +1,29 @@
 # AI-LOG — Feature specifications
 
+## 2026-12-07 — Sign-in visual reference acceptance
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Part of the work:** Visual refinement of the AI Travel Planner sign-in page.
+- **Task given:** The user supplied a Stitch sign-in UI as a reference and said it could guide the page's style, typography, and sizing.
+- **Human decision:** The user accepted the adapted sign-in design. This records explicit acceptance of the visual treatment, not a request to copy the supplied HTML.
+- **What the assistant produced:** Updated the sign-in page with a deep-navy header, blue primary actions, a larger centered form card, reference-inspired spacing and type scale, Mulish/Instrument Sans font stacks, and corresponding Tailwind theme tokens. Kept the existing sign-in/sign-up routes.
+- **Changed:** Recorded the user's acceptance of the reference-inspired visual direction; no feature behavior or API contract changed.
+- **Validation:** Frontend production build succeeded and desktop/mobile rendering was checked in the browser. Frontend lint completed with one `react(only-export-components)` warning in `PrototypeStateContext.tsx`.
+- **Evidence:** `src/WebFrontend/src/App.css`, `src/WebFrontend/src/index.css`, `src/WebFrontend/tailwind.config.cjs`, and `src/WebFrontend/index.html`.
+- **Led to rules-file line:** none.
+
+## 2026-12-07 — Profile and My places page acceptance
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Part of the work:** Added the AI Travel Planner member profile and personal places pages.
+- **Task given:** Implement the supplied Profile and My places UI references in the React frontend.
+- **Human decision:** The user accepted these pages and asked to record that acceptance in the AI log. Acceptance applies to the UI prototype, not to backend integration or persistence.
+- **What the assistant produced:** Added `/profile` with sample member identity and editable personal interests, and `/my-places` with Want to go and Visited tabs, sample collection actions, personal rating controls, pagination, and loading, empty, persistence-error, and expired-session states.
+- **Changed:** Page state and save actions remain local prototype behavior; the visited-place map is a placeholder, and no backend API calls or persistence were added.
+- **Validation:** Frontend production build passed. Browser checks covered interests and collection actions, rating updates, pagination, and prototype states. Frontend lint completed with one `react(only-export-components)` warning in `PrototypeStateContext.tsx`.
+- **Evidence:** `src/WebFrontend/src/pages/ProfilePage.tsx`, `src/WebFrontend/src/pages/MyPlacesPage.tsx`, `src/WebFrontend/src/App.tsx`, and `src/WebFrontend/src/App.css`.
+- **Led to rules-file line:** none.
+
 ## 2026-12-07 — Feature 2 place endpoint paths
 
 - **Tool / model:** Copilot SDK / VS Code coding assistant.
