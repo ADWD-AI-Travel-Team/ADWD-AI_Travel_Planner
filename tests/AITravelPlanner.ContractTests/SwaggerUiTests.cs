@@ -32,6 +32,37 @@ public sealed class SwaggerUiTests
         AssertCsrfHeader(paths.GetProperty("/auth/accounts").GetProperty("post"));
         AssertCsrfHeader(paths.GetProperty("/auth/sessions").GetProperty("post"));
         AssertCsrfHeader(paths.GetProperty("/auth/session").GetProperty("delete"));
+        AssertCsrfHeader(paths.GetProperty("/me/profile/interests").GetProperty("put"));
+        AssertCsrfHeader(paths.GetProperty("/me/want-to-go").GetProperty("post"));
+        AssertCsrfHeader(paths.GetProperty("/me/want-to-go/{placeId}").GetProperty("delete"));
+        AssertIntegerQueryParameter(
+            paths.GetProperty("/me/want-to-go").GetProperty("get"),
+            "page");
+        AssertIntegerQueryParameter(
+            paths.GetProperty("/me/want-to-go").GetProperty("get"),
+            "pageSize");
+    }
+
+    private static void AssertIntegerQueryParameter(
+        System.Text.Json.JsonElement operation,
+        string name)
+    {
+        var parameter = operation.GetProperty("parameters")
+            .EnumerateArray()
+            .Single(candidate =>
+                candidate.GetProperty("name").GetString() == name);
+
+        Assert.Equal("query", parameter.GetProperty("in").GetString());
+
+        var type = parameter.GetProperty("schema").GetProperty("type");
+        var isInteger = type.ValueKind switch
+        {
+            System.Text.Json.JsonValueKind.String => type.GetString() == "integer",
+            System.Text.Json.JsonValueKind.Array => type.EnumerateArray()
+                .Any(item => item.GetString() == "integer"),
+            _ => false
+        };
+        Assert.True(isInteger, $"The '{name}' query parameter must be an integer.");
     }
 
     private static void AssertCsrfHeader(System.Text.Json.JsonElement operation)

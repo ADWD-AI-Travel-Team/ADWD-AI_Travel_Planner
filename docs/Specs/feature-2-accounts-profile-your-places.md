@@ -222,11 +222,12 @@ Responses:
 - `404`: place ID is unknown, ineligible, or is not in the member's list.
 - `401`: no valid session.
 
-#### `GET /me/want-to-go?limit=20&cursor=<opaque-cursor>`
+#### `GET /me/want-to-go?page=1&pageSize=20`
 
 Returns want-to-go entries for the session member.
 
-- Default limit: `20`; minimum: `1`; maximum: `50`.
+- Page numbers are 1-based; default page: `1`.
+- Default page size: `20`; minimum: `1`; maximum: `50`.
 - Stable order: `savedAt` descending, then `placeId` ascending.
 - `200`:
 
@@ -241,11 +242,16 @@ Returns want-to-go entries for the session member.
       "savedAt": "2026-12-03T10:30:00Z"
     }
   ],
-  "nextCursor": null
+  "pageNumber": 1,
+  "pageSize": 20,
+  "totalCount": 1,
+  "totalPages": 1,
+  "hasNextPage": false,
+  "hasPreviousPage": false
 }
 ```
 
-- `400`: invalid limit or cursor.
+- `400`: invalid page or page size.
 - `401`: no valid session.
 
 ### Check-ins
@@ -291,8 +297,9 @@ uniqueness for `(accountId, placeId, localDate)`.
 
 #### `GET /me/visited-places`
 
-Accepts the same `limit` and opaque `cursor` pagination rules as
-`GET /me/want-to-go`; default limit is `20`, maximum is `50`.
+Uses `limit` and opaque `cursor` pagination; default limit is `20`, maximum is
+`50`. This cursor contract is independent of the page-number pagination for
+`GET /me/want-to-go`.
 Stable order: `lastCheckedInAt` descending, then `placeId` ascending.
 
 - `200`:
@@ -432,7 +439,8 @@ The endpoint is idempotent by `(accountId, placeId)`: repeated identical request
 | Repeated check-in for the same place on the same HCMC local day | No error | Return `200` with the existing check-in; create no duplicate. |
 | Review submitted without check-in | “Check in at this place before leaving a review.” | Return `403`; create no review. |
 | Invalid rating | “Rating must be a whole number from 1 to 5.” | Return `422`; preserve the existing review. |
-| Pagination cursor invalid or expired | “This page could not be loaded.” | Return `400`; the caller may restart from the first page. |
+| Want-to-go page or page size is invalid | “This page could not be loaded.” | Return `400`; correct the page or page size. |
+| Visited-place cursor is invalid or expired | “This page could not be loaded.” | Return `400`; the caller may restart from the first page. |
 | Concurrent interest replacement | No user-facing conflict by default | Last committed replace wins; only interests are changed. |
 | Concurrent review update | “The latest review was saved.” | Apply an optimistic update or return the latest committed state; no stale response may claim a lower revision. |
 | Unexpected database failure | “We could not save that change. Try again.” | Return `500`; roll back the affected transaction. |
@@ -541,10 +549,13 @@ Repeating the same valid review request must not create a duplicate or change ti
 
 ### AC11 — Pagination and limits
 
-Given more than 50 want-to-go or visited places,
-each endpoint returns at most 50 items per page,
-limit and offset pagination works,
-and `limit=51` returns `400`.
+Given more than 50 want-to-go entries,
+the endpoint returns the requested 1-based page with no more than `pageSize`
+items, accepts page sizes from 1 to 50, and rejects `pageSize=51` with `400`.
+
+Given more than 50 visited places,
+the endpoint returns at most 50 items per page using its `limit` and cursor
+contract, and rejects `limit=51` with `400`.
 
 ### AC12 — Sign-out and session expiry
 

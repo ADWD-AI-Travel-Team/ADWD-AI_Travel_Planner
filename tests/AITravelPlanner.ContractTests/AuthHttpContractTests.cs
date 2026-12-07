@@ -396,6 +396,14 @@ public sealed class AuthHttpContractTests
                 RevokedSessionIds.Add(sessionId);
             return Task.FromResult(true);
         }
+
+        public Task<Guid?> GetAccountIdForSessionAsync(
+            string? sessionId,
+            CancellationToken cancellationToken)
+            => Task.FromResult<Guid?>(
+                sessionId == "00112233445566778899aabbccddeeff"
+                    ? Guid.Parse("11111111-1111-1111-1111-111111111111")
+                    : null);
     }
 
     private sealed class AllowAllAttempts : IAuthAttemptLimiter

@@ -132,6 +132,36 @@ public sealed class AuthService(
         return true;
     }
 
+    public async Task<Guid?> GetAccountIdForSessionAsync(
+        string? sessionId,
+        CancellationToken cancellationToken)
+    {
+        if (!Guid.TryParseExact(sessionId, "N", out var sessionGuid))
+            return null;
+
+        var now = DateTimeOffset.UtcNow;
+        var session = await dbContext.Sessions
+            .AsNoTracking()
+            .Where(item => item.Id == sessionGuid
+                && item.RevokedAt == null
+                && item.ExpiresAt > now)
+            .Select(item => new { item.AccountId, item.TokenHash })
+            .SingleOrDefaultAsync(cancellationToken);
+        if (session is null
+            || !CryptographicOperations.FixedTimeEquals(
+                session.TokenHash,
+                HashSessionId(sessionGuid)))
+        {
+            return null;
+        }
+
+        var isActive = await dbContext.Users
+            .AsNoTracking()
+            .AnyAsync(user => user.Id == session.AccountId && user.Status == "active",
+                cancellationToken);
+        return isActive ? session.AccountId : null;
+    }
+
     private async Task<Session> CreateSessionAsync(
         Guid accountId,
         CancellationToken cancellationToken)

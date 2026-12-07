@@ -1,5 +1,7 @@
 using Application.Abstractions;
 using Domain.Entities;
+using AITravelPlanner.Application.Abstractions.Repositories;
+using AITravelPlanner.Application.Me;
 using Infrastructure.Persistence.Contexts;
 using Infrastructure.Persistence.Repositories;
 using Microsoft.AspNetCore.Identity;
@@ -27,6 +29,7 @@ public static class DependencyInjection
         });
 
         services.AddScoped<IUnitOfWork, UnitOfWork>();
+        services.AddScoped<IMemberProfileRepository, MemberProfileRepository>();
 
         services.AddIdentityCore<User>(options =>
             {
