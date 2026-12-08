@@ -6,7 +6,7 @@ This revision carries the reviewed Vietnamese structure and concise acceptance w
 
 ## Goal
 
-Let a member build an individual or group itinerary without a model while using the same catalog, backend costs and final validator as agent mode.
+Let a member build a group itinerary without a model while using the same catalog, backend costs and final validator as agent mode. A solo itinerary uses a one-member group.
 
 ## Out of scope
 
@@ -16,12 +16,14 @@ Model suggestions/automatic routes/repairs, invented IDs/prices, editing caps in
 
 Happy path:
 
-1. The member selects Manual, dates, daily window, starting place and budget mode.
-2. The backend creates a private context-bound draft with empty stop arrays.
+1. The member joins or creates a group, configures its total and every current member's cap, selects a suitable active group, and selects Manual with dates, daily window and starting place. A solo trip uses a group containing only its creator.
+2. The backend creates a private context-bound draft with empty stop arrays and binds the selected group to this plan.
 3. The member finds eligible F1 places and adds them to trip dates.
 4. The member sets visit times and selects item quantities for specific members.
 5. The member moves stops without automatic time changes and privately updates the draft.
-6. The member reviews and Saves through F6; valid content commits and is visible according to its mode.
+6. The member reviews and Saves through F6; valid content commits and is visible to the members of its bound group.
+
+A group may be reused for multiple agent or manual plans. Each plan receives a distinct planning session and draft bound to the selected group.
 
 ## Contract
 
@@ -39,7 +41,7 @@ Planned operations to specify later:
 ## Data
 
 Reuse schedule identity/revision with manual origin, null run association, owner,
-bound trusted budget context and partial private JSON. Keep empty arrays/null
+required bound-group context, and partial private JSON. Keep empty arrays/null
 private values outside validated saved schedule rows. Source IDs, prices/hours,
 motorbike matrix and weather policy are shared with agent mode, not a separate
 simplified catalog. Persist planning correlation/system events for comparison;
@@ -54,6 +56,7 @@ These describe storage responsibility/invariants, not proof that the current sch
 | Condition | User-visible outcome | System behavior |
 | --- | --- | --- |
 | Incomplete private form | Resume work with blockers | Persist permitted incomplete drafts privately, never treat as Save-valid |
+| Missing group total or member cap | Finish group budget setup | Reject plan creation; do not invent a budget |
 | New ineligible place/foreign allocation | Correct selection | Reject without replacing prior content/revision |
 | Invalid order/opening/travel/cost/rain | Visible correction needed | No silent reschedule or final-validation bypass |
 | Concurrent stale edit | Reload/reapply | 409 without lost accepted write |
@@ -68,7 +71,7 @@ Each criterion states an observable pass/fail condition. A failure means the fea
 
 ### AC1 - Manual creates no fake agent run
 
-A creates a one-day manual draft and gets 201, creationMode=manual, runId=null, revision 1 and an empty stop array. There is no model call or fabricated confirmation; group mode binds A active group, while individual mode stays personal.
+A selects a ready 600000 VND one-member group with their cap configured and creates a one-day manual draft. They get 201, creationMode=manual, runId=null, revision 1 and an empty stop array. There is no model call or fabricated confirmation; the plan is bound to the selected group. They may use the same group for another distinct plan.
 
 ### AC2 - Same catalog and eligibility
 
@@ -113,7 +116,7 @@ Do not assert compatibility with the current database without checking it. Do no
 | Dependency | Responsibility and boundary |
 | --- | --- |
 | F1 | Same source eligibility/menu/hours/matrix, minimum one item and no double ticket charge. |
-| F2/F3 | Session/current active membership/caps. Not-ready groups may prepare privately but cannot pass final budget validation. |
+| F2/F3 | Session/current group membership/caps. A one-member group is valid after its creator configures both total and cap; an unready group cannot start a plan. |
 | F5/F6 | Shared owner/private lifecycle with manual partial schema distinct from complete Save input; unchanged V1-V5. |
 | F8/F9 | Saved-only collaboration; server session correlation/wall time/edit events for later comparison. |
 
@@ -121,8 +124,8 @@ Do not assert compatibility with the current database without checking it. Do no
 
 | State | Decision or unresolved item |
 | --- | --- |
-| Selected | Individual/group mode, move without rescheduling, explicit per-member allocations, incomplete private persistence. |
-| Integration review | Mode-aware private schema and F6 origin/content/window/order guards; manual exemption applies to agent confirmation only. |
+| Selected | Group-only mode, group reuse across plans (including solo plans), move without rescheduling, explicit per-member allocations, incomplete private persistence. |
+| Integration review | Group-bound private schema and F6 origin/content/window/order guards; manual exemption applies to agent confirmation only. |
 | Open | Owner draft discovery after a lost creation response; departure-leg validation is not yet defined by F6. |
 | Wire proposals | isPartial cost label, exact blocker schema and final context-validation error mappings remain review items. |
 
