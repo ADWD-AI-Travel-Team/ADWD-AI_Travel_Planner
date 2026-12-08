@@ -25,26 +25,35 @@ Happy path:
 
 ## Contract
 
-Detailed contracts are deferred until database and feature review is complete.
-The former draft contract files were removed during documentation cleanup; this
-does not waive existing feature behavior or modify the approved PA2 contract.
+Endpoint-specific contract drafts are proposed for team review:
 
-Planned operations to specify later:
+- [`GET /places/filters`](../contract/feature-1/get-places-filters.md)
+- [`GET /places`](../contract/feature-1/get-places.md)
+- [`GET /places/{placeId}`](../contract/feature-1/get-place-detail-placeId.md)
 
-- GET /places/filters
-- GET /places
-- GET /places/{placeId}
+The F1 `GET /places` draft changes the PA#2 contract at the same route. The
+PA#2 contract remains the current implementation baseline until the F1
+contract set is approved and the implementation/tests are updated. The
+public response schema must be reconciled with the approved F1 relational
+schema before implementation. Public place/menu IDs remain stable source-data
+IDs mapped to internal database keys; database primary keys are not exposed.
 
 ## Data
 
-| Data | Use and invariants |
+F1 uses exactly three relational tables:
+
+| Table or input | Use and invariants |
 | --- | --- |
-| places.json | Source string identity, names/category/legacy district, address, WGS84 precision, descriptions, weekly hours, ticket/price level, indoor/outdoor and sources |
-| menu_items.json | Source-linked item IDs/kinds/integer VND; never invented or padded |
-| Publication metadata | Accepted import, active/published/private/draft/restrictions stored separately from PO files |
-| Import manifest | Source/date/hashes/version/outcome, not falsely labeled the PO original dataset.json |
-| Photo metadata | Source-ID association, URL/alt/source/license/attribution; proposed separate storage, not implemented |
-| Travel matrix | Shared F4/F6 input indexed through place_ids, not assumed places-file order |
+| `places` | The single PO-supplied `places.json` dataset: source identity, names/category/district, address, coordinates, descriptions, weekly hours, ticket/price level, indoor/outdoor and sources |
+| `menu_items` | PO-supplied linked item IDs, kinds and integer VND prices; never invented or padded |
+| `place_photos` | Optional photo records with source, license and attribution; photos are not supplied by the PO dataset and are not scraped or uploaded by F1 |
+| Travel-time matrix | Separate file input shared with F4/F6, indexed through `place_ids`; not an F1 table |
+
+There is one PO dataset, not multiple catalogs. F1 has no separate
+`catalog_metadata`, publication-metadata or import-manifest table, and does not
+persist catalog-version history. Place-level publication/planning fields belong
+on `places`; optional photo metadata belongs on `place_photos`. The PO source
+files remain unchanged.
 
 Public browsing and planning eligibility differ: incomplete public records remain
 visible with reasons, never plannable. Planning needs usable weekly hours,
@@ -56,7 +65,10 @@ not invalidate planning. Use complete visit coverage/carry-over, not closed-gap
 bridging; do not double charge tickets. Preserve source bytes and publish imports
 atomically, retaining the prior catalog on failure; no invented freshness policy.
 
-The [consolidated database schema](../database/schema.md) maps F1 to proposed tables, columns, keys and import/read transactions. It distinguishes existing product decisions from new storage proposals. The companion feature diagrams show each feature within the same shared schema.
+The [consolidated database schema](../database/schema.md) describes the shared
+F1-F9 design. Its F1 storage boundary is the three tables above; entities for
+other features are not F1 data dependencies. The companion feature diagram shows
+the same F1 boundary.
 
 These describe storage responsibility/invariants, not proof that the current schema already supports them. Migrations/dependencies require the repository approval process.
 
@@ -70,7 +82,7 @@ These describe storage responsibility/invariants, not proof that the current sch
 | Incomplete public planning data | Readable detail plus reasons | 200, eligibility false, no planning bypass |
 | Storage unavailable/unexpected failure | Safe retry/failure guidance | 503/500, not a fake empty success |
 | Photo/map rendering fails | Labeled placeholder or address/coordinates | Keep readable details and business eligibility |
-| Rejected import | Previous catalog remains usable | No partial version/data replacement |
+| Rejected import | Previous catalog remains usable | No partial catalog-data replacement |
 
 Detailed request/response contracts and final error mappings are deferred. Existing behavioral requirements in this specification remain in force; do not invent conflicting semantics.
 
@@ -120,7 +132,7 @@ Without photos, thumbnail=null/photos=[] and a labeled placeholder appear withou
 
 ### AC11 - Failures do not become success
 
-page=0, an unknown key and page=1&page=1 each return 400 invalid-query, never an unfiltered list. An available empty catalog is 200, unavailable storage 503 and unexpected failure safe 500; a duplicate-ID import leaves the previous accepted catalog/version intact.
+page=0, an unknown key and page=1&page=1 each return 400 invalid-query, never an unfiltered list. An available empty catalog is 200, unavailable storage 503 and unexpected failure safe 500; a duplicate-ID import leaves the previous accepted catalog data intact.
 
 ## Constraints
 
@@ -132,7 +144,7 @@ Do not assert compatibility with the current database without checking it. Do no
 
 | Dependency | Responsibility and boundary |
 | --- | --- |
-| PO export | Preserve source identity/labels/hours/prices; publication/manifest metadata is application-owned. |
+| PO export | One supplied dataset; preserve source identity/labels/hours/prices. No separate catalog manifest or metadata table is used. |
 | F4/F7 | One eligibility predicate, enforced beyond UI filtering. |
 | F6 | Recheck current data at Save; extended source hours do not change same-date stop format. |
 
@@ -144,6 +156,6 @@ Do not assert compatibility with the current database without checking it. Do no
 | Wire proposals | Photo field names and priceLevels object representation require final contract review. |
 | Migration | Review the explicit PA2 integer/enums/eligible-only transition and version-policy exception before adopting it; do not alter tagged history. |
 | Aligned | F4 get_menu now distinguishes the PO attraction minimum-one exception from the 3-8 supplied items for restaurants/cafes/bars/malls; no universal minimum-three planning rule. |
-| Storage proposal/open | Review the F1 tables/import design in the linked database document. Licensed photo acquisition, final wire fields and Accept/406 policy remain open; no database implementation is claimed. |
+| Storage | F1 uses `places`, `menu_items` and `place_photos`; no catalog metadata/version table. Licensed photo acquisition, final wire fields and Accept/406 policy remain open. |
 
 Proposals are not completed implementation or automatically approved changes to another feature. Resolve pending items before relying on them in executable contracts.
