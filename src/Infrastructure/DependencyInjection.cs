@@ -4,6 +4,8 @@ using AITravelPlanner.Application.Abstractions.Repositories;
 using AITravelPlanner.Application.Me;
 using Infrastructure.Persistence.Contexts;
 using Infrastructure.Persistence.Repositories;
+using AITravelPlanner.Application.Places;
+using AITravelPlanner.Infrastructure.Places;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -31,6 +33,8 @@ public static class DependencyInjection
         services.AddScoped<IUnitOfWork, UnitOfWork>();
         services.AddScoped<IMemberProfileRepository, MemberProfileRepository>();
         services.AddScoped<IPlaceRepository, PlaceRepository>();
+        services.AddScoped<IPlaceCatalog, EfPlaceCatalog>();
+        services.AddScoped<IPlaceDatasetImporter, PlaceDatasetImporter>();
 
         services.AddIdentityCore<User>(options =>
             {

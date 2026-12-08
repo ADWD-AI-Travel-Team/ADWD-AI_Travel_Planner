@@ -9,15 +9,29 @@ namespace AITravelPlanner.ContractTests;
 
 internal sealed class FakeCatalog : IPlaceCatalog
 {
-    public IReadOnlyList<Place> Places { get; set; } = ReferenceFixture.Create();
+    public IReadOnlyList<PlaceCatalogRecord> Places { get; set; } = [];
     public int Reads { get; private set; }
     public bool ThrowOnRead { get; init; }
+    public bool ThrowUnexpectedOnRead { get; init; }
 
-    public ValueTask<IReadOnlyList<Place>> ReadAsync(CancellationToken cancellationToken)
+    public ValueTask<IReadOnlyList<PlaceCatalogRecord>> ReadAsync(
+        CancellationToken cancellationToken)
     {
         Reads++;
-        if (ThrowOnRead) throw new InvalidOperationException("SECRET_SENTINEL database connection failure");
-        return ValueTask.FromResult<IReadOnlyList<Place>>(Places.ToArray());
+        if (ThrowOnRead)
+        {
+            return ValueTask.FromException<IReadOnlyList<PlaceCatalogRecord>>(
+                new PlaceCatalogUnavailableException(
+                    "SECRET_SENTINEL database connection failure"));
+        }
+
+        if (ThrowUnexpectedOnRead)
+        {
+            return ValueTask.FromException<IReadOnlyList<PlaceCatalogRecord>>(
+                new InvalidOperationException("SECRET_SENTINEL unexpected catalog failure"));
+        }
+
+        return ValueTask.FromResult<IReadOnlyList<PlaceCatalogRecord>>(Places.ToArray());
     }
 }
 
@@ -42,25 +56,86 @@ internal sealed class PlacesTestHost(FakeCatalog catalog) : WebApplicationFactor
 
 internal static class ReferenceFixture
 {
-    public static Place Valid(int id = 1, string name = "Fixture Cafe One", string category = "cafe", string district = "q1")
-        => new(id, name, category, district, "HCMC", true, true, false, false, true,
-            ["Synthetic hours"], ["Synthetic ticket/menu"]);
+    private static readonly IReadOnlyDictionary<DayOfWeek, IReadOnlyList<OpeningPeriod>> WeekdayHours
+        = Enum.GetValues<DayOfWeek>().ToDictionary(
+            day => day,
+            _ => (IReadOnlyList<OpeningPeriod>)[new OpeningPeriod(9 * 60, 17 * 60)]);
 
-    public static Place[] Create() =>
+    public static PlaceCatalogRecord Valid(
+        int id = 1,
+        string name = "Fixture Cafe One",
+        string category = "cafe",
+        string district = "Quận 1")
+    {
+        var sourceId = $"p{id:000}";
+        return new PlaceCatalogRecord(
+            sourceId,
+            name,
+            null,
+            category,
+            CategoryLabel(category),
+            district,
+            "Synthetic address",
+            "Synthetic public description",
+            10.77m,
+            106.69m,
+            "poi",
+            2,
+            60000,
+            "indoor",
+            60,
+            CatalogDataState.Valid,
+            new WeeklyOpeningHours(WeekdayHours),
+            null,
+            CatalogDataState.Valid,
+            [new CatalogMenuItem($"{sourceId}-m1", "Fixture ticket", "ticket", 60000)],
+            [],
+            ["culture"],
+            [new CatalogSource("https://example.test/source", ["hours", "menu"])],
+            "published",
+            true,
+            false,
+            false);
+    }
+
+    public static PlaceCatalogRecord[] Create() =>
     [
         Valid(6, "Fixture Cafe Six"),
-        Valid(4, "Fixture Cafe Four", "cafe", "q3"),
-        Valid(2, "Fixture Food Two", "food"),
+        Valid(4, "Fixture Cafe Four", "cafe", "Quận 3"),
+        Valid(2, "Fixture Museum Two", "museum"),
         Valid(1),
-        Valid(5, "Fixture Food Five", "food", "q3"),
-        Valid(3, "Fixture Attraction Three", "attraction"),
-        Valid(7, "Fixture Unverified Seven") with { Verified = false },
-        Valid(8, "Fixture Ineligible Eight", "food", "q3") with { Eligible = false },
-        Valid(9, "Fixture Outside City Nine") with { City = "OTHER" },
-        Valid(10, "Fixture Missing Hours Ten") with { OpeningHours = null },
-        Valid(11, "Fixture Missing Menu Eleven", "food", "q3") with { Menu = null },
-        Valid(12, "Fixture Private Twelve") with { Private = true },
-        Valid(13, "Fixture Draft Thirteen") with { Draft = true },
-        Valid(14, "Fixture Unpublished Fourteen") with { Published = false }
+        Valid(5, "Fixture Museum Five", "museum", "Quận 3"),
+        Valid(3, "Fixture Landmark Three", "landmark"),
+        Valid(7, "Fixture Unpublished Seven") with { PublicationState = "unpublished" },
+        Valid(8, "Fixture Inactive Eight") with { PublicationState = "inactive" },
+        Valid(9, "Fixture Deleted Nine") with { IsDeleted = true },
+        Valid(10, "Fixture Private Ten") with { PublicationState = "private" },
+        Valid(11, "Fixture Draft Eleven") with { PublicationState = "draft" },
+        Valid(12, "Fixture Outside City Twelve") with { IsHcmc = false }
     ];
+
+    public static WeeklyOpeningHours Hours(params (DayOfWeek Day, int OpensAt, int ClosesAt)[] periods)
+    {
+        var days = Enum.GetValues<DayOfWeek>()
+            .ToDictionary(
+                day => day,
+                _ => (IReadOnlyList<OpeningPeriod>)Array.Empty<OpeningPeriod>());
+        foreach (var group in periods.GroupBy(period => period.Day))
+        {
+            days[group.Key] = group
+                .Select(period => new OpeningPeriod(period.OpensAt, period.ClosesAt))
+                .ToArray();
+        }
+
+        return new WeeklyOpeningHours(days);
+    }
+
+    private static string CategoryLabel(string category)
+        => category switch
+        {
+            "cafe" => "Cà phê & trà",
+            "museum" => "Bảo tàng",
+            "landmark" => "Địa danh & công trình",
+            _ => category
+        };
 }
