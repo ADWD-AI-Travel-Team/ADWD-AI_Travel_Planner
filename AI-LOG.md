@@ -40,3 +40,6 @@ human-directed revisions from assistant-authored edits. For those covered
 topics, consult the later addendum alongside the historical TODO fields.
 For other tasks, no additional manual changes or rejections have been reported;
 this is not a blanket claim that every task was manually reviewed or unchanged.
+
+PA#3 Feature 1 contract-drafting and fixed-dataset documentation entries are
+recorded in the append-only [PA#3 activity log](docs/AI_LOG/AI_LOG_PA3.md).

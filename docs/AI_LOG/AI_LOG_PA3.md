@@ -440,3 +440,109 @@
 - **Evidence:** Full solution tests passed (142 tests); Release build with warnings treated as errors succeeded with 0 warnings. Updated docs/database/schema.md and docs/database/feature-diagrams.md. The separate catalog API read model was left unchanged.
 - **Rejected:** No separate accounts entity/table; no migration or live database change.
 - **Led to rules-file line:** none.
+
+## 2026-12-08 — F1 endpoint contract drafts
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Part of the work:** Drafting one contract per Feature 1 endpoint.
+- **Task given:** Create endpoint-specific contracts for F1 place filters, place
+  search and place details, with one contract corresponding to each endpoint.
+- **Sources read:** F1 specification, PA2 Places contract, current Places API
+  implementation and the existing persistence model/migration.
+- **What the assistant produced:** Added proposed contracts for
+  `GET /places/filters`, `GET /places` and `GET /places/{placeId}` under
+  `docs/contract/feature-1/`; linked them from the F1 specification and clarified
+  that the PA2 contract remains the implementation baseline pending F1 review.
+- **Changed:** Added the three F1 contract drafts and updated the F1
+  specification's contract links and migration note. The drafts remain proposals
+  for team review, not approved or implemented API behavior.
+- **Rejected:** No replacement of the PA2 contract or implementation was included;
+  the same-route F1 transition remains a proposal pending team review.
+- **Not changed:** The PA2 contract, endpoint implementation, tests, database
+  schema and migrations were not changed as part of contract drafting.
+- **Evidence:** `docs/contract/feature-1/get-places-filters.md`,
+  `docs/contract/feature-1/get-places.md`,
+  `docs/contract/feature-1/get-place-detail-placeId.md` and
+  `docs/Specs/feature-1-places-search-and-details.md`. No executable tests or
+  migrations were run for the documentation-only contract work.
+
+## 2026-12-08 — Align F1 storage docs with the single PO dataset
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Part of the work:** Aligning the F1 specification and shared database
+  diagrams with the current three-table F1 model.
+- **Task given:** Remove `catalog_metadata` from the F1 diagram because F1 uses
+  one PO dataset, and correct the F1 specification's Data section so it does not
+  present speculative tables as current storage.
+- **Sources read:** `AppDbContext`, current F1 schema and feature diagrams, F1
+  specification, and the existing AI log. `AppDbContext` exposes `Places`,
+  `MenuItems` and `PlacePhotos` as F1 DbSets.
+- **What the assistant produced:** Removed the proposed `catalog_metadata`
+  entity from the consolidated schema and feature diagrams, updated the
+  consolidated table count from 23 to 22, and revised the F1 Data section to
+  distinguish the three relational tables from PO source files and the
+  downstream travel-time matrix. The earlier four-table schema-log entry is
+  retained as historical design context; this entry records the subsequent
+  user-directed change.
+- **Changed:** F1 now documents `places`, `menu_items` and `place_photos` only;
+  catalog/import-manifest/version metadata is not represented as a separate
+  table. Updated affected schema numbering and F6's catalog-consistency note.
+- **Rejected:** A separate catalog-metadata table, persisted import manifest or
+  catalog-version history is not part of the one-dataset F1 storage boundary.
+- **Not changed:** No application code, tests, database migration, live
+  database, PO source file, endpoint contract or PA2 tag was changed. No
+  migration or database operation was run.
+- **How we found the problem:** The existing F1 diagram and consolidated schema
+  included a fourth singleton table, while the current `AppDbContext` exposes
+  only the three F1 tables. The F1 Data section also listed publication,
+  manifest and photo metadata as separate storage proposals despite the
+  single-dataset scope.
+- **Evidence:** `docs/database/schema.md`, `docs/database/feature-diagrams.md`,
+  `docs/Specs/feature-1-places-search-and-details.md` and
+  `src/Infrastructure/Persistence/Contexts/AppDbContext.cs`. Documentation
+  checks are recorded in the task response; no application/database tests were
+  run.
+
+## 2026-12-08 — Finalize F1 PA3 contract review decisions
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Part of the work:** Reviewing and reconciling the F1 endpoint contracts
+  before implementation.
+- **Task given:** Explain the open F1 contract decisions, capture the user's
+  choices, update the related specifications/contracts/schema notes, and record
+  the work after the review was complete.
+- **Sources read:** F1 specification and its three endpoint contracts, shared
+  database schema, F4 agent/tool specification, F6 backend-validator
+  specification, `AGENTS.md`, and the existing PA3 activity log.
+- **Human decisions recorded:** F1 replaces the PA2 assignment behavior on the
+  same routes for PA3; the PA2 tag/snapshot remains unchanged. Availability
+  windows match any positive overlap with opening hours and have no
+  product-level maximum; F6 still validates actual stops for continuous
+  coverage. Inactive places are hidden. Known query-error keys are canonical
+  and unknown/disallowed keys use the generic `query` key. Planning requires
+  usable hours, a nonnegative ticket/admission price, a complete valid menu,
+  and known indoor/outdoor classification; incomplete public places remain
+  browsable. Only `planningEligible=true` filters the list. The user also
+  accepted the `{value,label}` price-level shape, optional photo wire shape
+  with no images until licensed sourcing is approved, and 406 Problem Details
+  for unacceptable `Accept` headers.
+- **What the assistant produced:** Updated F1's target semantics and examples,
+  clarified cross-feature eligibility and stop-validation boundaries, and
+  aligned error, visibility, content-negotiation, and wire-format rules.
+- **Changed:** `docs/Specs/feature-1-places-search-and-details.md`,
+  `docs/contract/feature-1/get-places.md`,
+  `docs/contract/feature-1/get-places-filters.md`,
+  `docs/contract/feature-1/get-place-detail-placeId.md`,
+  `docs/database/schema.md`,
+  `docs/Specs/feature-4-agent-through-seven-tools.md`,
+  `docs/Specs/feature-6-backend-validator.md`, and this append-only log.
+- **Rejected:** A separate `/v2` route, continuous-opening coverage as the
+  F1 search-window rule, a `planningEligible=false` list filter, and reflecting
+  arbitrary query keys in error responses.
+- **Not changed:** No endpoint implementation, tests, database migration,
+  live database, PO dataset, current PA2 implementation, PA2 contract/tag, or
+  root README was changed. Photo acquisition remains subject to licensed-source
+  approval. No test suite was run because this was documentation-only work.
+- **Evidence:** The F1 spec and contracts listed above, `docs/database/schema.md`,
+  and the directly dependent F4/F6 specifications. `git diff --check` was run
+  after the documentation edits.
