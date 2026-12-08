@@ -1,8 +1,8 @@
-using CatalogPlace = AITravelPlanner.Domain.Places.Place;
+using AITravelPlanner.Domain.Places;
 
 namespace AITravelPlanner.Application.Places;
 
 public interface IPlaceCatalog
 {
-    ValueTask<IReadOnlyList<CatalogPlace>> ReadAsync(CancellationToken cancellationToken);
+    ValueTask<IReadOnlyList<PlaceCatalogRecord>> ReadAsync(CancellationToken cancellationToken);
 }

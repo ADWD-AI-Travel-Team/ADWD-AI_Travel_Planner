@@ -130,16 +130,39 @@ builder.Services.ConfigureHttpJsonOptions(options =>
     options.SerializerOptions.UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow;
 });
 builder.Services.AddTransient<ListPlaces>();
-if (builder.Environment.IsDevelopment() && builder.Configuration.GetValue<bool>("Catalog:UsePa2Fixture"))
-{
-    builder.Services.AddSingleton<IPlaceCatalog, Pa2FixturePlaceCatalog>();
-}
-else
-{
-    builder.Services.AddSingleton<IPlaceCatalog, EmptyPlaceCatalog>();
-}
 
 var app = builder.Build();
+
+if (args.Length > 0 && args[0] == "--validate-po-dataset")
+{
+    if (args.Length != 3)
+    {
+        throw new ArgumentException(
+            "Usage: --validate-po-dataset <places.json> <menu_items.json>");
+    }
+
+    await PlaceDatasetImporter.ValidateFilesAsync(
+        args[1],
+        args[2],
+        CancellationToken.None);
+    Console.WriteLine("The PO place and menu datasets are valid for import.");
+    return;
+}
+
+if (args.Length > 0 && args[0] == "--import-po-dataset")
+{
+    if (args.Length != 3)
+    {
+        throw new ArgumentException(
+            "Usage: --import-po-dataset <places.json> <menu_items.json>");
+    }
+
+    await using var scope = app.Services.CreateAsyncScope();
+    await scope.ServiceProvider.GetRequiredService<IPlaceDatasetImporter>()
+        .ImportAsync(args[1], args[2], CancellationToken.None);
+    Console.WriteLine("The PO place and menu datasets were imported successfully.");
+    return;
+}
 
 // Configure the HTTP request pipeline.
 app.UseExceptionHandler();

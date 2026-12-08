@@ -15,13 +15,13 @@ The dictionaries below retain the design rationale and constraints.
 
 ## 1. Scope and table inventory
 
-23 proposed application tables, including the configured ASP.NET Core Identity
+22 proposed application tables, including the configured ASP.NET Core Identity
 `AspNetUsers` table but excluding its other framework tables. PostgreSQL + EF Core
 remain the intended stack. No database per feature.
 
 | Area | Tables |
 | --- | --- |
-| F1 current catalog | places, menu_items, place_photos, catalog_metadata |
+| F1 current catalog | places, menu_items, place_photos |
 | F2 identity/personal data | AspNetUsers, sessions, want_to_go, check_ins, reviews |
 | F3 groups | groups, group_memberships, group_invitations |
 | F4/F7/F9 planning context | planning_sessions, planning_members, agent_runs |
@@ -44,8 +44,8 @@ The diagram is large: zoom in or inspect the dictionaries below. FK marks on rev
 pointers refer to COMPOSITE keys, not revision numbers globally. PK marks together
 form the table's composite primary key. UQ/CHECK details are in section 4, not all
 encoded as standalone attribute labels. text_array represents PostgreSQL text[].
-Catalog metadata is a singleton without a per-place FK. Relationships depict logical
-committed states, including creator membership; some require application transactions.
+Relationships depict logical committed states, including creator membership; some
+require application transactions.
 
 ```mermaid
 erDiagram
@@ -100,14 +100,6 @@ erDiagram
         timestamptz created_at "required"
         timestamptz updated_at "nullable"
         timestamptz deleted_at "nullable"
-    }
-    catalog_metadata {
-        smallint singleton_id PK "required"
-        text dataset_version "required"
-        text source_name "required"
-        date source_checked_on "nullable"
-        jsonb file_manifest "required"
-        timestamptz imported_at "required"
     }
     AspNetUsers {
         uuid id PK "required"
@@ -391,7 +383,7 @@ require explicit Application validation and do not provide database FK enforceme
 | opening_hours_note | text? | Optional advisory source note |
 | interests | text[] | Source tags; empty array allowed |
 | sources | jsonb | Nonempty source objects: url and covers array |
-| publication_state | text | published / draft / private / inactive |
+| publication_state | text | published / draft / private / inactive; F1 excludes inactive from public results |
 | planning_restricted | boolean | Default false; can only narrow eligibility |
 | menu_data_state | text | valid / missing / invalid |
 | created_at | timestamptz | `BaseEntity` creation time |
@@ -412,9 +404,12 @@ weekday keys. [] is known closed; null is missing/unusable weekly data, never
 implicitly closed. Keep multiple periods and extended closing strings intact.
 The importer validates keys, time syntax, ranges, ordering and nonoverlap.
 Application time logic converts to minutes: Saturday 17:00-26:00 is 1020..1560;
-Sunday 01:00 is minute 1500 relative to Saturday. Use previous-day carry-over,
-half-open complete coverage and never bridge a lunch closure. Do not promise
-arbitrary multi-day spans; importer-supported upper bounds need review before code.
+Sunday 01:00 is minute 1500 relative to Saturday. Use previous-day carry-over
+and half-open periods. F1 availability-window search matches any positive
+overlap with a weekly opening period and has no product-level maximum window
+duration; evaluate the recurring weekly schedule without expanding every date.
+F6 still requires complete continuous coverage for each actual stop and must
+never bridge a lunch closure.
 
 sources stores the original url/covers structure. At least one usable source is
 required for import acceptance; URLs do not guarantee current real-world accuracy.
@@ -463,25 +458,7 @@ files. No upload/scraper feature is added. No rows means thumbnail null/photos [
 a frontend placeholder is not a stored venue photo and missing photos do not
 change eligibility.
 
-### 3.4 catalog_metadata
-
-| Column | Type | Meaning / constraint |
-| --- | --- | --- |
-| singleton_id | smallint PK | CHECK equals 1; at most one row |
-| dataset_version | text | Nonempty team manifest ID for current accepted data |
-| source_name | text | PO source identifier |
-| source_checked_on | date? | Supplied source date, not a freshness deadline |
-| file_manifest | jsonb | Source filenames and hashes; never secrets |
-| imported_at | timestamptz | Successful import time |
-
-No accepted/rejected history or current_import_id pointer. Update this one row
-with the catalog transaction. Preserve original files byte-for-byte outside DB;
-jsonb does not preserve original byte formatting. An explicitly configured empty
-catalog can have metadata and zero places. Missing setup/unavailable storage is
-not silently treated as a successful empty catalog. The manifest/version changes
-whenever trusted catalog content changes; untracked writes are unsupported.
-
-### 3.5 AspNetUsers (Identity User)
+### 3.4 AspNetUsers (Identity User)
 
 | Column | Type / rule |
 | --- | --- |
@@ -506,7 +483,7 @@ atomically; F2 currently chooses last-committed-wins for interests, not stale
 whole-account overwrites. Password validation stays in auth code, hashing in a
 reviewed framework implementation. Do not store credentials outside Identity.
 
-### 3.6 sessions
+### 3.5 sessions
 
 | Column | Type / rule |
 | --- | --- |
@@ -525,7 +502,7 @@ rate-limiter storage remain auth review work. Registration preserves F2 policy:
 if account commits but session creation fails, no cookie; account can sign in.
 Unique email resolves races, never merges credentials. No real secrets in docs.
 
-### 3.7 want_to_go
+### 3.6 want_to_go
 
 | Column | Type / rule |
 | --- | --- |
@@ -538,7 +515,7 @@ Unique email resolves races, never merges credentials. No real secrets in docs.
 UQ(account_id,place_id). Duplicate addition conflicts. Cursor index/order:
 (account_id,saved_at DESC,place_id ASC); max page 50 per F2.
 
-### 3.8 check_ins
+### 3.7 check_ins
 
 | Column | Type / rule |
 | --- | --- |
@@ -552,7 +529,7 @@ UQ(account_id,place_id). Duplicate addition conflicts. Cursor index/order:
 UQ(account_id,place_id,local_date). Same-day retries/races return one committed
 record; another day can add another. No GPS verification or backdating implied.
 
-### 3.9 reviews
+### 3.8 reviews
 
 | Column | Type / rule |
 | --- | --- |
@@ -578,7 +555,7 @@ is lastCheckedInAt DESC/placeId ASC; new check-ins can reorder later pages. Curs
 are bound to account/query; no cross-request snapshot promise. Interests source-tag
 matching with F4 is still a review item.
 
-### 3.10 groups
+### 3.9 groups
 
 | Column | Type / rule |
 | --- | --- |
@@ -589,7 +566,7 @@ matching with F4 is still a review item.
 | revision | bigint >=1; membership/cap/total generation |
 | created_at | timestamptz |
 
-### 3.11 group_memberships
+### 3.10 group_memberships
 
 | Column | Type / rule |
 | --- | --- |
@@ -604,7 +581,7 @@ application invariant. Creator alone changes total; each member changes own cap.
 Readiness/min cap are derived. Changed join/cap/total increments group revision
 once under group lock; replay/no-op does not. No leave/kick/transfer feature added.
 
-### 3.12 group_invitations
+### 3.11 group_invitations
 
 | Column | Type / rule |
 | --- | --- |
@@ -621,7 +598,7 @@ invitation. Explicit acceptance inserts member once, increments group revision
 only for new joins; merely opening link does not join. Active selection never
 retargets an already-created planning context.
 
-### 3.13 planning_sessions
+### 3.12 planning_sessions
 
 | Column | Type / rule |
 | --- | --- |
@@ -644,7 +621,7 @@ Individual group_id is null. Context stays bound across active-group changes.
 Same creation key/body returns same session; changed body conflicts. Waiting,
 refresh and failed Save do not reset wall time. No Save means incomplete, not zero.
 
-### 3.14 planning_members
+### 3.13 planning_members
 
 | Column | Type / rule |
 | --- | --- |
@@ -659,7 +636,7 @@ membership. Model sees aliases, never names/email/account/group IDs. F6 rechecks
 current budgets/membership; membership changes versus bound participants need a
 reviewed reconciliation policy, not invented scores for later joiners.
 
-### 3.15 agent_runs
+### 3.14 agent_runs
 
 | Column | Type / rule |
 | --- | --- |
@@ -691,7 +668,7 @@ crash recovery must not reset budgets or invent measured durations. Worker lease
 restart and 24-hour abandonment remain review items. Matrix/weather/holiday can
 stay verified read-only file/provider snapshots; no duplicate tables required now.
 
-### 3.16 schedules
+### 3.15 schedules
 
 | Column | Type / rule |
 | --- | --- |
@@ -707,7 +684,7 @@ reference (schedule_id,revision) below. Creation cycle requires deferred composi
 FKs or equivalent nullable-insert staging; choose/test before migrations. No dangling
 pointer at commit. Generation failure may leave session/run without a schedule.
 
-### 3.17 schedule_revisions
+### 3.16 schedule_revisions
 
 | Column | Type / rule |
 | --- | --- |
@@ -742,7 +719,7 @@ validator version. Preserve enough actual input evidence, not only hashes of fil
 that might disappear. Current catalog prices cannot rewrite saved costs. Private
 identity mappings are not exported to model/logs. No model-generated money authority.
 
-### 3.18 schedule_mutations
+### 3.17 schedule_mutations
 
 | Column | Type / rule |
 | --- | --- |
@@ -760,7 +737,7 @@ different content conflicts. Revision insert, pointer update, receipt and event 
 one transaction. Distinct updates at n yield one n+1 and one conflict; concurrent
 same-key retries create one mutation. No receipt expiry without reviewed retry window.
 
-### 3.19 problem_reports
+### 3.18 problem_reports
 
 | Column | Type / rule |
 | --- | --- |
@@ -781,7 +758,7 @@ Save; shared requires an accessible saved group revision. Report access never gr
 raw-log access. Replays recheck access; changed same key conflicts. Report+event
 commit together. No automatic catalog correction.
 
-### 3.20 planning_events
+### 3.19 planning_events
 
 | Column | Type / rule |
 | --- | --- |
@@ -804,7 +781,7 @@ key is once per session; publication key once per saved revision. Failed attempt
 never emit successful-publication events. Collector outage cannot roll back valid
 Save/report commits. Event metadata is access-controlled, never an authorization URL.
 
-### 3.21 execution_steps
+### 3.20 execution_steps
 
 | Column | Type / rule |
 | --- | --- |
@@ -827,7 +804,7 @@ outcomes and chargeable retries/failures; unknown cost remains unknown. Sanitize
 before writing. No raw secrets/prompts/accounts/emails/report descriptions. Steps
 support traces and derived metrics, not claims that a span means validation passed.
 
-### 3.22 slo_evaluations
+### 3.21 slo_evaluations
 
 | Column | Type / rule |
 | --- | --- |
@@ -846,7 +823,7 @@ wait excluded; failed/limit runs do not become historic success through manual S
 Insufficient samples are unknown, not fictional recovery. Pending-run abandonment
 and percentile implementation remain review items.
 
-### 3.23 alert_deliveries
+### 3.22 alert_deliveries
 
 | Column | Type / rule |
 | --- | --- |
@@ -872,7 +849,6 @@ or real alert exercise is performed by this design.
 | places | UUID PK; UQ(source_place_id); range/enumeration checks; shared eligibility derived |
 | menu_items | FK place_id; UQ(source_item_id,place_id) for possible later composite references |
 | place_photos | FK place_id; UQ(place_id,display_order) |
-| catalog_metadata | singleton_id CHECK =1, current manifest only |
 | AspNetUsers | UQ(normalized_email); Identity/auth and provisioned diagnostics fields never client writable |
 | sessions | UQ(token_hash); expiry>creation; active group does not authorize membership |
 | want_to_go | PK(id); UQ(account_id,place_id); owner and place FKs |
@@ -900,7 +876,7 @@ must target a validated evidence-bearing revision of that same schedule. Creator
 member/session/run context, JSON references, continuous opening coverage and private
 visibility are application/transaction invariants, not implied by a drawn line.
 
-Initialize tables with dependency-aware migrations later: AspNetUsers/catalog/groups,
+Initialize tables with dependency-aware migrations later: AspNetUsers/places/groups,
 memberships/sessions and planning context, schedules/revisions with deferred pointers,
 then receipts/reports/events/steps/operations. Self-links start null. Creating this
 artifact does not create migrations or run this initialization.
@@ -917,12 +893,15 @@ artifact does not create migrations or run this initialization.
   pointers use the same monotonic revision sequence. Exact authorized receipt or
   saved-revision retry never rewrites later current content or new prices.
 - F8 update inserts revision+receipt+event and advances pointer atomically. F6
-  captures trusted context, validates without long DB locks, then locks group,
-  catalog metadata and schedule in consistent order and rechecks generations,
-  authorization and exact content before evidence/pointer/first-Save/event commit.
-  All relevant writers must join the same coordination protocol; account-status
-  changes also require a coordinated authorization check. Verify the concrete
-  lock/worker strategy against PostgreSQL, not only a mocked repository.
+  captures trusted context, validates without long DB locks, then locks group
+  and schedule in a consistent order and rechecks generations, authorization,
+  catalog-dependent eligibility and exact content before evidence/pointer/
+  first-Save/event commit. The consistency mechanism for concurrent catalog
+  replacement remains to be reviewed; it must not depend on a catalog metadata
+  row. All relevant writers must join the approved coordination protocol;
+  account-status changes also require a coordinated authorization check. Verify
+  the concrete lock/worker strategy against PostgreSQL, not only a mocked
+  repository.
 - Edit-before-Save causes stale Save conflict. Save-before-edit leaves the saved
   version intact and newer edit unsaved. No model/provider/human waits under DB locks.
 - Catalog import is atomic and keeps prior data on failure. Saved evidence, personal

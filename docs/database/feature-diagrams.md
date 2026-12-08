@@ -27,9 +27,11 @@ No migration, live database or rendered-layout verification is claimed here.
 
 ## F1 - Place search and details
 
-Focus: places, menu_items, place_photos, catalog_metadata.
+Focus: places, menu_items, place_photos.
 
-Current public catalog, linked menu and optional photos. catalog_metadata is a catalog-wide singleton with no per-place FK. Hours/sources are validated JSON inside places; no catalog-history table.
+The single PO dataset is stored in places and menu_items; optional licensed photos
+use place_photos. Hours/sources are validated JSON inside places. There is no
+catalog metadata/history table.
 
 Copy the Mermaid block below; all source is embedded in this document.
 
@@ -86,14 +88,6 @@ erDiagram
         timestamptz created_at "required"
         timestamptz updated_at "nullable"
         timestamptz deleted_at "nullable"
-    }
-    catalog_metadata {
-        smallint singleton_id PK "required"
-        text dataset_version "required"
-        text source_name "required"
-        date source_checked_on "nullable"
-        jsonb file_manifest "required"
-        timestamptz imported_at "required"
     }
     places ||--o{ menu_items : contains
     places ||--o{ place_photos : has
@@ -653,14 +647,6 @@ erDiagram
         timestamptz created_at "required"
         timestamptz updated_at "nullable"
         timestamptz deleted_at "nullable"
-    }
-    catalog_metadata {
-        smallint singleton_id PK "required"
-        text dataset_version "required"
-        text source_name "required"
-        date source_checked_on "nullable"
-        jsonb file_manifest "required"
-        timestamptz imported_at "required"
     }
     planning_events {
         uuid event_id PK "required"

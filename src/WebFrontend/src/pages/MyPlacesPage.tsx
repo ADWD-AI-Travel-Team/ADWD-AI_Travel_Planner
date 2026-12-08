@@ -103,7 +103,7 @@ export function MyPlacesPage() {
             </div>
           </div>
           <nav className="profile-navigation" aria-label="Signed-in navigation">
-            <span className="profile-nav-placeholder" title="Places browsing is not included in this prototype">Places</span>
+            <Link className="profile-nav-item" to="/places">Places</Link>
             <Link className="profile-nav-item" to="/profile">Profile</Link>
             <Link className="profile-nav-item profile-nav-item-active" to="/my-places" aria-current="page">My places</Link>
           </nav>
