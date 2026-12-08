@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
+import { SignOutButton } from '../components/SignOutButton'
+import { useAuth } from '../contexts/useAuth'
 
 const MAX_INTERESTS = 20
 const DEFAULT_INTERESTS = [
@@ -57,6 +59,7 @@ const SAVE_SUCCESS_NOTICE: Notice = {
 }
 
 export function ProfilePage() {
+  const { user } = useAuth()
   const [variant, setVariant] = useState<ProfileVariant>('existing')
   const [savedInterests, setSavedInterests] = useState(DEFAULT_INTERESTS)
   const [draftInterests, setDraftInterests] = useState(DEFAULT_INTERESTS)
@@ -234,7 +237,7 @@ export function ProfilePage() {
             </Link>
             <div className="profile-header-tools">
               <span className="profile-locale">VND · HCMC (UTC+7)</span>
-              <Link className="profile-signout" to="/sign-in">Sign out</Link>
+              <SignOutButton />
               <label className="profile-variant">
                 <span>State:</span>
                 <select
@@ -295,7 +298,7 @@ export function ProfilePage() {
                 <div className="profile-identity-value">
                   <div>
                     <span className="profile-field-label">Display name</span>
-                    <p>Minh Nguyen</p>
+                    <p>{user?.displayName ?? 'Traveler'}</p>
                   </div>
                 </div>
               </section>

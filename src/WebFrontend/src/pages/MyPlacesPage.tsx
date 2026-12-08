@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { SignOutButton } from '../components/SignOutButton'
 
 type PlacesViewState = 'normal' | 'loading' | 'empty' | 'persistence-error' | 'expired-session'
 type CollectionTab = 'want' | 'visited'
@@ -213,7 +214,7 @@ export function MyPlacesPage() {
             </Link>
             <div className="profile-header-tools">
               <span className="profile-locale">VND · HCMC (UTC+7)</span>
-              <Link className="profile-signout" to="/sign-in">Sign out</Link>
+              <SignOutButton />
               <label className="profile-variant">
                 <span>State:</span>
                 <select

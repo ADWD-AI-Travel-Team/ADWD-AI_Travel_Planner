@@ -1,4 +1,6 @@
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom'
+import { AuthProvider } from './contexts/AuthContext'
+import { useAuth } from './contexts/useAuth'
 import { PrototypeStateProvider } from './contexts/PrototypeStateContext'
 import { ProfilePage } from './pages/ProfilePage'
 import { MyPlacesPage } from './pages/MyPlacesPage'
@@ -9,18 +11,56 @@ import './App.css'
 function App() {
   return (
     <BrowserRouter>
-      <PrototypeStateProvider>
-        <Routes>
-          <Route path="/" element={<Navigate to="/sign-in" replace />} />
-          <Route path="/sign-in" element={<SignInPage />} />
-          <Route path="/sign-up" element={<SignUpPage />} />
-          <Route path="/profile" element={<ProfilePage />} />
-          <Route path="/my-places" element={<MyPlacesPage />} />
-          <Route path="*" element={<Navigate to="/sign-in" replace />} />
-        </Routes>
-      </PrototypeStateProvider>
+      <AuthProvider>
+        <PrototypeStateProvider>
+          <Routes>
+            <Route path="/" element={<Navigate to="/profile" replace />} />
+            <Route element={<GuestRoutes />}>
+              <Route path="/sign-in" element={<SignInPage />} />
+              <Route path="/sign-up" element={<SignUpPage />} />
+            </Route>
+            <Route element={<ProtectedRoutes />}>
+              <Route path="/profile" element={<ProfilePage />} />
+              <Route path="/my-places" element={<MyPlacesPage />} />
+            </Route>
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </PrototypeStateProvider>
+      </AuthProvider>
     </BrowserRouter>
   )
+}
+
+function GuestRoutes() {
+  const { status } = useAuth()
+  return status === 'authenticated'
+    ? <Navigate to="/profile" replace />
+    : <Outlet />
+}
+
+function ProtectedRoutes() {
+  const { error, refreshSession, status } = useAuth()
+  const location = useLocation()
+
+  if (status === 'loading') {
+    return <main className="auth-card" aria-live="polite">Checking your session…</main>
+  }
+
+  if (status === 'error') {
+    return (
+      <main className="auth-card" role="alert">
+        <h1>Could not verify your session</h1>
+        <p>{error}</p>
+        <button className="submit-button" type="button" onClick={() => void refreshSession()}>
+          Try again
+        </button>
+      </main>
+    )
+  }
+
+  return status === 'authenticated'
+    ? <Outlet />
+    : <Navigate to="/sign-in" replace state={{ from: location }} />
 }
 
 export default App

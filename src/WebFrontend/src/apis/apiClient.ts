@@ -1,0 +1,66 @@
+import axios from 'axios'
+
+type CsrfTokenResponse = {
+  requestToken: string
+}
+
+function serializeParams(params: Record<string, unknown>) {
+  const searchParams = new URLSearchParams()
+
+  for (const [key, value] of Object.entries(params)) {
+    if (value === null || value === undefined) continue
+
+    const queryKey = key ? `${key[0].toUpperCase()}${key.slice(1)}` : key
+    const values = Array.isArray(value) ? value : [value]
+    for (const item of values) {
+      if (item !== null && item !== undefined) {
+        searchParams.append(queryKey, String(item))
+      }
+    }
+  }
+
+  return searchParams.toString()
+}
+
+const apiClient = axios.create({
+  baseURL: '/api',
+  withCredentials: true,
+  paramsSerializer: {
+    serialize: serializeParams,
+  },
+})
+
+let csrfToken: string | undefined
+let csrfTokenRequest: Promise<string> | undefined
+
+function getCsrfToken() {
+  if (!csrfTokenRequest) {
+    csrfTokenRequest = apiClient
+      .get<CsrfTokenResponse>('/auth/csrf')
+      .then(({ data }) => {
+        if (!data.requestToken) {
+          throw new Error('The CSRF endpoint returned no request token.')
+        }
+
+        csrfToken = data.requestToken
+        return data.requestToken
+      })
+      .finally(() => {
+        csrfTokenRequest = undefined
+      })
+  }
+
+  return csrfTokenRequest
+}
+
+apiClient.interceptors.request.use(async (config) => {
+  const method = config.method?.toLowerCase()
+  if (method && ['get', 'head', 'options'].includes(method)) {
+    return config
+  }
+
+  config.headers.set('X-CSRF-TOKEN', csrfToken ?? (await getCsrfToken()))
+  return config
+})
+
+export default apiClient
