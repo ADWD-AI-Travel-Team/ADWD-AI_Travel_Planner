@@ -16,7 +16,7 @@ Model execution/scoring owned by F4, a second validator or publish endpoint, gro
 
 Happy path:
 
-1. The owner starts an agent run and reviews 8-12 proposed places.
+1. The owner selects a suitable active group with a configured total and member caps, then starts an agent run and reviews 8-12 proposed places. A solo plan uses a one-member group, which may be reused for later plans.
 2. The owner removes/pins places and confirms the selection once.
 3. F4 produces a usable draft from the confirmed set and binds one schedule ID/revision.
 4. The owner reviews times, items and backend-computed per-person spending.
@@ -38,7 +38,7 @@ Planned operations to specify later:
 
 ## Data
 
-Private draft storage holds the schedule/run association, owner, bound group/mode,
+Private draft storage holds the schedule/run association, owner, required bound group,
 revision, schedule JSON and explicit owner pin-removal acknowledgments. Preserve
 original confirmed/pinned sets, confirmation time and execution warnings as history;
 manual acknowledgment does not rewrite agent evidence. Use one run-to-schedule
@@ -53,7 +53,7 @@ These describe storage responsibility/invariants, not proof that the current sch
 | Condition | User-visible outcome | System behavior |
 | --- | --- | --- |
 | Unconfirmed candidates or impossible pins | Confirm/reselect or start a new run | No generation before gate 1; never silently drop pins |
-| Nonowner or lost membership | Unavailable/permission denied | No private content or unauthorized write |
+| Nonowner or lost group membership | Unavailable/permission denied | No private content or unauthorized write |
 | Stale content/revision | Reload and review | Conflict, preserve newer content and local edits |
 | Invalid final schedule | Rule-specific correction | 422, keep private; no shared row/notification |
 | Limit warning | Red historical warning | Review/edit allowed, never a validation bypass |
@@ -113,7 +113,7 @@ Do not assert compatibility with the current database without checking it. Do no
 | --- | --- |
 | F4 | Owns run/candidate confirmation, pin/removal guarantees and shared 2-repair/12-tool/90-active-second limits. |
 | F6 | Owns Save/V1-V5/atomic publication/exact-retry identity; no duplicate publish API. |
-| F2/F3 | Authenticated owner, current membership/caps/total and CSRF/Origin. |
+| F2/F3 | Authenticated owner, current bound-group membership/caps/total and CSRF/Origin. |
 | F7/F8 | Shared origin-aware draft contracts; manual creation is separate, collaborative edits begin only after first Save. |
 
 ## Decisions / Open Questions

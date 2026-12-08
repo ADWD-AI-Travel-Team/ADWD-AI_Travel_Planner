@@ -178,9 +178,7 @@ erDiagram
         uuid planning_session_id PK "required"
         uuid owner_account_id FK "required"
         text creation_mode "required"
-        text budget_mode "required"
-        uuid group_id FK "nullable"
-        bigint personal_budget_vnd "nullable"
+        uuid group_id FK "required"
         jsonb dates "required"
         time daily_start "required"
         time daily_end "required"
@@ -331,7 +329,7 @@ erDiagram
     AspNetUsers ||--o{ group_memberships : joins
     groups ||--o{ group_invitations : invites
     AspNetUsers ||--o{ planning_sessions : owns
-    groups |o--o{ planning_sessions : bound_group
+    groups ||--o{ planning_sessions : bound_group
     planning_sessions ||--|{ planning_members : binds
     AspNetUsers ||--o{ planning_members : mapped_identity
     planning_sessions ||--o| agent_runs : executes
@@ -605,9 +603,7 @@ retargets an already-created planning context.
 | planning_session_id | uuid PK |
 | owner_account_id | uuid FK AspNetUsers.id |
 | creation_mode | text: agent / manual |
-| budget_mode | text: individual / group |
-| group_id | uuid? FK groups; required iff group mode |
-| personal_budget_vnd | bigint?; nonnegative iff individual, otherwise null |
+| group_id | uuid FK groups; required; reusable across planning sessions |
 | dates | jsonb; ordered contiguous 1-7 HCMC dates |
 | daily_start / daily_end | time; same-date end > start |
 | starting_place_id | text; validated catalog/matrix key, not necessarily FK places |
@@ -617,9 +613,12 @@ retargets an already-created planning context.
 | opened_at | timestamptz; original server receipt |
 | first_saved_at | timestamptz?; write once at first Save |
 
-Individual group_id is null. Context stays bound across active-group changes.
-Same creation key/body returns same session; changed body conflicts. Waiting,
-refresh and failed Save do not reset wall time. No Save means incomplete, not zero.
+Every planning session is bound to one authorized group; a group may be reused
+across multiple sessions. A one-member group supports a solo trip. The group
+must have a configured total and a cap for each member before planning starts.
+Context stays bound across active-group changes. Same creation key/body returns
+the same session; a changed body conflicts. Waiting, refresh and failed Save do
+not reset wall time. No Save means incomplete, not zero.
 
 ### 3.13 planning_members
 
@@ -631,10 +630,11 @@ refresh and failed Save do not reset wall time. No Save means incomplete, not ze
 | profile_snapshot | jsonb; sanitized interests/visited IDs |
 | initial_cap_vnd | bigint?; planning evidence, not final Save authority |
 
-PK(session,account). Individual has owner only; group is captured from trusted
-membership. Model sees aliases, never names/email/account/group IDs. F6 rechecks
-current budgets/membership; membership changes versus bound participants need a
-reviewed reconciliation policy, not invented scores for later joiners.
+PK(session,account). The owner and every current member of the bound group
+are captured from trusted membership; a one-member session has only the owner.
+Model sees aliases, never names/email/account/group IDs. F6 rechecks current
+budgets/membership; membership changes versus bound participants need a reviewed
+reconciliation policy, not invented scores for later joiners.
 
 ### 3.14 agent_runs
 
@@ -678,7 +678,7 @@ stay verified read-only file/provider snapshots; no duplicate tables required no
 | saved_revision | bigint?; last validated revision, <=current_revision |
 | created_at / updated_at | timestamptz |
 
-Owner/group/mode derive from session, no independent conflicting copies. Null
+Owner/group derive from session, no independent conflicting copies. Null
 saved_revision means private; non-null saved, no extra status truth. Both pointers
 reference (schedule_id,revision) below. Creation cycle requires deferred composite
 FKs or equivalent nullable-insert staging; choose/test before migrations. No dangling
@@ -713,7 +713,7 @@ Save does not increment/reset content revision: it advances saved pointer only.
 No agent_run_drafts duplicate: best_result is fallback, user draft has one schedule.
 
 saved_evidence captures unit prices/quantities/place-item IDs, member costs including
-zeros, total, current caps/membership/group revision or bound personal budget,
+zeros, total, current caps/membership/group revision,
 catalog/matrix/weather/holiday versions, actual hours/travel/rain values used and
 validator version. Preserve enough actual input evidence, not only hashes of files
 that might disappear. Current catalog prices cannot rewrite saved costs. Private

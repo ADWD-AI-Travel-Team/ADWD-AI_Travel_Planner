@@ -117,7 +117,7 @@ this specification does not finalize their wire payloads, headers or Problem typ
 | --- | --- | --- |
 | No session | “Please sign in to edit this schedule.” | Return `401`; do not return schedule contents. |
 | Caller is not a current group member | “You do not have permission to edit this schedule.” | Return `403`; do not reveal schedule contents. |
-| Schedule is missing, never-saved or individual | “This schedule is unavailable.” | Return `404`; do not reveal whether another group owns it. |
+| Schedule is missing or never-saved | “This schedule is unavailable.” | Return `404`; do not reveal whether another group owns it. |
 | Another member saved an edit first | “Another member changed this schedule. Your edit was not applied. Review the latest version and reapply your changes.” | Return `409` with the latest working copy; preserve the local unsaved edit in the UI and make no database change. |
 | Mutation ID is reused with different content | “This edit could not be retried. Refresh the schedule and try again.” | Return `409`; do not apply the new body. |
 | Invalid or oversized request | “This schedule edit is invalid or too large.” | Return `400`, `413`, or `422`; no state change. |

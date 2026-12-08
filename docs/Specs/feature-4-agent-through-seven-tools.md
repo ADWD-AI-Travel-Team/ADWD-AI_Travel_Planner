@@ -2,6 +2,13 @@
 
 Status: draft · Owner: team · Feature of: AI Travel Planner
 
+Team scope decision (approval required): every planning run is bound to an
+authorized active group; a group may contain only its creator for a solo trip
+and may be reused across multiple plans. The course project brief explicitly
+includes both individual and group budgets; confirm this narrower group-only
+scope with the product owners/instructor before claiming full project-scope
+compliance.
+
 ## Goal
 
 Build a travel-plan draft with a real backend model while ensuring all travel data access and money calculations happen through the seven validated backend tools.
@@ -10,7 +17,8 @@ Build a travel-plan draft with a real backend model while ensuring all travel da
 
 ### In
 
-- Start an authenticated planning run for an individual or group trip.
+- Start an authenticated planning run for a group selected from the authenticated member's group memberships.
+- Support a one-member group for a member planning alone.
 - Collect candidate places and score them against each member's interests.
 - Wait for the member's candidate confirmation before creating the itinerary.
 - Build and repair a JSON schedule through the seven tools.
@@ -28,7 +36,7 @@ Build a travel-plan draft with a real backend model while ensuring all travel da
 
 ## Flow
 
-1. A signed-in member starts a run with travel dates, a daily time window, a starting place, and an individual/group budget mode. For group mode, the active group comes from the authenticated server session.
+1. A signed-in member either joins a group through an invitation or creates a group. For a solo trip, the member creates a group containing only themselves. The member configures the group total and each member's cap, selects a suitable group as active, and starts a run with travel dates, a daily time window, and a starting place. The same group may be used for multiple plans; each plan starts a separate run and planning session.
 2. The backend creates an opaque `runId`, associates it with the authenticated account and server-resolved group context, and calls the candidate tools.
 3. The model proposes 8–12 eligible places. It provides a 0–10 score and one sentence of evidence-based reasoning for each member/place pair, plus a suggested time-of-day frame.
 4. The run pauses while the user removes or pins candidates and confirms the selection. No itinerary is built before this confirmation. User wait time does not consume the 90-second active-execution budget.
@@ -59,33 +67,32 @@ Request:
 
 ```json
 {
-  "budgetMode": "group",
   "dates": ["2026-12-10", "2026-12-11"],
   "dailyWindow": {
     "startTime": "09:00",
     "endTime": "21:00"
   },
-  "startingPlaceId": "place-start",
-  "personalBudgetVnd": null
+  "startingPlaceId": "place-start"
 }
 ```
 
 Rules:
 
 - The request contains no `userId`, `accountId`, or `groupId`.
-- In `group` mode, `personalBudgetVnd` must be `null`; the backend uses the active group in the server session and its stored group total/member caps. If there is no active group or the caller is no longer a member, return `403`.
-- In `individual` mode, `personalBudgetVnd` is a required non-negative integer VND amount supplied by the member. The backend snapshots it into the run context; it cannot be changed through tool arguments or model output.
+- The backend resolves the active group from the authenticated server session. It must contain the caller and have a configured total and a cap for every current member. A one-member group is valid when its creator has configured both the group total and their own cap.
+- A group may be bound to multiple agent or manual planning sessions. Each request creates a distinct session bound to the current group context; an active-group change never retargets an existing session.
 - `dates` is a contiguous sequence of 1–7 unique HCMC local dates. Times are `HH:mm` in `Asia/Ho_Chi_Minh`; the end time must be later than the start time.
 - `startingPlaceId` must resolve to a known catalog or travel-matrix location.
-- Unknown fields and a budget value inconsistent with `budgetMode` return `400`.
+- Unknown fields, including the removed `budgetMode` and `personalBudgetVnd` properties, return `400`.
 
 Responses:
 
 - `201`: candidate proposal is ready; response includes a `runId` and 8–12 candidates.
 - `200`: a time/tool limit was reached after a best available result was produced; response includes a red warning and the best available draft.
-- `400`: malformed JSON, unknown properties, invalid dates/times, or invalid `budgetMode`.
+- `400`: malformed JSON, unknown properties, or invalid dates/times.
 - `401`: no session.
-- `403`: group mode requested without a valid active group membership.
+- `403`: no valid active group membership.
+- `422`: the active group's total or a current member's cap is not configured.
 - `404`: starting place is unknown.
 - `422`: a completed candidate search found fewer than 8 eligible candidates; no place may be invented to fill the list. If a limit stops an incomplete search first, return the limit response with the best schema-valid result, or an explicit failure if none exists.
 - `502` or `503`: the model provider failed or was unavailable before a usable candidate result existed. Return an explicit error; do not fabricate a successful draft.
@@ -170,7 +177,7 @@ Every tool is a backend JSON function with its own closed input schema. `runId` 
 | `get_menu` | `placeId` | Returns the supplied checked menu items or tickets for that place, each with item ID, display name, and integer VND unit price. The PO supplies 3–8 items for restaurants/cafes/bars/malls; attractions may have only one valid item, including free entry at 0 VND. Planning requires at least one valid linked item, not a universal minimum of three. Do not invent, pad or truncate items to meet a count. Unknown/ineligible place returns a tool error. |
 | `get_travel_time` | `fromPlaceId`, `toPlaceId` | Returns the precomputed motorbike travel duration in minutes. It does not call a live routing service or estimate a missing matrix value. |
 | `get_weather` | `startDate`, `endDate` (maximum 7 consecutive local dates) | Returns hourly rain probabilities and public-holiday information for the requested period from the configured weather/holiday data source. |
-| `compute_cost` | Schedule days/stops and item selections by run-scoped traveler alias, item ID, and quantity. No costs, prices, user IDs, group IDs, or budgets. | Deterministic backend code looks up prices and budget settings from the catalog and run context (session-bound group caps or the member-entered individual budget) and returns member and group totals plus over-limit indicators. It does not call a model. |
+| `compute_cost` | Schedule days/stops and item selections by run-scoped traveler alias, item ID, and quantity. No costs, prices, user IDs, group IDs, or budgets. | Deterministic backend code looks up prices from the catalog and the selected group's total and member caps from the trusted run context, then returns member and group totals plus over-limit indicators. It does not call a model. |
 | `validate_plan` | Schema-valid schedule days/stops/item selections. No costs, user IDs, group IDs, or client-supplied reference data. | Deterministic backend code returns `valid` and named V1–V5 violations using trusted session/context data. It does not call a model. The final Save still invokes F6 independently. |
 
 Tool execution rules:
@@ -223,7 +230,7 @@ The owner account reference in `agent_runs` is an internal authorization field, 
 
 ### Records used or changed
 
-- `agent_runs`: opaque run ID, owner account reference, server-resolved group context, budget mode, run state, start/end times, accumulated active duration, tool-call count, repair-round count, and current result revision.
+- `agent_runs`: opaque run ID, owner account reference, server-resolved group context for this planning session, run state, start/end times, accumulated active duration, tool-call count, repair-round count, and current result revision.
 - `agent_run_candidates`: run ID, eligible place ID, model scores/reasons, suggested time-of-day frame, and the user's confirmed/pinned selection.
 - `agent_run_drafts`: run ID, draft revision, schema-valid schedule JSON, validation summary, warning code, and creation time. Drafts remain private.
 - `agent_tool_calls`: run ID, sequence number, tool name, sanitized arguments/result, repair round, duration, and outcome.

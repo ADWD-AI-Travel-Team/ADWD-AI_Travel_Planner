@@ -650,3 +650,46 @@
   `tests/AITravelPlanner.ContractTests/Feature1PlacesHttpContractTests.cs`,
   and `docs/implementation/feature-1-places-implementation-plan.md`.
 - **Led to rules-file line:** none.
+
+## 2026-12-08 — Align group-only planning docs with reusable groups
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Part of the work:** Updated planning-flow, architecture, and database
+  documentation after the user clarified that a group can be reused across
+  plans, including solo plans.
+- **Task given:** Reconcile the earlier “new group per plan” interpretation
+  with the intended flow: accounts can join an invited group or create a
+  one-member group, select a group for planning, and reuse it for later plans.
+  Also clarify whether the project defines a per-account plan limit.
+- **Sources read:** F3–F8 specifications, `docs/ARCHITECTURE.md`,
+  `docs/database/schema.md`, the translated F4 copy and UI prompt under
+  `knowledge/Specs/`, `knowledge/plan.md`, and the translated project brief.
+- **What the assistant produced:** Updated F3–F7 planning/group rules and
+  architecture wording; revised the planning-session schema so `group_id` is
+  required but not unique; updated the Mermaid relationship to one group per
+  planning session and multiple sessions per group; removed legacy
+  `budget_mode` and `personal_budget_vnd` fields from that diagram; and revised
+  the local Vietnamese F4 translation, UI prompt, and personal plan.
+- **Changed:** Replaced the previous new-group-per-plan assumption with group
+  reuse across distinct planning sessions. The documented project requirements
+  do not specify a one-plan-per-account limit or a maximum group size. The
+  scope-conflict note remains because the course brief describes both
+  individual and group budgeting, while this proposed product flow is
+  group-only.
+- **Not changed:** No source code, tests, official course brief/rubric,
+  database migration, database contents, or deployment was changed. The
+  `knowledge/` files are local working copies and are ignored by Git.
+- **Validation:** `git diff --check` passed. Targeted searches confirmed the
+  schema diagram no longer contains the legacy budget-mode fields or a unique
+  group binding, and the reviewed documents no longer require a new group for
+  each plan. No tests were run because this was documentation-only work.
+- **Evidence:** `docs/ARCHITECTURE.md`,
+  `docs/Specs/feature-3-groups-invitations-and-budgets.md`,
+  `docs/Specs/feature-4-agent-through-seven-tools.md`,
+  `docs/Specs/feature-5-human-confirmations-and-private-drafts.md`,
+  `docs/Specs/feature-6-backend-validator.md`,
+  `docs/Specs/feature-7-manual-planning.md`,
+  `docs/Specs/feature-8-collaborative-schedule-editing.md`,
+  `docs/database/schema.md`, and the local `knowledge/` files noted above.
+  No commit, push, or PR was created.
+- **Led to rules-file line:** none.

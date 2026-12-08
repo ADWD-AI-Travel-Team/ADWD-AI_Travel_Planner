@@ -16,11 +16,11 @@ Ownership transfer, kicking/leaving/deleting groups, email/SMS delivery, public 
 
 Happy path:
 
-1. A member creates a named group with a total; the creator membership starts with an unset cap.
+1. A member creates a named group and configures its total; the creator membership starts with an unset cap. A group may contain only its creator, which supports planning alone.
 2. The creator generates and shares an invitation link.
 3. A second account signs in, opens the link and explicitly confirms Join.
 4. Each member sets their own cap while the creator manages the total.
-5. The member selects the active group and completes budget configuration.
+5. The member selects a suitable group as active and completes budget configuration. A group can be reused for multiple plans; each plan gets its own planning session and remains bound to the group/membership context resolved when it starts.
 6. F4 uses trusted bound context; final F6 Save checks current members/caps/total.
 
 ## Contract
@@ -45,14 +45,17 @@ Planned operations to specify later:
 ## Data
 
 Group data: ID/name/creator/total/revision/created time. Membership: group/account,
-nullable cap/joined time, unique pair; creator is a member. Invitations contain
+nullable cap/joined time, unique pair; creator is a member. A one-member group is
+valid. A group may be used by multiple F4/F7 planning sessions over time; each
+planning session has one bound group and its own membership/budget snapshot.
+Changing the active group never retargets an existing session. Invitations contain
 hashes and expiry/revocation metadata with at most one active link, never stored
 plaintext tokens. Active selection is session-bound and rechecked. Readiness and
 minimum cap derive from current trusted members, not client summaries. PostgreSQL
 transactions protect joins/revisions/link rotation; members can see group display
 names/caps but outsiders cannot. Model/log identity follows F4 aliases.
 
-These describe storage responsibility/invariants, not proof that the current schema already supports them. Migrations/dependencies require the repository approval process.
+These describe storage responsibility/invariants, not proof that the current schema already supports them. Migrations/dependencies require the repository approval process. Group-only planning is a team scope decision and is narrower than the course brief's individual-or-group planning scope; obtain product-owner/instructor confirmation before claiming full scope compliance.
 
 ## Errors
 
@@ -71,9 +74,9 @@ Detailed request/response contracts and final error mappings are deferred. Exist
 
 Each criterion states an observable pass/fail condition. A failure means the feature is not yet accepted, not permission to waive a requirement. These are not claims of executed tests. Example labels/amounts are controlled examples rather than real-world venue verification.
 
-### AC1 - Explicit initial group state
+### AC1 - Explicit initial group state and one-member group
 
-A creates a 600000 VND group and gets 201 with exactly one creator membership, revision=1 and null cap. The group is not ready and is absent from an outsider group list.
+A creates a 600000 VND group and gets 201 with exactly one creator membership, revision=1 and null cap. A one-member group is valid but not ready until its creator sets a cap. The group is absent from an outsider group list.
 
 ### AC2 - Join confirmation and replay
 
@@ -95,9 +98,11 @@ One null cap means budgetReady=false. Once everyone explicitly configures a cap,
 
 Caps 200000/350000 and total 600000 reject a plan where the second member spends 250000 despite their larger own cap. Total 300000 also rejects spending 200000 each; neither rejected plan is shared.
 
-### AC7 - Active selection is not authority
+### AC7 - Active selection is not authority and a group supports multiple plans
 
 A selected G1 but does not belong to G2: selecting G2 returns 403 and keeps G1. Changing to another valid active group does not retarget an existing G1 run or its budgets/members.
+
+After G1 is bound to one F4 or F7 planning session, the same authorized members may start another planning session using G1. The new session is distinct and binds its own context; a one-member G1 can be reused for multiple solo plans.
 
 ### AC8 - Concurrent writes cannot silently overwrite
 
@@ -122,17 +127,17 @@ Do not assert compatibility with the current database without checking it. Do no
 | Dependency | Responsibility and boundary |
 | --- | --- |
 | F2 | Cookie session/CSRF/Origin and current account/display name, not caller identity fields. |
-| F4 | Server-held active group/readiness, no model-supplied group/user IDs. |
-| F6 | Own cap plus lowest current cap and whole-schedule total, not daily allowances. |
+| F4/F7 | Server-held active group/readiness, no model-supplied group/user IDs; one group per planning session, with groups reusable across sessions. |
+| F6 | Own cap plus lowest current cap and whole-schedule total, not daily allowances; every plan is group-bound. |
 | F5/F8 | Invitation/budget actions neither share drafts nor rewrite validated schedules. |
 
 ## Decisions / Open Questions
 
 | State | Decision or unresolved item |
 | --- | --- |
-| Selected | Creator-only total/link, self-only cap, null versus zero, multiple groups/session selection, reusable seven-day invitations. |
+| Selected | Creator-only total/link, self-only cap, null versus zero, multiple groups/session selection, reusable seven-day invitations, and group reuse across planning sessions. |
 | Technical proposals | Money bound 1 billion, revision/no-op semantics, token hash/fragment protocol and detailed per-operation mappings remain reviewable. |
-| Integration | F4 pre-run not-ready error and current-budget behavior after joins/cap changes need reconciliation. |
+| Integration | F4/F7 pre-run not-ready error and current-budget behavior after joins/cap changes need reconciliation. |
 | Open | Maximum members/group is not specified; no additional membership lifecycle is implied. |
 
 Proposals are not completed implementation or automatically approved changes to another feature. Resolve pending items before relying on them in executable contracts.

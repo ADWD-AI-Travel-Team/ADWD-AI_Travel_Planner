@@ -5,8 +5,10 @@ Status: implementation baseline plus proposed feature architecture
 ## 1. Purpose
 
 AI Travel Planner is a web application for discovering HCMC places, creating
-individual or group travel plans, reviewing private drafts, validating schedules,
-and sharing validated schedules with a group.
+group travel plans (including one-member groups for solo trips, with groups
+reusable across plans),
+reviewing private drafts, validating schedules, and sharing validated schedules
+with the plan's group.
 
 This document separates:
 
