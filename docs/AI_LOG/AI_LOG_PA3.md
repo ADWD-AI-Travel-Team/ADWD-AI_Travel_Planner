@@ -546,3 +546,33 @@
 - **Evidence:** The F1 spec and contracts listed above, `docs/database/schema.md`,
   and the directly dependent F4/F6 specifications. `git diff --check` was run
   after the documentation edits.
+
+## 2026-12-08 — Create Feature 1 implementation plan
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Part of the work:** Planning the implementation of Feature 1 places search
+  and details.
+- **Task given:** Create a detailed implementation plan based on the reviewed
+  Feature 1 specification/contracts and current repository structure; keep the
+  plan scoped to Feature 1 and record the planning work here.
+- **Sources read:** Feature 1 specification and its three endpoint contracts,
+  database schema, current Places API/catalog/application code, EF entities and
+  migration, PO dataset README, frontend routes, existing Places HTTP contract
+  tests, repository test scripts, and architecture documentation.
+- **Human decision recorded:** Keep the plan and filename specific to Feature 1.
+  The next implementation sequence is contract tests first, then implementation
+  against those tests.
+- **What the assistant produced:** A phased plan covering contract tests,
+  catalog/read-model and eligibility, PO data import/read adapter, all three
+  F1 endpoints, anonymous frontend flow, acceptance checks, and focused commit
+  boundaries.
+- **Changed:** Added
+  `docs/implementation/feature-1-places-implementation-plan.md` and appended
+  this entry.
+- **Rejected:** Expanding this plan to implementation work outside Feature 1.
+- **Not changed:** No endpoint implementation, tests, database, migration,
+  live data import, deployment, commit, or push. No tests were run because this
+  work was documentation-only.
+- **Evidence:** The new Feature 1 implementation plan and the referenced F1
+  specification/contracts. The plan was checked for milestone/other-feature
+  framing and trailing whitespace.
