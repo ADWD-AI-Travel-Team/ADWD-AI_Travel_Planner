@@ -1,5 +1,18 @@
 # AI-LOG — Feature specifications
 
+## 2026-12-08 — Profile and personal-place API hooks
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Part of the work:** Connected the member profile and personal-place pages to the existing Feature 2 APIs.
+- **Task given:** “Add hooks for profile, Want to go, Visited . And integrate it in frontend”.
+- **Sources read:** `MeController`, `PlaceController`, the profile/place response contracts, pagination response type, current profile and My places pages, and Axios client configuration.
+- **What the assistant produced:** Added typed API methods and `useProfile`, `useWantToGo`, and `useVisitedPlaces` hooks. The profile page now loads profile data and saves interests; My places loads paginated saved and visited entries, removes want-to-go entries, and saves ratings for visited places.
+- **Changed:** Replaced sample profile/place data and simulated save/remove/rating behavior with API-backed data and operations. Preserved `page` and `pageSize` query key casing because the backend validates those names exactly. The want-to-go hook also exposes an add operation for callers with a place ID; the current My places page has no place-browsing UI to initiate that action.
+- **Human decision:** The user stated that the implementation was accepted and asked for the acceptance to be recorded.
+- **Validation:** Frontend production build passed. Frontend lint completed with one existing `react(only-export-components)` warning in `PrototypeStateContext.tsx`. No live browser-to-backend request or backend test suite was run.
+- **Evidence:** `src/WebFrontend/src/apis/member.ts`, `src/WebFrontend/src/apis/errors.ts`, `src/WebFrontend/src/apis/apiClient.ts`, `src/WebFrontend/src/hooks/useProfile.ts`, `src/WebFrontend/src/hooks/useWantToGo.ts`, `src/WebFrontend/src/hooks/useVisitedPlaces.ts`, `src/WebFrontend/src/pages/ProfilePage.tsx`, and `src/WebFrontend/src/pages/MyPlacesPage.tsx`.
+- **Led to rules-file line:** none.
+
 ## 2026-12-08 — Cookie-based frontend authentication and API proxy
 
 - **Tool / model:** Copilot SDK / VS Code coding assistant.

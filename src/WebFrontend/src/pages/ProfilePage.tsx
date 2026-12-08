@@ -1,37 +1,13 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { SignOutButton } from '../components/SignOutButton'
 import { useAuth } from '../contexts/useAuth'
+import { useProfile } from '../hooks/useProfile'
 
 const MAX_INTERESTS = 20
-const DEFAULT_INTERESTS = [
-  'Specialty coffee',
-  'Modernist architecture',
-  'Street food',
-  'Quiet pagodas',
-]
-const TWENTY_SAMPLE_INTERESTS = Array.from(
-  { length: MAX_INTERESTS },
-  (_, index) => `Sample interest ${index + 1}`,
-)
-
-const PROFILE_VARIANTS = [
-  { value: 'existing', label: 'Existing saved interests' },
-  { value: 'first-visit', label: 'First visit (no interests)' },
-  { value: 'unsaved', label: 'Unsaved changes' },
-  { value: 'invalid-duplicate', label: 'Duplicate / invalid feedback' },
-  { value: 'max-reached', label: 'Maximum count reached (20/20)' },
-  { value: 'saving', label: 'Saving' },
-  { value: 'save-success', label: 'Save success' },
-  { value: 'save-failure', label: 'Save failure (retains edits)' },
-  { value: 'expired-session', label: 'Expired session' },
-] as const
-
-type ProfileVariant = typeof PROFILE_VARIANTS[number]['value']
-type NoticeTone = 'info' | 'success' | 'warning' | 'error'
 
 type Notice = {
-  tone: NoticeTone
+  tone: 'info' | 'success' | 'warning'
   icon: string
   title: string
   body: string
@@ -54,25 +30,35 @@ const MAX_NOTICE: Notice = {
 const SAVE_SUCCESS_NOTICE: Notice = {
   tone: 'success',
   icon: '✓',
-  title: 'Interests saved (prototype)',
-  body: 'Your saved interest list has been replaced in this prototype.',
+  title: 'Interests saved',
+  body: 'Your personal interests have been updated.',
 }
 
 export function ProfilePage() {
   const { user } = useAuth()
-  const [variant, setVariant] = useState<ProfileVariant>('existing')
-  const [savedInterests, setSavedInterests] = useState(DEFAULT_INTERESTS)
-  const [draftInterests, setDraftInterests] = useState(DEFAULT_INTERESTS)
+  const {
+    profile,
+    draftInterests,
+    setDraftInterests,
+    isLoading,
+    isSaving,
+    error,
+    refresh,
+    saveInterests,
+  } = useProfile()
   const [interestInput, setInterestInput] = useState('')
   const [inputError, setInputError] = useState('')
   const [notice, setNotice] = useState<Notice | null>(null)
-  const [isSaving, setIsSaving] = useState(false)
-  const saveTimer = useRef<number | null>(null)
 
-  const isExpired = variant === 'expired-session'
-  const isDirty = savedInterests.length !== draftInterests.length
-    || savedInterests.some((interest, index) => interest !== draftInterests[index])
+  const isDirty = profile !== null
+    && (profile.interests.length !== draftInterests.length
+      || profile.interests.some((interest, index) => interest !== draftInterests[index]))
   const isAtMax = draftInterests.length >= MAX_INTERESTS
+  const visibleNotice = isAtMax
+    ? MAX_NOTICE
+    : isDirty
+      ? UNSAVED_NOTICE
+      : notice
 
   useEffect(() => {
     const previousTitle = document.title
@@ -81,85 +67,6 @@ export function ProfilePage() {
       document.title = previousTitle
     }
   }, [])
-
-  useEffect(() => () => {
-    if (saveTimer.current !== null) {
-      window.clearTimeout(saveTimer.current)
-    }
-  }, [])
-
-  const visibleNotice = isAtMax && !isSaving
-    ? MAX_NOTICE
-    : isSaving
-      ? null
-      : notice?.title === UNSAVED_NOTICE.title && !isDirty
-        ? null
-        : notice ?? (isDirty ? UNSAVED_NOTICE : null)
-
-  function applyVariant(nextVariant: ProfileVariant) {
-    if (saveTimer.current !== null) {
-      window.clearTimeout(saveTimer.current)
-      saveTimer.current = null
-    }
-
-    setVariant(nextVariant)
-    setInterestInput('')
-    setInputError('')
-    setNotice(null)
-    setIsSaving(false)
-
-    switch (nextVariant) {
-      case 'existing':
-        setSavedInterests([...DEFAULT_INTERESTS])
-        setDraftInterests([...DEFAULT_INTERESTS])
-        break
-      case 'first-visit':
-        setSavedInterests([])
-        setDraftInterests([])
-        break
-      case 'unsaved':
-        setSavedInterests([...DEFAULT_INTERESTS])
-        setDraftInterests([...DEFAULT_INTERESTS, 'Night markets'])
-        setNotice(UNSAVED_NOTICE)
-        break
-      case 'invalid-duplicate':
-        setSavedInterests([...DEFAULT_INTERESTS])
-        setDraftInterests([...DEFAULT_INTERESTS])
-        setInterestInput('  specialty COFFEE  ')
-        setInputError('"specialty COFFEE" is already in your list (duplicates are rejected ignoring spaces and case).')
-        break
-      case 'max-reached':
-        setSavedInterests([...TWENTY_SAMPLE_INTERESTS])
-        setDraftInterests([...TWENTY_SAMPLE_INTERESTS])
-        break
-      case 'saving':
-        setSavedInterests([...DEFAULT_INTERESTS])
-        setDraftInterests([...DEFAULT_INTERESTS, 'Riverfront walks'])
-        setIsSaving(true)
-        break
-      case 'save-success': {
-        const interests = [...DEFAULT_INTERESTS, 'Riverfront walks']
-        setSavedInterests(interests)
-        setDraftInterests(interests)
-        setNotice(SAVE_SUCCESS_NOTICE)
-        break
-      }
-      case 'save-failure':
-        setSavedInterests([...DEFAULT_INTERESTS])
-        setDraftInterests([...DEFAULT_INTERESTS, 'Bookstores in District 1'])
-        setNotice({
-          tone: 'error',
-          icon: '×',
-          title: 'Could not save interests',
-          body: 'Save failed due to a temporary service issue. Your unsaved edits have been retained.',
-        })
-        break
-      case 'expired-session':
-        setSavedInterests([...DEFAULT_INTERESTS])
-        setDraftInterests([...DEFAULT_INTERESTS])
-        break
-    }
-  }
 
   function handleAddInterest(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -187,43 +94,36 @@ export function ProfilePage() {
 
     setDraftInterests((interests) => [...interests, trimmedInterest])
     setInterestInput('')
-    setNotice(UNSAVED_NOTICE)
   }
 
   function removeInterest(index: number) {
     if (isSaving) return
     setDraftInterests((interests) => interests.filter((_, itemIndex) => itemIndex !== index))
     setInputError('')
-    setNotice(UNSAVED_NOTICE)
+    setNotice(null)
   }
 
   function clearInterests() {
     if (isSaving) return
     setDraftInterests([])
     setInputError('')
-    setNotice(UNSAVED_NOTICE)
+    setNotice(null)
   }
 
   function cancelChanges() {
-    if (isSaving) return
-    setDraftInterests([...savedInterests])
+    if (isSaving || !profile) return
+    setDraftInterests(profile.interests)
     setInputError('')
     setNotice(null)
   }
 
-  function saveInterests() {
+  async function handleSaveInterests() {
     if (isSaving || !isDirty) return
-
-    const interestsToSave = [...draftInterests]
     setInputError('')
     setNotice(null)
-    setIsSaving(true)
-    saveTimer.current = window.setTimeout(() => {
-      saveTimer.current = null
-      setIsSaving(false)
-      setSavedInterests(interestsToSave)
+    if (await saveInterests()) {
       setNotice(SAVE_SUCCESS_NOTICE)
-    }, 500)
+    }
   }
 
   return (
@@ -238,21 +138,6 @@ export function ProfilePage() {
             <div className="profile-header-tools">
               <span className="profile-locale">VND · HCMC (UTC+7)</span>
               <SignOutButton />
-              <label className="profile-variant">
-                <span>State:</span>
-                <select
-                  value={variant}
-                  onChange={(event) => {
-                    const selected = PROFILE_VARIANTS.find((option) => option.value === event.target.value)
-                    if (selected) applyVariant(selected.value)
-                  }}
-                  aria-label="Profile prototype state"
-                >
-                  {PROFILE_VARIANTS.map((option) => (
-                    <option key={option.value} value={option.value}>{option.label}</option>
-                  ))}
-                </select>
-              </label>
             </div>
           </div>
           <nav className="profile-navigation" aria-label="Signed-in navigation">
@@ -267,28 +152,30 @@ export function ProfilePage() {
         <div className="profile-content">
           <header className="profile-page-heading">
             <h1>My profile</h1>
-            <p>
-              View your display name and manage your personal travel interests. Sample data only — changes in this prototype are not persisted to a backend.
-            </p>
+            <p>View your display name and manage your saved personal travel interests.</p>
           </header>
 
-          {isExpired ? (
-            <section className="profile-expired" role="alert" aria-labelledby="expired-title">
-              <div className="profile-expired-copy">
-                <span className="profile-expired-icon" aria-hidden="true">!</span>
-                <div>
-                  <h2 id="expired-title">Session expired</h2>
-                  <p>
-                    Your session has expired. Sign in again to view or update your profile interests. Public Places browsing remains available.
-                  </p>
-                </div>
+          {error && (
+            <div className="profile-notice profile-notice-error" role="alert">
+              <span className="profile-notice-icon" aria-hidden="true">×</span>
+              <div>
+                <strong>Could not load or update your profile</strong>
+                <p>{error}</p>
               </div>
-              <div className="profile-actions">
-                <Link className="profile-button profile-button-primary" to="/sign-in">Sign in</Link>
-                <Link className="profile-button profile-button-secondary" to="/sign-in">Browse public Places</Link>
-              </div>
-            </section>
-          ) : (
+              <button
+                className="profile-button profile-button-secondary"
+                type="button"
+                onClick={() => void (profile && isDirty ? saveInterests() : refresh())}
+                disabled={isLoading || isSaving}
+              >
+                Retry
+              </button>
+            </div>
+          )}
+
+          {isLoading ? (
+            <p aria-live="polite" aria-busy="true">Loading your profile…</p>
+          ) : profile ? (
             <div className="profile-panels">
               <section className="profile-panel profile-identity" aria-labelledby="identity-heading">
                 <div className="profile-panel-heading">
@@ -298,7 +185,7 @@ export function ProfilePage() {
                 <div className="profile-identity-value">
                   <div>
                     <span className="profile-field-label">Display name</span>
-                    <p>{user?.displayName ?? 'Traveler'}</p>
+                    <p>{profile.displayName || user?.displayName || 'Traveler'}</p>
                   </div>
                 </div>
               </section>
@@ -384,7 +271,7 @@ export function ProfilePage() {
                   <p>
                     {isDirty
                       ? 'You have unsaved changes. Saving replaces your entire interest list.'
-                      : 'All changes are saved in this prototype view.'}
+                      : 'All changes are saved.'}
                   </p>
                   <div className="profile-actions">
                     <button
@@ -398,7 +285,7 @@ export function ProfilePage() {
                     <button
                       className="profile-button profile-button-primary"
                       type="button"
-                      onClick={saveInterests}
+                      onClick={() => void handleSaveInterests()}
                       disabled={isSaving || !isDirty}
                     >
                       {isSaving && <span className="profile-spinner" aria-hidden="true" />}
@@ -408,7 +295,7 @@ export function ProfilePage() {
                 </footer>
               </section>
             </div>
-          )}
+          ) : null}
         </div>
       </main>
     </div>

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { getAuthErrorMessage } from '../apis/auth'
+import { getApiErrorMessage } from '../apis/errors'
 import { useAuth } from '../contexts/useAuth'
 
 export function SignOutButton() {
@@ -16,7 +16,7 @@ export function SignOutButton() {
       await signOut()
       navigate('/sign-in', { replace: true })
     } catch (signOutError) {
-      setError(getAuthErrorMessage(signOutError, 'Could not sign out. Please try again.'))
+      setError(getApiErrorMessage(signOutError, 'Could not sign out. Please try again.'))
     } finally {
       setIsSigningOut(false)
     }

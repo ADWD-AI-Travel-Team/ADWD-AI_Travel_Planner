@@ -1,24 +1,23 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { SignOutButton } from '../components/SignOutButton'
+import { useVisitedPlaces } from '../hooks/useVisitedPlaces'
+import { useWantToGo } from '../hooks/useWantToGo'
 
-type PlacesViewState = 'normal' | 'loading' | 'empty' | 'persistence-error' | 'expired-session'
 type CollectionTab = 'want' | 'visited'
 
-type WantToGoPlace = {
+type WantToGoCard = {
   id: string
   name: string
-  englishName: string | null
   category: string
   district: string
   savedDate: string
 }
 
-type VisitedPlace = {
+type VisitedPlaceCardData = {
   id: string
   marker: number
   name: string
-  englishName: string | null
   category: string
   district: string
   coordinates: string
@@ -27,105 +26,46 @@ type VisitedPlace = {
   rating: number | null
 }
 
-const VIEW_STATES: { value: PlacesViewState; label: string }[] = [
-  { value: 'normal', label: 'Normal (sample collections)' },
-  { value: 'loading', label: 'Loading skeletons' },
-  { value: 'empty', label: 'Empty collections' },
-  { value: 'persistence-error', label: 'Persistence error (retains input)' },
-  { value: 'expired-session', label: 'Expired session' },
-]
-
-const SAMPLE_WANT_TO_GO: WantToGoPlace[] = [
-  {
-    id: 'p-001',
-    name: 'Dinh Độc Lập',
-    englishName: 'Independence Palace',
-    category: 'Historic Landmark',
-    district: 'District 1',
-    savedDate: '2026-12-04',
-  },
-  {
-    id: 'p-003',
-    name: 'Chợ Bến Thành',
-    englishName: 'Ben Thanh Market',
-    category: 'Market',
-    district: 'District 1',
-    savedDate: '2026-12-03',
-  },
-  {
-    id: 'p-011',
-    name: 'Cà Phê Vợt Ba Lù',
-    englishName: 'Ba Lu Traditional Filter Coffee',
-    category: 'Cafe',
-    district: 'District 5',
-    savedDate: '2026-12-01',
-  },
-]
-
-const SAMPLE_VISITED: VisitedPlace[] = [
-  {
-    id: 'p-002',
-    marker: 1,
-    name: 'Bảo tàng Chứng tích Chiến tranh',
-    englishName: 'War Remnants Museum',
-    category: 'Museum',
-    district: 'District 3',
-    coordinates: '10.7795, 106.6921',
-    firstCheckIn: '2026-11-18 09:15 (UTC+7)',
-    latestCheckIn: '2026-12-02 14:40 (UTC+7)',
-    rating: 5,
-  },
-  {
-    id: 'p-004',
-    marker: 2,
-    name: 'Phở Hòa Pasteur',
-    englishName: null,
-    category: 'Local Dining',
-    district: 'District 3',
-    coordinates: '10.7867, 106.6889',
-    firstCheckIn: '2026-11-29 08:10 (UTC+7)',
-    latestCheckIn: '2026-11-29 08:10 (UTC+7)',
-    rating: 4,
-  },
-  {
-    id: 'p-009',
-    marker: 3,
-    name: 'Chùa Ngọc Hoàng',
-    englishName: 'Jade Emperor Pagoda',
-    category: 'Temple & Pagoda',
-    district: 'District 1',
-    coordinates: '10.7920, 106.6982',
-    firstCheckIn: '2026-12-05 16:05 (UTC+7)',
-    latestCheckIn: '2026-12-05 16:05 (UTC+7)',
-    rating: null,
-  },
-]
-
-const NEXT_WANT_TO_GO: WantToGoPlace = {
-  id: 'p-005',
-  name: 'Bưu điện Trung tâm Sài Gòn',
-  englishName: 'Saigon Central Post Office',
-  category: 'Historic Landmark',
-  district: 'District 1',
-  savedDate: '2026-11-28',
+function formatDate(value: string) {
+  return new Date(value).toLocaleDateString()
 }
 
-const PERSISTENCE_ERROR_MESSAGE =
-  'A temporary service error occurred. Your unsaved rating or selection has been retained.'
+function formatDateTime(value: string) {
+  return new Date(value).toLocaleString()
+}
 
 export function MyPlacesPage() {
-  const [viewState, setViewState] = useState<PlacesViewState>('normal')
+  const wantToGo = useWantToGo()
+  const visited = useVisitedPlaces()
   const [activeTab, setActiveTab] = useState<CollectionTab>('want')
-  const [wantPlaces, setWantPlaces] = useState<WantToGoPlace[]>(SAMPLE_WANT_TO_GO)
-  const [visitedPlaces, setVisitedPlaces] = useState<VisitedPlace[]>(() => SAMPLE_VISITED.map((place) => ({ ...place })))
-  const [wantHasMore, setWantHasMore] = useState(true)
   const [editingRatingId, setEditingRatingId] = useState<string | null>(null)
   const [draftRating, setDraftRating] = useState(0)
-  const [showError, setShowError] = useState(false)
-  const [errorMessage, setErrorMessage] = useState(PERSISTENCE_ERROR_MESSAGE)
 
-  const isExpired = viewState === 'expired-session'
-  const isLoading = viewState === 'loading'
+  const wantPlaces: WantToGoCard[] = wantToGo.page.items.map((place) => ({
+    id: place.placeId,
+    name: place.name,
+    category: place.category,
+    district: place.district,
+    savedDate: formatDate(place.savedAt),
+  }))
+  const visitedPlaces: VisitedPlaceCardData[] = visited.page.items.map((place, index) => ({
+    id: place.placeId,
+    marker: index + 1,
+    name: place.name,
+    category: place.category,
+    district: place.district,
+    coordinates: `${place.latitude.toFixed(4)}, ${place.longitude.toFixed(4)}`,
+    firstCheckIn: formatDateTime(place.firstCheckedInAt),
+    latestCheckIn: formatDateTime(place.lastCheckedInAt),
+    rating: place.review?.rating ?? null,
+  }))
+
+  const isLoading = activeTab === 'want' ? wantToGo.isLoading : visited.isLoading
+  const error = activeTab === 'want' ? wantToGo.error : visited.error
+  const pageError = activeTab === 'want' ? wantToGo.refresh : visited.refresh
+  const totalCount = activeTab === 'want' ? wantToGo.page.totalCount : visited.page.totalCount
+  const hasNextPage = activeTab === 'want' ? wantToGo.page.hasNextPage : visited.page.hasNextPage
+  const isLoadingMore = activeTab === 'want' ? wantToGo.isLoadingMore : visited.isLoadingMore
 
   useEffect(() => {
     const previousTitle = document.title
@@ -135,72 +75,17 @@ export function MyPlacesPage() {
     }
   }, [])
 
-  function applyViewState(nextState: PlacesViewState) {
-    setViewState(nextState)
-    setShowError(nextState === 'persistence-error')
-    setErrorMessage(PERSISTENCE_ERROR_MESSAGE)
-    setEditingRatingId(nextState === 'persistence-error' && activeTab === 'visited' ? SAMPLE_VISITED[0].id : null)
-    setDraftRating(nextState === 'persistence-error' && activeTab === 'visited' ? 4 : 0)
-    setWantHasMore(nextState !== 'empty')
-
-    if (nextState === 'empty') {
-      setWantPlaces([])
-      setVisitedPlaces([])
-    } else {
-      setWantPlaces([...SAMPLE_WANT_TO_GO])
-      setVisitedPlaces(SAMPLE_VISITED.map((place) => ({ ...place })))
-    }
-  }
-
-  function selectTab(tab: CollectionTab) {
-    setActiveTab(tab)
-    if (tab === 'visited' && viewState === 'persistence-error' && visitedPlaces.length > 0) {
-      setEditingRatingId(visitedPlaces[0].id)
-      setDraftRating(4)
-    }
-  }
-
-  function removeWantPlace(placeId: string) {
-    if (viewState === 'persistence-error') {
-      setShowError(true)
-      return
-    }
-    setWantPlaces((places) => places.filter((place) => place.id !== placeId))
-  }
-
-  function loadMoreWantPlaces() {
-    setWantPlaces((places) => places.some((place) => place.id === NEXT_WANT_TO_GO.id)
-      ? places
-      : [...places, NEXT_WANT_TO_GO])
-    setWantHasMore(false)
-  }
-
-  function beginRatingEdit(place: VisitedPlace) {
-    setEditingRatingId(place.id)
-    setDraftRating(place.rating ?? 5)
-  }
-
-  function saveRating(placeId: string) {
-    if (viewState === 'persistence-error') {
-      setErrorMessage('A temporary service error occurred. Your unsaved rating has been retained.')
-      setShowError(true)
-      return
-    }
-
+  async function saveRating(placeId: string) {
     if (draftRating < 1 || draftRating > 5) return
-    setVisitedPlaces((places) => places.map((place) => (
-      place.id === placeId ? { ...place, rating: draftRating } : place
-    )))
-    setEditingRatingId(null)
+    if (await visited.saveReview(placeId, draftRating)) {
+      setEditingRatingId(null)
+      setDraftRating(0)
+    }
   }
 
   function cancelRatingEdit() {
     setEditingRatingId(null)
     setDraftRating(0)
-  }
-
-  function retryPersistence() {
-    applyViewState('normal')
   }
 
   return (
@@ -215,21 +100,6 @@ export function MyPlacesPage() {
             <div className="profile-header-tools">
               <span className="profile-locale">VND · HCMC (UTC+7)</span>
               <SignOutButton />
-              <label className="profile-variant">
-                <span>State:</span>
-                <select
-                  value={viewState}
-                  onChange={(event) => {
-                    const selected = VIEW_STATES.find((state) => state.value === event.target.value)
-                    if (selected) applyViewState(selected.value)
-                  }}
-                  aria-label="My places prototype state"
-                >
-                  {VIEW_STATES.map((state) => (
-                    <option key={state.value} value={state.value}>{state.label}</option>
-                  ))}
-                </select>
-              </label>
             </div>
           </div>
           <nav className="profile-navigation" aria-label="Signed-in navigation">
@@ -248,146 +118,153 @@ export function MyPlacesPage() {
           </p>
         </header>
 
-        {isExpired ? (
-          <section className="profile-expired" role="alert" aria-labelledby="places-expired-title">
-            <div className="profile-expired-copy">
-              <span className="profile-expired-icon" aria-hidden="true">!</span>
+        <div className="places-collections">
+          {error && (
+            <div className="places-error-banner" role="alert">
               <div>
-                <h2 id="places-expired-title">Session expired</h2>
-                <p>
-                  Sign in again to view your saved places, check-ins, and personal ratings. Public Places browsing remains available.
-                </p>
+                <strong>Could not load or update this collection</strong>
+                <p>{error}</p>
               </div>
+              <button
+                className="profile-button profile-button-primary"
+                type="button"
+                onClick={() => void pageError()}
+                disabled={isLoading}
+              >
+                Retry
+              </button>
             </div>
-            <div className="profile-actions">
-              <Link className="profile-button profile-button-primary" to="/sign-in">Sign in</Link>
-              <Link className="profile-button profile-button-secondary" to="/sign-in">Browse public Places</Link>
-            </div>
-          </section>
-        ) : (
-          <div className="places-collections">
-            {showError && (
-              <div className="places-error-banner" role="alert">
-                <div>
-                  <strong>Could not update collection</strong>
-                  <p>{errorMessage}</p>
-                </div>
-                <button className="profile-button profile-button-primary" type="button" onClick={retryPersistence}>
-                  Retry
-                </button>
-              </div>
-            )}
+          )}
 
-            <div className="places-tabs-row">
-              <div className="places-tabs" role="tablist" aria-label="My places collections">
-                <button
-                  id="tab-want-to-go"
-                  className={`places-tab${activeTab === 'want' ? ' places-tab-active' : ''}`}
-                  role="tab"
-                  type="button"
-                  aria-selected={activeTab === 'want'}
-                  aria-controls="panel-want-to-go"
-                  onClick={() => selectTab('want')}
-                >
-                  Want to go (<span className="tabular-nums">{wantPlaces.length}</span>)
-                </button>
-                <button
-                  id="tab-visited"
-                  className={`places-tab${activeTab === 'visited' ? ' places-tab-active' : ''}`}
-                  role="tab"
-                  type="button"
-                  aria-selected={activeTab === 'visited'}
-                  aria-controls="panel-visited"
-                  onClick={() => selectTab('visited')}
-                >
-                  Visited (<span className="tabular-nums">{visitedPlaces.length}</span>)
-                </button>
-              </div>
-              <span className="places-cursor-hint">Cursor batch: default 20 · max 50</span>
+          <div className="places-tabs-row">
+            <div className="places-tabs" role="tablist" aria-label="My places collections">
+              <button
+                id="tab-want-to-go"
+                className={`places-tab${activeTab === 'want' ? ' places-tab-active' : ''}`}
+                role="tab"
+                type="button"
+                aria-selected={activeTab === 'want'}
+                aria-controls="panel-want-to-go"
+                onClick={() => setActiveTab('want')}
+              >
+                Want to go (<span className="tabular-nums">{wantToGo.page.totalCount}</span>)
+              </button>
+              <button
+                id="tab-visited"
+                className={`places-tab${activeTab === 'visited' ? ' places-tab-active' : ''}`}
+                role="tab"
+                type="button"
+                aria-selected={activeTab === 'visited'}
+                aria-controls="panel-visited"
+                onClick={() => setActiveTab('visited')}
+              >
+                Visited (<span className="tabular-nums">{visited.page.totalCount}</span>)
+              </button>
             </div>
+            <span className="places-cursor-hint">Page size: 20 · maximum 50</span>
+          </div>
 
-            {activeTab === 'want' ? (
-              <section id="panel-want-to-go" className="places-tab-panel" role="tabpanel" aria-labelledby="tab-want-to-go">
-                {isLoading ? (
-                  <SkeletonGrid />
-                ) : wantPlaces.length === 0 ? (
-                  <EmptyCollection
-                    title="No saved places yet"
-                    description="Save places you want to visit while browsing the public catalog."
-                  />
-                ) : (
-                  <>
-                    <div className="places-card-grid">
-                      {wantPlaces.map((place) => (
-                        <article className="place-card" key={place.id}>
-                          <div>
-                            <h2>{place.name}</h2>
-                            {place.englishName && <p className="place-card-subtitle">{place.englishName}</p>}
-                            <p className="place-card-meta">{place.category} · {place.district}</p>
-                            <p className="place-card-date">Saved on {place.savedDate}</p>
-                          </div>
-                          <footer className="place-card-footer">
-                            <UnavailableAction label="View details" />
-                            <button
-                              className="profile-button profile-button-secondary"
-                              type="button"
-                              onClick={() => removeWantPlace(place.id)}
-                            >
-                              Remove
-                            </button>
-                          </footer>
-                        </article>
-                      ))}
-                    </div>
+          {activeTab === 'want' ? (
+            <section id="panel-want-to-go" className="places-tab-panel" role="tabpanel" aria-labelledby="tab-want-to-go">
+              {isLoading ? (
+                <SkeletonGrid />
+              ) : wantPlaces.length === 0 ? (
+                <EmptyCollection
+                  title="No saved places yet"
+                  description="Save places you want to visit while browsing the public catalog."
+                />
+              ) : (
+                <>
+                  <div className="places-card-grid">
+                    {wantPlaces.map((place) => (
+                      <article className="place-card" key={place.id}>
+                        <div>
+                          <h2>{place.name}</h2>
+                          <p className="place-card-meta">{place.category} · {place.district}</p>
+                          <p className="place-card-date">Saved on {place.savedDate}</p>
+                        </div>
+                        <footer className="place-card-footer">
+                          <UnavailableAction label="View details" />
+                          <button
+                            className="profile-button profile-button-secondary"
+                            type="button"
+                            onClick={() => void wantToGo.remove(place.id)}
+                            disabled={wantToGo.pendingPlaceId === place.id}
+                          >
+                            {wantToGo.pendingPlaceId === place.id ? 'Removing…' : 'Remove'}
+                          </button>
+                        </footer>
+                      </article>
+                    ))}
+                  </div>
+                  <div className="places-list-footer">
+                    <span>Showing {wantPlaces.length} of {totalCount} saved places</span>
+                    {hasNextPage ? (
+                      <button
+                        className="profile-button profile-button-secondary"
+                        type="button"
+                        onClick={() => void wantToGo.loadMore()}
+                        disabled={isLoadingMore}
+                      >
+                        {isLoadingMore ? 'Loading…' : 'Load more'}
+                      </button>
+                    ) : (
+                      <span>End of saved list</span>
+                    )}
+                  </div>
+                </>
+              )}
+            </section>
+          ) : (
+            <section id="panel-visited" className="places-tab-panel" role="tabpanel" aria-labelledby="tab-visited">
+              {isLoading ? (
+                <SkeletonGrid />
+              ) : visitedPlaces.length === 0 ? (
+                <EmptyCollection
+                  title="No visited places yet"
+                  description="Check in on a public place to record your visit and add a personal rating."
+                />
+              ) : (
+                <div className="visited-layout">
+                  <div className="visited-column">
+                    {visitedPlaces.map((place) => (
+                      <VisitedPlaceCard
+                        key={place.id}
+                        place={place}
+                        isEditing={editingRatingId === place.id}
+                        draftRating={draftRating}
+                        isSaving={visited.pendingReviewPlaceId === place.id}
+                        onEdit={() => {
+                          setEditingRatingId(place.id)
+                          setDraftRating(place.rating ?? 5)
+                        }}
+                        onChooseRating={setDraftRating}
+                        onSave={() => void saveRating(place.id)}
+                        onCancel={cancelRatingEdit}
+                      />
+                    ))}
                     <div className="places-list-footer">
-                      <span>Showing {wantPlaces.length} saved places (cursor batch size 20)</span>
-                      {wantHasMore ? (
-                        <button className="profile-button profile-button-secondary" type="button" onClick={loadMoreWantPlaces}>
-                          Load more
+                      <span>Showing {visitedPlaces.length} of {totalCount} visited places</span>
+                      {hasNextPage ? (
+                        <button
+                          className="profile-button profile-button-secondary"
+                          type="button"
+                          onClick={() => void visited.loadMore()}
+                          disabled={isLoadingMore}
+                        >
+                          {isLoadingMore ? 'Loading…' : 'Load more'}
                         </button>
                       ) : (
-                        <span>End of saved list</span>
+                        <span>End of visited list</span>
                       )}
                     </div>
-                  </>
-                )}
-              </section>
-            ) : (
-              <section id="panel-visited" className="places-tab-panel" role="tabpanel" aria-labelledby="tab-visited">
-                {isLoading ? (
-                  <SkeletonGrid />
-                ) : visitedPlaces.length === 0 ? (
-                  <EmptyCollection
-                    title="No visited places yet"
-                    description="Check in on any public place detail page to record your visit and unlock a 1–5 star personal rating."
-                  />
-                ) : (
-                  <div className="visited-layout">
-                    <div className="visited-column">
-                      {visitedPlaces.map((place) => (
-                        <VisitedPlaceCard
-                          key={place.id}
-                          place={place}
-                          isEditing={editingRatingId === place.id}
-                          draftRating={draftRating}
-                          onEdit={() => beginRatingEdit(place)}
-                          onChooseRating={setDraftRating}
-                          onSave={() => saveRating(place.id)}
-                          onCancel={cancelRatingEdit}
-                        />
-                      ))}
-                      <div className="places-list-footer">
-                        <span>Showing {visitedPlaces.length} visited places (cursor batch size 20)</span>
-                        <span>End of visited list</span>
-                      </div>
-                    </div>
-                    <VisitedMapPlaceholder places={visitedPlaces} />
                   </div>
-                )}
-              </section>
-            )}
-          </div>
-        )}
+                  <VisitedMapPlaceholder places={visitedPlaces} />
+                </div>
+              )}
+            </section>
+          )}
+        </div>
       </main>
     </div>
   )
@@ -433,9 +310,10 @@ function SkeletonGrid() {
 }
 
 type VisitedPlaceCardProps = {
-  place: VisitedPlace
+  place: VisitedPlaceCardData
   isEditing: boolean
   draftRating: number
+  isSaving: boolean
   onEdit: () => void
   onChooseRating: (rating: number) => void
   onSave: () => void
@@ -446,6 +324,7 @@ function VisitedPlaceCard({
   place,
   isEditing,
   draftRating,
+  isSaving,
   onEdit,
   onChooseRating,
   onSave,
@@ -458,7 +337,6 @@ function VisitedPlaceCard({
           <span className="visited-marker" aria-hidden="true">{place.marker}</span>
           <div>
             <h2>{place.name}</h2>
-            {place.englishName && <p className="place-card-subtitle">{place.englishName}</p>}
             <p className="place-card-meta">{place.category} · {place.district}</p>
           </div>
         </div>
@@ -488,21 +366,26 @@ function VisitedPlaceCard({
                 aria-label={`${rating} ${rating === 1 ? 'star' : 'stars'}`}
                 aria-pressed={draftRating === rating}
                 onClick={() => onChooseRating(rating)}
+                disabled={isSaving}
               >
                 {rating}
               </button>
             ))}
           </div>
           <div className="profile-actions">
-            <button className="profile-button profile-button-primary" type="button" onClick={onSave}>Save rating</button>
-            <button className="profile-button profile-button-secondary" type="button" onClick={onCancel}>Cancel</button>
+            <button className="profile-button profile-button-primary" type="button" onClick={onSave} disabled={isSaving}>
+              {isSaving ? 'Saving…' : 'Save rating'}
+            </button>
+            <button className="profile-button profile-button-secondary" type="button" onClick={onCancel} disabled={isSaving}>
+              Cancel
+            </button>
           </div>
         </div>
       )}
 
       <footer className="place-card-footer">
         <UnavailableAction label="View details" />
-        <button className="profile-button profile-button-secondary" type="button" onClick={onEdit}>
+        <button className="profile-button profile-button-secondary" type="button" onClick={onEdit} disabled={isSaving}>
           {place.rating === null ? 'Rate' : 'Edit rating'}
         </button>
       </footer>
@@ -523,7 +406,7 @@ function PlaceRating({ rating }: { rating: number | null }) {
   )
 }
 
-function VisitedMapPlaceholder({ places }: { places: VisitedPlace[] }) {
+function VisitedMapPlaceholder({ places }: { places: VisitedPlaceCardData[] }) {
   return (
     <aside className="visited-map" aria-label="Visited places map placeholder">
       <div className="visited-map-heading">

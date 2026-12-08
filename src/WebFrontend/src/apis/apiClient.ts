@@ -10,11 +10,10 @@ function serializeParams(params: Record<string, unknown>) {
   for (const [key, value] of Object.entries(params)) {
     if (value === null || value === undefined) continue
 
-    const queryKey = key ? `${key[0].toUpperCase()}${key.slice(1)}` : key
     const values = Array.isArray(value) ? value : [value]
     for (const item of values) {
       if (item !== null && item !== undefined) {
-        searchParams.append(queryKey, String(item))
+        searchParams.append(key, String(item))
       }
     }
   }

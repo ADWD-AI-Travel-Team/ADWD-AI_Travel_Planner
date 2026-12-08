@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { getAuthErrorMessage } from '../apis/auth'
+import { getApiErrorMessage } from '../apis/errors'
 import { useAuth } from '../contexts/useAuth'
 import { usePasswordVisibility } from '../hooks/usePasswordVisibility'
 
@@ -78,7 +78,7 @@ export function AuthForm({ mode }: AuthFormProps) {
         : '/profile'
       navigate(destination, { replace: true })
     } catch (requestError) {
-      setMessage(getAuthErrorMessage(
+      setMessage(getApiErrorMessage(
         requestError,
         isCreatingAccount ? 'Could not create your account.' : 'Could not sign in.',
       ))

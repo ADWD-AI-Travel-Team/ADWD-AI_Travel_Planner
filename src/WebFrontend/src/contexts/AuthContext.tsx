@@ -1,7 +1,7 @@
 import axios from 'axios'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { getApiErrorMessage } from '../apis/errors'
 import {
-  getAuthErrorMessage,
   getCurrentUser,
   signIn as signInRequest,
   signOut as signOutRequest,
@@ -25,7 +25,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
 
     setUser(null)
-    setError(getAuthErrorMessage(requestError, 'Could not verify your session.'))
+    setError(getApiErrorMessage(requestError, 'Could not verify your session.'))
     setStatus('error')
   }, [])
 
