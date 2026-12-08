@@ -11,20 +11,31 @@ public sealed class Feature1PlacesHttpContractTests
     private const string NotAcceptable = "urn:travel-planner:problem:not-acceptable";
     private const string NotFound = "urn:travel-planner:problem:not-found";
     private const string CatalogUnavailable = "urn:travel-planner:problem:catalog-unavailable";
+    private static readonly string[] ExpectedVisiblePlaceIds =
+        ["p001", "p002", "p003", "p004", "p005", "p006"];
+    private static readonly string[] ExpectedVisibleCategories = ["cafe", "landmark", "museum"];
+    private static readonly string[] ExpectedFilterCategories = ["cafe", "museum"];
+    private static readonly string[] ExpectedFilterDistricts = ["Quận 1", "Quận 3"];
+    private static readonly int[] ExpectedPriceLevels = [1, 2, 3, 4];
+    private static readonly string[] MenuKinds = ["ticket", "food", "drink", "service"];
+    private static readonly string[] CoordinatePrecisions = ["poi", "street"];
+    private static readonly string[] OpeningDayNames = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
 
     [Fact]
     public async Task List_returns_source_ids_and_keeps_public_incomplete_places_browsable()
     {
         var catalog = CreateCatalog(
-            ReferenceFixture.Valid(1, "Complete Cafe", "cafe", "q1"),
-            ReferenceFixture.Valid(2, "Incomplete Cafe", "cafe", "q3") with
+            ReferenceFixture.Valid(1, "Complete Cafe", "cafe", "Quận 1"),
+            ReferenceFixture.Valid(2, "Incomplete Cafe", "cafe", "Quận 3") with
             {
+                OpeningHoursState = CatalogDataState.Missing,
                 OpeningHours = null,
-                Menu = null
+                MenuState = CatalogDataState.Missing,
+                MenuItems = []
             },
-            ReferenceFixture.Valid(3, "Private Cafe", "cafe", "q1") with
+            ReferenceFixture.Valid(3, "Private Cafe", "cafe", "Quận 1") with
             {
-                Private = true
+                PublicationState = "private"
             });
         using var host = new PlacesTestHost(catalog);
         using var client = host.CreateHttpsClient();
@@ -58,12 +69,37 @@ public sealed class Feature1PlacesHttpContractTests
     }
 
     [Fact]
+    public async Task List_and_filters_exclude_unpublished_private_inactive_deleted_and_non_hcmc_records()
+    {
+        var catalog = new FakeCatalog { Places = ReferenceFixture.Create() };
+        using var host = new PlacesTestHost(catalog);
+        using var client = host.CreateHttpsClient();
+
+        using var listResponse = await client.GetAsync("/places");
+        using var listBody = await ReadBodyAsync(listResponse);
+        AssertPage(listBody.RootElement, 1, 10, 6, 1);
+        var listIds = listBody.RootElement.GetProperty("items").EnumerateArray()
+            .Select(item => item.GetProperty("id").GetString())
+            .ToArray();
+        Assert.Equal(ExpectedVisiblePlaceIds, listIds);
+
+        using var filtersResponse = await client.GetAsync("/places/filters");
+        using var filtersBody = await ReadBodyAsync(filtersResponse);
+        var categories = filtersBody.RootElement.GetProperty("categories").EnumerateArray()
+            .Select(option => option.GetProperty("value").GetString())
+            .ToArray();
+        Assert.Equal(ExpectedVisibleCategories, categories);
+        Assert.Equal(2, catalog.Reads);
+    }
+
+    [Fact]
     public async Task List_filters_planning_eligibility_only_when_true()
     {
         var catalog = CreateCatalog(
-            ReferenceFixture.Valid(1, "Complete Cafe", "cafe", "q1"),
-            ReferenceFixture.Valid(2, "Incomplete Cafe", "cafe", "q3") with
+            ReferenceFixture.Valid(1, "Complete Cafe", "cafe", "Quận 1"),
+            ReferenceFixture.Valid(2, "Incomplete Cafe", "cafe", "Quận 3") with
             {
+                OpeningHoursState = CatalogDataState.Missing,
                 OpeningHours = null
             });
         using var host = new PlacesTestHost(catalog);
@@ -89,12 +125,58 @@ public sealed class Feature1PlacesHttpContractTests
     }
 
     [Fact]
+    public async Task Planning_eligibility_reports_missing_and_invalid_required_data_without_rejecting_optional_gaps()
+    {
+        var catalog = CreateCatalog(
+            ReferenceFixture.Valid(1) with
+            {
+                TicketPriceVnd = null,
+                PriceLevel = null,
+                TypicalDurationMin = null,
+                Interests = [],
+                Photos = []
+            },
+            ReferenceFixture.Valid(2) with { TicketPriceVnd = -1 },
+            ReferenceFixture.Valid(3) with { IndoorOutdoor = "unknown" },
+            ReferenceFixture.Valid(4) with { MenuState = CatalogDataState.Invalid },
+            ReferenceFixture.Valid(5) with { PlanningRestricted = true },
+            ReferenceFixture.Valid(6) with { OpeningHoursState = CatalogDataState.Invalid });
+        using var host = new PlacesTestHost(catalog);
+        using var client = host.CreateHttpsClient();
+
+        using var response = await client.GetAsync("/places");
+        using var body = await ReadBodyAsync(response);
+        var items = body.RootElement.GetProperty("items").EnumerateArray().ToArray();
+        Assert.Equal(6, items.Length);
+        AssertEligibility(items[0], false, "missing-ticket-price");
+        AssertEligibility(items[1], false, "invalid-ticket-price");
+        AssertEligibility(items[2], false, "missing-required-data");
+        AssertEligibility(items[3], false, "invalid-menu");
+        AssertEligibility(items[4], false, "planning-restricted");
+        AssertEligibility(items[5], false, "invalid-opening-hours");
+
+        var freeAttraction = ReferenceFixture.Valid(7, "Free Museum", "museum") with
+        {
+            TicketPriceVnd = 0,
+            MenuItems = [new CatalogMenuItem("p007-m1", "Free entry", "ticket", 0)]
+        };
+        var freeCatalog = CreateCatalog(freeAttraction);
+        using var freeHost = new PlacesTestHost(freeCatalog);
+        using var freeClient = freeHost.CreateHttpsClient();
+        using var freeResponse = await freeClient.GetAsync("/places?planningEligible=true");
+        using var freeBody = await ReadBodyAsync(freeResponse);
+        AssertEligibility(
+            Assert.Single(freeBody.RootElement.GetProperty("items").EnumerateArray()),
+            true);
+    }
+
+    [Fact]
     public async Task List_applies_exact_category_filter_before_pagination()
     {
         var catalog = CreateCatalog(
-            ReferenceFixture.Valid(4, "Cafe Four", "cafe", "q3"),
-            ReferenceFixture.Valid(1, "Cafe One", "cafe", "q1"),
-            ReferenceFixture.Valid(2, "Attraction Two", "attraction", "q1"));
+            ReferenceFixture.Valid(4, "Cafe Four", "cafe", "Quận 3"),
+            ReferenceFixture.Valid(1, "Cafe One", "cafe", "Quận 1"),
+            ReferenceFixture.Valid(2, "Landmark Two", "landmark", "Quận 1"));
         using var host = new PlacesTestHost(catalog);
         using var client = host.CreateHttpsClient();
 
@@ -130,6 +212,96 @@ public sealed class Feature1PlacesHttpContractTests
     }
 
     [Fact]
+    public async Task Availability_matches_any_positive_overlap_but_not_closed_gaps_or_boundaries()
+    {
+        var partialOverlap = ReferenceFixture.Valid(1) with
+        {
+            OpeningHours = ReferenceFixture.Hours(
+                (DayOfWeek.Saturday, 9 * 60, 11 * 60),
+                (DayOfWeek.Saturday, 14 * 60, 16 * 60))
+        };
+        var catalog = CreateCatalog(partialOverlap);
+        using var host = new PlacesTestHost(catalog);
+        using var client = host.CreateHttpsClient();
+
+        await AssertListIdsAsync(
+            client,
+            "/places?visitStart=2026-12-05T10:30%2B07:00&visitEnd=2026-12-05T12:00%2B07:00",
+            "p001");
+        await AssertListIdsAsync(
+            client,
+            "/places?visitStart=2026-12-05T11:30%2B07:00&visitEnd=2026-12-05T13:30%2B07:00");
+        await AssertListIdsAsync(
+            client,
+            "/places?visitStart=2026-12-05T08:00%2B07:00&visitEnd=2026-12-05T09:00%2B07:00");
+        await AssertListIdsAsync(
+            client,
+            "/places?visitStart=2026-12-05T16:00%2B07:00&visitEnd=2026-12-05T17:00%2B07:00");
+        Assert.Equal(4, catalog.Reads);
+    }
+
+    [Theory]
+    [InlineData("2026-12-06T01:00", "2026-12-06T03:00", "p001")]
+    [InlineData("2026-12-06T02:00", "2026-12-06T03:00", "")]
+    public async Task Availability_carries_overnight_periods_into_the_next_day(
+        string start,
+        string end,
+        string expectedIds)
+    {
+        var overnight = ReferenceFixture.Valid(1) with
+        {
+            OpeningHours = ReferenceFixture.Hours((DayOfWeek.Saturday, 17 * 60, 26 * 60))
+        };
+        var catalog = CreateCatalog(overnight);
+        using var host = new PlacesTestHost(catalog);
+        using var client = host.CreateHttpsClient();
+
+        var query =
+            $"/places?visitStart={Uri.EscapeDataString(start + "+07:00")}"
+            + $"&visitEnd={Uri.EscapeDataString(end + "+07:00")}";
+        await AssertListIdsAsync(client, query, expectedIds);
+    }
+
+    [Fact]
+    public async Task Availability_has_no_product_level_window_duration_limit()
+    {
+        var catalog = CreateCatalog(
+            ReferenceFixture.Valid(1) with
+            {
+                OpeningHours = ReferenceFixture.Hours((DayOfWeek.Monday, 9 * 60, 10 * 60))
+            });
+        using var host = new PlacesTestHost(catalog);
+        using var client = host.CreateHttpsClient();
+
+        await AssertListIdsAsync(
+            client,
+            "/places?visitStart=2026-12-01T10:00%2B07:00&visitEnd=2026-12-15T10:00%2B07:00",
+            "p001");
+    }
+
+    [Fact]
+    public async Task Availability_excludes_places_with_missing_or_invalid_hours()
+    {
+        var catalog = CreateCatalog(
+            ReferenceFixture.Valid(1) with
+            {
+                OpeningHoursState = CatalogDataState.Missing,
+                OpeningHours = null
+            },
+            ReferenceFixture.Valid(2) with
+            {
+                OpeningHoursState = CatalogDataState.Invalid,
+                OpeningHours = null
+            });
+        using var host = new PlacesTestHost(catalog);
+        using var client = host.CreateHttpsClient();
+
+        await AssertListIdsAsync(
+            client,
+            "/places?visitStart=2026-12-05T10:00%2B07:00&visitEnd=2026-12-05T11:00%2B07:00");
+    }
+
+    [Fact]
     public async Task List_groups_unknown_query_keys_under_a_fixed_key_without_echoing_input()
     {
         var catalog = new FakeCatalog { ThrowOnRead = true };
@@ -157,12 +329,14 @@ public sealed class Feature1PlacesHttpContractTests
             ReferenceFixture.Valid(1, "Cafe", "cafe", "Quận 1"),
             ReferenceFixture.Valid(2, "Museum", "museum", "Quận 3") with
             {
+                OpeningHoursState = CatalogDataState.Missing,
                 OpeningHours = null,
-                Menu = null
+                MenuState = CatalogDataState.Missing,
+                MenuItems = []
             },
             ReferenceFixture.Valid(3, "Private Restaurant", "restaurant", "Quận 3") with
             {
-                Private = true
+                PublicationState = "private"
             });
         using var host = new PlacesTestHost(catalog);
         using var client = host.CreateHttpsClient();
@@ -174,17 +348,17 @@ public sealed class Feature1PlacesHttpContractTests
         var root = body.RootElement;
 
         var categories = root.GetProperty("categories").EnumerateArray().ToArray();
-        Assert.Equal(new[] { "cafe", "museum" },
+        Assert.Equal(ExpectedFilterCategories,
             categories.Select(option => option.GetProperty("value").GetString()).ToArray());
         Assert.All(categories, AssertFilterOption);
 
         var districts = root.GetProperty("districts").EnumerateArray().ToArray();
-        Assert.Equal(new[] { "Quận 1", "Quận 3" },
+        Assert.Equal(ExpectedFilterDistricts,
             districts.Select(option => option.GetProperty("value").GetString()).ToArray());
         Assert.All(districts, AssertFilterOption);
 
         var levels = root.GetProperty("priceLevels").EnumerateArray().ToArray();
-        Assert.Equal(new[] { 1, 2, 3, 4 },
+        Assert.Equal(ExpectedPriceLevels,
             levels.Select(option => option.GetProperty("value").GetInt32()).ToArray());
         Assert.All(levels, AssertFilterOption);
         Assert.Equal(1, catalog.Reads);
@@ -204,7 +378,7 @@ public sealed class Feature1PlacesHttpContractTests
 
         Assert.Empty(body.RootElement.GetProperty("categories").EnumerateArray());
         Assert.Empty(body.RootElement.GetProperty("districts").EnumerateArray());
-        Assert.Equal(new[] { 1, 2, 3, 4 },
+        Assert.Equal(ExpectedPriceLevels,
             body.RootElement.GetProperty("priceLevels")
                 .EnumerateArray()
                 .Select(option => option.GetProperty("value").GetInt32())
@@ -238,7 +412,7 @@ public sealed class Feature1PlacesHttpContractTests
     [Fact]
     public async Task Detail_returns_complete_public_data_for_a_source_id()
     {
-        var catalog = CreateCatalog(ReferenceFixture.Valid(1, "Complete Cafe", "cafe", "q1"));
+        var catalog = CreateCatalog(ReferenceFixture.Valid(1, "Complete Cafe", "cafe", "Quận 1"));
         using var host = new PlacesTestHost(catalog);
         using var client = host.CreateHttpsClient();
 
@@ -259,7 +433,7 @@ public sealed class Feature1PlacesHttpContractTests
             Assert.Equal(JsonValueKind.String, item.GetProperty("id").ValueKind);
             Assert.Equal(JsonValueKind.String, item.GetProperty("name").ValueKind);
             Assert.Contains(item.GetProperty("kind").GetString(),
-                new[] { "ticket", "food", "drink", "service" });
+                MenuKinds);
             Assert.True(item.GetProperty("priceVnd").GetInt64() >= 0);
         }
 
@@ -279,10 +453,12 @@ public sealed class Feature1PlacesHttpContractTests
     public async Task Detail_returns_public_incomplete_data_with_reasons()
     {
         var catalog = CreateCatalog(
-            ReferenceFixture.Valid(2, "Incomplete Cafe", "cafe", "q3") with
+            ReferenceFixture.Valid(2, "Incomplete Cafe", "cafe", "Quận 3") with
             {
+                OpeningHoursState = CatalogDataState.Missing,
                 OpeningHours = null,
-                Menu = null
+                MenuState = CatalogDataState.Missing,
+                MenuItems = []
             });
         using var host = new PlacesTestHost(catalog);
         using var client = host.CreateHttpsClient();
@@ -309,9 +485,9 @@ public sealed class Feature1PlacesHttpContractTests
     public async Task Detail_uses_the_same_nondisclosing_problem_for_unknown_and_private_ids()
     {
         var catalog = CreateCatalog(
-            ReferenceFixture.Valid(2, "Private Cafe", "cafe", "q1") with
+            ReferenceFixture.Valid(2, "Private Cafe", "cafe", "Quận 1") with
             {
-                Private = true
+                PublicationState = "private"
             });
         using var host = new PlacesTestHost(catalog);
         using var client = host.CreateHttpsClient();
@@ -384,8 +560,47 @@ public sealed class Feature1PlacesHttpContractTests
         Assert.Equal(1, catalog.Reads);
     }
 
-    private static FakeCatalog CreateCatalog(params Place[] places)
+    [Fact]
+    public async Task Unexpected_catalog_failure_returns_safe_500_problem_details()
+    {
+        var catalog = new FakeCatalog { ThrowUnexpectedOnRead = true };
+        using var host = new PlacesTestHost(catalog);
+        using var client = host.CreateHttpsClient();
+
+        using var response = await client.GetAsync("/places");
+        using var problem = await AssertProblemAsync(
+            response,
+            HttpStatusCode.InternalServerError,
+            "urn:travel-planner:problem:internal-error",
+            "/places");
+
+        Assert.Equal(
+            "An unexpected error occurred. Please try again later.",
+            problem.RootElement.GetProperty("detail").GetString());
+        Assert.DoesNotContain("SECRET_SENTINEL", problem.RootElement.GetRawText());
+        Assert.Equal(1, catalog.Reads);
+    }
+
+    private static FakeCatalog CreateCatalog(params PlaceCatalogRecord[] places)
         => new() { Places = places };
+
+    private static async Task AssertListIdsAsync(
+        HttpClient client,
+        string requestPath,
+        params string[] expectedIds)
+    {
+        if (expectedIds.Length == 1 && expectedIds[0].Length == 0)
+        {
+            expectedIds = [];
+        }
+
+        using var response = await client.GetAsync(requestPath);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var body = await ReadBodyAsync(response);
+        var ids = body.RootElement.GetProperty("items").EnumerateArray()
+            .Select(item => item.GetProperty("id").GetString());
+        Assert.Equal(expectedIds, ids);
+    }
 
     private static void AssertSuccessHeaders(HttpResponseMessage response)
     {
@@ -434,6 +649,17 @@ public sealed class Feature1PlacesHttpContractTests
         Assert.Equal(JsonValueKind.Array, eligibility.GetProperty("reasons").ValueKind);
     }
 
+    private static void AssertEligibility(JsonElement place, bool eligible, params string[] reasons)
+    {
+        var eligibility = place.GetProperty("planningEligibility");
+        Assert.Equal(eligible, eligibility.GetProperty("eligible").GetBoolean());
+        Assert.Equal(
+            reasons.OrderBy(reason => reason, StringComparer.Ordinal),
+            eligibility.GetProperty("reasons").EnumerateArray()
+                .Select(reason => reason.GetString()!)
+                .OrderBy(reason => reason, StringComparer.Ordinal));
+    }
+
     private static void AssertFilterOption(JsonElement option)
     {
         Assert.True(option.TryGetProperty("value", out var value));
@@ -445,19 +671,18 @@ public sealed class Feature1PlacesHttpContractTests
     {
         Assert.Equal(JsonValueKind.Number, coordinates.GetProperty("latitude").ValueKind);
         Assert.Equal(JsonValueKind.Number, coordinates.GetProperty("longitude").ValueKind);
-        Assert.Contains(coordinates.GetProperty("precision").GetString(), new[] { "poi", "street" });
+        Assert.Contains(coordinates.GetProperty("precision").GetString(), CoordinatePrecisions);
     }
 
     private static void AssertOpeningHours(JsonElement openingHours)
     {
         Assert.Equal(JsonValueKind.Object, openingHours.ValueKind);
-        var days = new[] { "mon", "tue", "wed", "thu", "fri", "sat", "sun" };
         Assert.Equal(
-            days.OrderBy(name => name, StringComparer.Ordinal),
+            OpeningDayNames.OrderBy(name => name, StringComparer.Ordinal),
             openingHours.EnumerateObject()
                 .Select(day => day.Name)
                 .OrderBy(name => name, StringComparer.Ordinal));
-        foreach (var day in days)
+        foreach (var day in OpeningDayNames)
         {
             var periods = openingHours.GetProperty(day);
             Assert.Equal(JsonValueKind.Array, periods.ValueKind);

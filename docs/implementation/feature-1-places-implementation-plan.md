@@ -1,11 +1,11 @@
 # Feature 1 — Places Search and Details Implementation Plan
 
-Status: planning complete; implementation and contract tests are pending.
+Status: implementation complete; automated checks pass. PostgreSQL import/read
+integration and the full catalog-backed browser flow remain unverified.
 
-This plan turns the reviewed F1 contracts into an ordered implementation
-sequence. The contracts and F1 specification remain the behavioral source of
-truth; this plan does not change their requirements or claim that any endpoint
-is implemented.
+This plan records the implementation sequence and current completion status.
+The reviewed F1 contracts and specification remain the behavioral source of
+truth and were not changed during implementation.
 
 ## 1. Scope and invariants
 
@@ -325,22 +325,28 @@ contracts during implementation.
 
 ## 5. Completion checklist
 
-- [ ] F1 HTTP tests were committed before or with the implementation they test.
-- [ ] All three endpoints match their reviewed contracts, including 400/404/
+- [x] F1 HTTP contract tests were written before implementation.
+- [x] All three endpoints match their reviewed contracts, including 400/404/
   406/503/500 behavior, media types, and `no-store`.
-- [ ] List results preserve public incomplete records and exact eligibility
+- [x] List results preserve public incomplete records and exact eligibility
   reasons; `planningEligible=false` is rejected.
-- [ ] Availability overlap handles closed gaps, exact boundaries, overnight
+- [x] Availability overlap handles closed gaps, exact boundaries, overnight
   periods, and arbitrarily long valid windows without expanding every date.
-- [ ] The data path loads the shared 150-place/602-menu dataset into only the
-  three approved tables and is atomic on failure.
-- [ ] The frontend can search anonymously and show detail/menu without relying
-  on a client-side eligibility bypass.
-- [ ] No photos are invented or scraped; no catalog metadata/version table or
+- [ ] The validated dataset has been imported into PostgreSQL and the EF read
+  adapter/import transaction has been integration-tested.
+- [ ] The complete anonymous browse-to-detail flow has been verified against
+  an imported catalog.
+- [x] No photos are invented or scraped; no catalog metadata/version table or
   uncontracted endpoint is added.
-- [ ] All documented repository checks pass; remote CI is reported only after
+- [x] All documented repository checks pass; remote CI is reported only after
   observing a real run.
-- [ ] No migration or live data import is run without explicit approval.
+- [x] No migration or live data import was run.
+
+The explicit validator accepted the shipped 150-place/602-menu files. The
+import command was not run and no database was accessed. The browser smoke
+check confirmed the anonymous Places route and its unavailable-service state;
+the catalog-backed browse/detail flow still requires a migrated database and
+an approved import.
 
 ## 6. Out of scope
 

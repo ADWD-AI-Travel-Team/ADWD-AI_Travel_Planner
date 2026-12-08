@@ -1,0 +1,616 @@
+.public-places-shell {
+  min-height: 100svh;
+  background: #f5f7fb;
+  color: #172033;
+}
+
+.public-places-header {
+  min-height: 72px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 12px max(24px, calc((100% - 1200px) / 2));
+  background: #003b95;
+  color: #fff;
+}
+
+.public-places-brand,
+.public-places-header nav,
+.public-places-header nav a {
+  display: flex;
+  align-items: center;
+}
+
+.public-places-brand {
+  gap: 10px;
+  color: inherit;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.public-places-brand-mark {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  border-radius: 8px;
+  background: #006ce4;
+  color: #fff;
+}
+
+.public-places-header nav {
+  gap: 8px;
+}
+
+.public-places-header nav a {
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: 999px;
+  color: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.public-places-header nav a:hover,
+.public-places-header nav .public-nav-active {
+  background: rgb(255 255 255 / 14%);
+}
+
+.public-places-main {
+  width: min(100% - 40px, 1200px);
+  margin: 0 auto;
+  padding: 42px 0 72px;
+}
+
+.places-hero {
+  max-width: 700px;
+  margin-bottom: 28px;
+}
+
+.places-eyebrow {
+  margin: 0 0 8px;
+  color: #006ce4;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.places-hero h1,
+.place-detail-heading h1 {
+  margin: 0;
+  color: #172033;
+  font-family: var(--font-display);
+  font-size: clamp(30px, 5vw, 46px);
+  line-height: 1.15;
+}
+
+.places-hero > p:last-child {
+  margin: 12px 0 0;
+  color: #596579;
+  font-size: 16px;
+  line-height: 1.6;
+}
+
+.places-filter-panel,
+.place-detail-card {
+  border: 1px solid #e2e7ef;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 8px 26px rgb(23 32 51 / 5%);
+}
+
+.places-filter-panel {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(150px, 1fr));
+  gap: 16px;
+  padding: 22px;
+}
+
+.places-filter-panel > label:not(.places-eligibility-filter) {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  color: #3d485b;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.places-filter-panel select,
+.places-filter-panel input[type="datetime-local"] {
+  min-height: 42px;
+  width: 100%;
+  padding: 0 11px;
+  border: 1px solid #cfd7e4;
+  border-radius: 8px;
+  background: #fff;
+  color: #172033;
+  font: inherit;
+}
+
+.places-eligibility-filter {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: #3d485b;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.places-eligibility-filter input {
+  width: 17px;
+  height: 17px;
+  accent-color: #006ce4;
+}
+
+.places-apply-button,
+.places-alert button,
+.places-pagination button {
+  min-height: 42px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 8px;
+  background: #006ce4;
+  color: #fff;
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.places-apply-button:hover,
+.places-alert button:hover,
+.places-pagination button:not(:disabled):hover {
+  background: #003b95;
+}
+
+.places-filter-note,
+.places-inline-error {
+  grid-column: 1 / -1;
+  margin: -4px 0 0;
+  color: #596579;
+  font-size: 13px;
+}
+
+.places-inline-error {
+  color: #a32020;
+}
+
+.places-results {
+  margin-top: 40px;
+}
+
+.places-results-heading,
+.public-place-card-title {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.places-results-heading {
+  margin-bottom: 18px;
+}
+
+.places-results-heading h2 {
+  margin: 0;
+  font-size: 24px;
+}
+
+.places-results-heading p {
+  margin: 5px 0 0;
+  color: #667085;
+  font-size: 14px;
+}
+
+.places-results-heading > span {
+  color: #667085;
+  font-size: 14px;
+}
+
+.public-place-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.public-place-card {
+  overflow: hidden;
+  border: 1px solid #e2e7ef;
+  border-radius: 14px;
+  background: #fff;
+}
+
+.public-place-image,
+.public-place-image-placeholder {
+  display: grid;
+  width: 100%;
+  height: 190px;
+  object-fit: cover;
+}
+
+.public-place-image-placeholder {
+  align-content: center;
+  justify-items: center;
+  gap: 8px;
+  background: #e9eef6;
+  color: #667085;
+}
+
+.public-place-image-placeholder span,
+.places-empty-state > span {
+  font-size: 32px;
+}
+
+.public-place-image-placeholder small {
+  font-size: 12px;
+}
+
+.public-place-card-body {
+  padding: 18px;
+}
+
+.public-place-card-title h3 {
+  margin: 2px 0 0;
+  font-family: var(--font-display);
+  font-size: 20px;
+  line-height: 1.35;
+}
+
+.public-place-category {
+  margin: 0;
+  color: #006ce4;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.public-place-name-en {
+  margin: 4px 0 0;
+  color: #667085;
+  font-size: 13px;
+}
+
+.eligibility-pill {
+  flex: 0 0 auto;
+  padding: 6px 9px;
+  border-radius: 999px;
+  background: #fff2d6;
+  color: #78500a;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.eligibility-pill.is-eligible {
+  background: #e5f6eb;
+  color: #176b35;
+}
+
+.public-place-meta {
+  margin: 14px 0 0;
+  color: #435066;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.public-place-description {
+  display: -webkit-box;
+  overflow: hidden;
+  margin: 10px 0 0;
+  color: #596579;
+  font-size: 14px;
+  line-height: 1.55;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+.public-place-reasons {
+  margin: 10px 0 0;
+  color: #78500a;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.public-place-detail-link {
+  display: inline-flex;
+  gap: 8px;
+  margin-top: 16px;
+  color: #006ce4;
+  font-size: 14px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.public-place-detail-link:hover,
+.place-back-link:hover {
+  text-decoration: underline;
+}
+
+.places-empty-state,
+.place-detail-loading {
+  padding: 46px 24px;
+  border: 1px dashed #cfd7e4;
+  border-radius: 14px;
+  background: #fff;
+  text-align: center;
+}
+
+.places-empty-state h3 {
+  margin: 10px 0 0;
+}
+
+.places-empty-state p {
+  margin: 8px 0 0;
+  color: #667085;
+}
+
+.places-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  margin-top: 24px;
+  color: #596579;
+  font-size: 14px;
+}
+
+.places-pagination button:disabled {
+  background: #bdc5d2;
+  cursor: not-allowed;
+}
+
+.places-alert {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 16px 0;
+  padding: 14px 16px;
+  border: 1px solid #f1c2bd;
+  border-radius: 10px;
+  background: #fff2f0;
+  color: #7e2119;
+  font-size: 14px;
+}
+
+.public-place-skeleton {
+  min-height: 300px;
+  border-radius: 14px;
+  background: linear-gradient(100deg, #e6eaf0 20%, #f5f7fa 40%, #e6eaf0 60%);
+  background-size: 200% 100%;
+  animation: place-loading 1.2s ease-in-out infinite;
+}
+
+@keyframes place-loading {
+  to { background-position-x: -200%; }
+}
+
+.place-detail-main {
+  max-width: 960px;
+}
+
+.place-back-link {
+  display: inline-block;
+  margin-bottom: 18px;
+  color: #006ce4;
+  font-size: 14px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.place-detail-card {
+  padding: clamp(20px, 4vw, 40px);
+}
+
+.place-detail-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px;
+}
+
+.place-detail-heading .eligibility-pill {
+  margin-top: 8px;
+}
+
+.place-detail-description {
+  margin: 20px 0 0;
+  color: #4e5a6e;
+  font-size: 16px;
+  line-height: 1.7;
+}
+
+.place-facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin: 24px 0;
+}
+
+.place-facts > div,
+.opening-hours-list > div {
+  padding: 12px 14px;
+  border-radius: 9px;
+  background: #f5f7fb;
+}
+
+.place-facts dt,
+.opening-hours-list dt {
+  color: #667085;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.place-facts dd,
+.opening-hours-list dd {
+  margin: 5px 0 0;
+  color: #263248;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.place-detail-section {
+  margin-top: 28px;
+  padding-top: 22px;
+  border-top: 1px solid #e5e9f0;
+}
+
+.place-detail-section h2 {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: 0 0 14px;
+  font-size: 19px;
+}
+
+.place-detail-section h2 span {
+  color: #667085;
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.place-detail-section > p {
+  color: #596579;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.place-detail-reasons,
+.place-detail-note {
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: #fff5df;
+  color: #78500a !important;
+}
+
+.opening-hours-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.place-menu-list,
+.place-sources-list {
+  display: grid;
+  gap: 8px;
+  padding: 0;
+  list-style: none;
+}
+
+.place-menu-list li,
+.place-sources-list li {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 0;
+  border-bottom: 1px solid #edf0f5;
+}
+
+.place-menu-list li > div {
+  display: grid;
+  gap: 4px;
+}
+
+.place-menu-list li span,
+.place-sources-list li span {
+  color: #667085;
+  font-size: 12px;
+}
+
+.place-menu-list li b {
+  white-space: nowrap;
+  font-size: 14px;
+}
+
+.place-photo-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.place-photo-grid figure {
+  margin: 0;
+}
+
+.place-photo-grid img {
+  width: 100%;
+  max-height: 260px;
+  object-fit: cover;
+  border-radius: 10px;
+}
+
+.place-photo-grid figcaption {
+  margin-top: 6px;
+  color: #667085;
+  font-size: 11px;
+}
+
+.place-interest-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 0;
+  list-style: none;
+}
+
+.place-interest-list li {
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: #e8f1ff;
+  color: #174e9b;
+  font-size: 12px;
+}
+
+.place-sources-list a {
+  overflow-wrap: anywhere;
+  color: #006ce4;
+  font-size: 13px;
+}
+
+@media (max-width: 720px) {
+  .public-places-header {
+    padding: 12px 18px;
+  }
+
+  .public-places-main {
+    width: min(100% - 28px, 1200px);
+    padding-top: 28px;
+  }
+
+  .places-filter-panel {
+    grid-template-columns: 1fr 1fr;
+    padding: 16px;
+  }
+
+  .public-place-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 480px) {
+  .public-places-header nav {
+    gap: 0;
+  }
+
+  .public-places-header nav a {
+    padding: 0 10px;
+    font-size: 13px;
+  }
+
+  .places-filter-panel,
+  .place-facts,
+  .opening-hours-list,
+  .place-photo-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .place-detail-heading,
+  .places-results-heading {
+    flex-direction: column;
+  }
+
+  .place-menu-list li,
+  .place-sources-list li {
+    flex-direction: column;
+  }
+}
