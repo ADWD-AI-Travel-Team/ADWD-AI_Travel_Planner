@@ -502,3 +502,47 @@
   `src/Infrastructure/Persistence/Contexts/AppDbContext.cs`. Documentation
   checks are recorded in the task response; no application/database tests were
   run.
+
+## 2026-12-08 — Finalize F1 PA3 contract review decisions
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Part of the work:** Reviewing and reconciling the F1 endpoint contracts
+  before implementation.
+- **Task given:** Explain the open F1 contract decisions, capture the user's
+  choices, update the related specifications/contracts/schema notes, and record
+  the work after the review was complete.
+- **Sources read:** F1 specification and its three endpoint contracts, shared
+  database schema, F4 agent/tool specification, F6 backend-validator
+  specification, `AGENTS.md`, and the existing PA3 activity log.
+- **Human decisions recorded:** F1 replaces the PA2 assignment behavior on the
+  same routes for PA3; the PA2 tag/snapshot remains unchanged. Availability
+  windows match any positive overlap with opening hours and have no
+  product-level maximum; F6 still validates actual stops for continuous
+  coverage. Inactive places are hidden. Known query-error keys are canonical
+  and unknown/disallowed keys use the generic `query` key. Planning requires
+  usable hours, a nonnegative ticket/admission price, a complete valid menu,
+  and known indoor/outdoor classification; incomplete public places remain
+  browsable. Only `planningEligible=true` filters the list. The user also
+  accepted the `{value,label}` price-level shape, optional photo wire shape
+  with no images until licensed sourcing is approved, and 406 Problem Details
+  for unacceptable `Accept` headers.
+- **What the assistant produced:** Updated F1's target semantics and examples,
+  clarified cross-feature eligibility and stop-validation boundaries, and
+  aligned error, visibility, content-negotiation, and wire-format rules.
+- **Changed:** `docs/Specs/feature-1-places-search-and-details.md`,
+  `docs/contract/feature-1/get-places.md`,
+  `docs/contract/feature-1/get-places-filters.md`,
+  `docs/contract/feature-1/get-place-detail-placeId.md`,
+  `docs/database/schema.md`,
+  `docs/Specs/feature-4-agent-through-seven-tools.md`,
+  `docs/Specs/feature-6-backend-validator.md`, and this append-only log.
+- **Rejected:** A separate `/v2` route, continuous-opening coverage as the
+  F1 search-window rule, a `planningEligible=false` list filter, and reflecting
+  arbitrary query keys in error responses.
+- **Not changed:** No endpoint implementation, tests, database migration,
+  live database, PO dataset, current PA2 implementation, PA2 contract/tag, or
+  root README was changed. Photo acquisition remains subject to licensed-source
+  approval. No test suite was run because this was documentation-only work.
+- **Evidence:** The F1 spec and contracts listed above, `docs/database/schema.md`,
+  and the directly dependent F4/F6 specifications. `git diff --check` was run
+  after the documentation edits.

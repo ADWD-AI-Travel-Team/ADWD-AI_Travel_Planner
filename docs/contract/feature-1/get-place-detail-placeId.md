@@ -1,10 +1,11 @@
 # Feature 1 API contract — `GET /places/{placeId}`
 
-Status: proposed for team review; not a claim of implemented behavior.
+Status: reviewed PA3 target contract; implementation and tests remain pending.
 
-This file defines exactly one endpoint. The F1 contracts are a coordinated
-proposal; the existing PA#2 `/places` behavior remains the implementation
-baseline until the F1 contract set is approved and implemented.
+This file defines exactly one endpoint. F1 replaces the PA#2 assignment
+behavior at the same routes for the PA3 target API; no `/v2` route is planned.
+Keep the PA#2 tag and submitted snapshot unchanged. The current implementation
+still follows PA#2 until its coordinated implementation and tests are updated.
 
 The list endpoint is [`GET /places`](get-places.md); available filter options
 are [`GET /places/filters`](get-places-filters.md).
@@ -15,6 +16,9 @@ are [`GET /places/filters`](get-places-filters.md).
 - Property names and enum values are case-sensitive.
 - Success uses `application/json`; application errors use
   `application/problem+json`.
+- Evaluate `Accept` before query validation or catalog access. If it is absent,
+  `*/*`, or permits `application/json`, return JSON; if it excludes JSON,
+  return 406 Problem Details.
 - Every response uses `Cache-Control: no-store`.
 - This is a public, anonymous, read-only endpoint.
 - Public identifiers are exact, stable source IDs such as `p001`. The internal
@@ -26,16 +30,18 @@ are [`GET /places/filters`](get-places-filters.md).
 | `type` | Status | Title | Condition |
 | --- | ---: | --- | --- |
 | `urn:travel-planner:problem:invalid-query` | 400 | Invalid query | This endpoint receives any query parameter. |
-| `urn:travel-planner:problem:not-found` | 404 | Place not found | The ID is malformed, unknown, private, draft, unpublished, deleted, or outside the public catalog. |
+| `urn:travel-planner:problem:not-acceptable` | 406 | Not acceptable | The request does not accept the JSON success representation. |
+| `urn:travel-planner:problem:not-found` | 404 | Place not found | The ID is malformed, unknown, private, draft, unpublished, inactive, deleted, or outside the public catalog. |
 | `urn:travel-planner:problem:catalog-unavailable` | 503 | Catalog unavailable | The catalog cannot be read. |
 | `urn:travel-planner:problem:internal-error` | 500 | Internal error | An unexpected failure prevents a valid response or a required catalog invariant is broken. |
 
 Every application error is RFC 9457 Problem Details with `type`, `title`,
-`status`, `detail`, and `instance`. A 400 also has a nonempty `errors` object
-keyed by the parsed query key, with a nonempty string array per key.
+`status`, `detail`, and `instance`, using `application/problem+json`. A 400
+uses `errors: { "query": [...] }`; do not echo supplied query keys or values.
 `status` equals the HTTP status. The 404 response is nondisclosing: it does not
-reveal whether a private or unpublished record exists. Do not return rejected
-raw values, exceptions, SQL, local paths, or secrets. The 500 detail is exactly
+reveal whether a private, draft, unpublished, inactive, or deleted record
+exists. Do not return rejected raw values, exceptions, SQL, local paths, or
+secrets. The 500 detail is exactly
 `An unexpected error occurred. Please try again later.`
 
 An empty but available catalog does not make an arbitrary place ID a success;
@@ -116,7 +122,9 @@ change planning eligibility.
 - Authentication: none.
 - Path: `placeId` is the case-sensitive source place ID. It is opaque; clients
   must not treat it as an array index or database UUID.
-- Headers: `Accept: application/json` recommended.
+- Headers: If `Accept` is absent, `*/*`, or permits `application/json`, return
+  JSON; if it excludes JSON, return 406 Problem Details before resolving the
+  place.
 - Query: none.
 - Body: none.
 - Any supplied query key is rejected with 400.
@@ -124,7 +132,7 @@ change planning eligibility.
 #### Processing
 
 Resolve exactly one currently public, published HCMC catalog record by its
-source ID. Private, draft, unpublished, deleted, and unknown IDs are
+source ID. Private, draft, unpublished, inactive, deleted, and unknown IDs are
 indistinguishable to the caller. Read the record, its menu items, photos, and
 source metadata from one coherent catalog view.
 
@@ -205,7 +213,7 @@ follow their documented nullability. Coordinates are always present.
 #### Error statuses
 
 - Any query parameter: `400 invalid-query`.
-- Unknown, malformed, private, draft, unpublished, or deleted place ID:
+- Unknown, malformed, private, draft, unpublished, inactive, or deleted place ID:
   `404 not-found`.
 - Catalog unavailable: `503 catalog-unavailable`.
 - Unexpected failure or broken required invariant: `500 internal-error`.
@@ -229,7 +237,7 @@ defined. A retry may return changed catalog content after a publication.
    schema; internal UUIDs are absent.
 2. A public but planning-incomplete record returns 200 with eligibility
    reasons, null/empty fields as specified, and remains non-plannable.
-3. Unknown, malformed, private, draft, unpublished, and deleted IDs all return
+3. Unknown, malformed, private, draft, unpublished, inactive, and deleted IDs all return
    the same nondisclosing 404 problem type/status.
 4. Opening-hours tests cover closed day, multiple periods, full-day 00:00–24:00,
    overnight close through 26:00, missing and invalid hours.
@@ -238,8 +246,9 @@ defined. A retry may return changed catalog content after a publication.
    to form a partial menu.
 6. Photo tests cover no photos, ordered photos, required attribution/license,
    and no effect on planning eligibility.
-7. Any query key returns 400; catalog unavailability returns 503; unexpected
-   failure returns safe 500.
+7. Any query key returns 400 with a generic `query` error key; unsupported
+   Accept returns 406; catalog unavailability returns 503; unexpected failure
+   returns safe 500.
 8. Responses use the documented media type and no-store header and do not leak
    private catalog records or implementation details.
 

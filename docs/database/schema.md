@@ -383,7 +383,7 @@ require explicit Application validation and do not provide database FK enforceme
 | opening_hours_note | text? | Optional advisory source note |
 | interests | text[] | Source tags; empty array allowed |
 | sources | jsonb | Nonempty source objects: url and covers array |
-| publication_state | text | published / draft / private / inactive |
+| publication_state | text | published / draft / private / inactive; F1 excludes inactive from public results |
 | planning_restricted | boolean | Default false; can only narrow eligibility |
 | menu_data_state | text | valid / missing / invalid |
 | created_at | timestamptz | `BaseEntity` creation time |
@@ -404,9 +404,12 @@ weekday keys. [] is known closed; null is missing/unusable weekly data, never
 implicitly closed. Keep multiple periods and extended closing strings intact.
 The importer validates keys, time syntax, ranges, ordering and nonoverlap.
 Application time logic converts to minutes: Saturday 17:00-26:00 is 1020..1560;
-Sunday 01:00 is minute 1500 relative to Saturday. Use previous-day carry-over,
-half-open complete coverage and never bridge a lunch closure. Do not promise
-arbitrary multi-day spans; importer-supported upper bounds need review before code.
+Sunday 01:00 is minute 1500 relative to Saturday. Use previous-day carry-over
+and half-open periods. F1 availability-window search matches any positive
+overlap with a weekly opening period and has no product-level maximum window
+duration; evaluate the recurring weekly schedule without expanding every date.
+F6 still requires complete continuous coverage for each actual stop and must
+never bridge a lunch closure.
 
 sources stores the original url/covers structure. At least one usable source is
 required for import acceptance; URLs do not guarantee current real-world accuracy.

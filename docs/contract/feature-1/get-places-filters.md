@@ -1,10 +1,11 @@
 # Feature 1 API contract — `GET /places/filters`
 
-Status: proposed for team review; not a claim of implemented behavior.
+Status: reviewed PA3 target contract; implementation and tests remain pending.
 
-This file defines exactly one endpoint. The F1 contracts are proposed as a
-coordinated API surface. Until the team approves them and implementation is
-updated, the existing PA#2 endpoint contract remains the implemented behavior.
+This file defines exactly one endpoint. F1 replaces the PA#2 assignment
+behavior at the same routes for the PA3 target API; no `/v2` route is planned.
+Keep the PA#2 tag and submitted snapshot unchanged. The current implementation
+still follows PA#2 until its coordinated implementation and tests are updated.
 
 ## 1. Conventions
 
@@ -12,6 +13,9 @@ updated, the existing PA#2 endpoint contract remains the implemented behavior.
 - Property names and filter values are case-sensitive.
 - Successful responses use `application/json`; application errors use
   `application/problem+json`.
+- Evaluate `Accept` before catalog access. If it is absent, `*/*`, or permits
+  `application/json`, return JSON; if it excludes JSON, return 406 Problem
+  Details.
 - Responses use `Cache-Control: no-store`.
 - This is a public, anonymous, read-only endpoint. No session, role, group,
   authorization header or API key is required.
@@ -23,13 +27,14 @@ updated, the existing PA#2 endpoint contract remains the implemented behavior.
 | `type` | Status | Title | Condition |
 | --- | ---: | --- | --- |
 | `urn:travel-planner:problem:invalid-query` | 400 | Invalid query | A query parameter is supplied; this endpoint accepts none. |
+| `urn:travel-planner:problem:not-acceptable` | 406 | Not acceptable | The request does not accept the JSON success representation. |
 | `urn:travel-planner:problem:catalog-unavailable` | 503 | Catalog unavailable | The catalog cannot be read. |
 | `urn:travel-planner:problem:internal-error` | 500 | Internal error | An unexpected failure prevents a valid response or the catalog violates a required invariant. |
 
 Every application error is RFC 9457 Problem Details with `type`, `title`,
-`status`, `detail`, and `instance`. A 400 also contains a nonempty `errors`
-object keyed by the exposed query key; each value is a nonempty array of
-messages. The response body's `status` equals the HTTP status. Errors do not
+`status`, `detail`, and `instance`, using `application/problem+json`. A 400
+contains `errors: { "query": [...] }`; do not echo the supplied query key or
+value. The response body's `status` equals the HTTP status. Errors do not
 include rejected raw values, exception details, SQL, file paths or secrets.
 The 500 detail is `An unexpected error occurred. Please try again later.`
 
@@ -58,7 +63,9 @@ integers 1–4, with labels describing the dataset's approximate spending bands.
 #### Request
 
 - Authentication: none.
-- Headers: `Accept: application/json` recommended.
+- Headers: If `Accept` is absent, `*/*`, or permits `application/json`, return
+  JSON; if it excludes JSON, return 406 Problem Details before reading the
+  catalog.
 - Query: none.
 - Body: none.
 - Any query key, including an empty key, is rejected with 400. Repeated and
@@ -66,7 +73,8 @@ integers 1–4, with labels describing the dataset's approximate spending bands.
 
 #### Processing
 
-Read one coherent view of the currently published public HCMC catalog.
+Read one coherent view of the currently published public HCMC catalog;
+exclude private, draft, unpublished, inactive, and deleted records.
 Categories and districts contain the distinct values present in public
 records, including records that are not planning-eligible but remain publicly
 browsable. Categories and districts are sorted by ordinal value. Price levels

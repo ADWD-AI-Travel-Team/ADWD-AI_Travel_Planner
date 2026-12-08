@@ -1,13 +1,13 @@
 # Feature 1 API contract — `GET /places`
 
-Status: proposed for team review; not a claim of implemented behavior.
+Status: reviewed PA3 target contract; implementation and tests remain pending.
 
-This file defines exactly one endpoint. It proposes the F1 behavior for
-`GET /places` and is intended to supersede the PA#2 behavior at the same path
-after review, approval, and coordinated implementation/test changes. Until
-then, [`the PA#2 contract`](../get-places.md) remains the current documented
-behavior. Do not treat this proposal as evidence that the route already uses
-the F1 dataset or response.
+This file defines exactly one endpoint. F1 replaces the PA#2 assignment
+behavior at the same path for the PA3 target API; no `/v2` route is introduced
+because PA#2 was not released as a production API. Keep the PA#2 tag and
+submitted snapshot unchanged. The current implementation still follows PA#2
+until its coordinated implementation and tests are updated; this contract is
+not evidence that F1 behavior is already running.
 
 The matching option endpoint is
 [`GET /places/filters`](get-places-filters.md); the detail endpoint is
@@ -42,15 +42,22 @@ are the source identities represented by the public API.
 | `type` | Status | Title | Condition |
 | --- | ---: | --- | --- |
 | `urn:travel-planner:problem:invalid-query` | 400 | Invalid query | A key, occurrence, syntax, range, enum, or interval rule fails. |
+| `urn:travel-planner:problem:not-acceptable` | 406 | Not acceptable | The request does not accept the JSON success representation. |
 | `urn:travel-planner:problem:catalog-unavailable` | 503 | Catalog unavailable | The catalog cannot be read. |
 | `urn:travel-planner:problem:internal-error` | 500 | Internal error | An unexpected failure prevents a valid response or a required catalog invariant is broken. |
 
 Every application error is RFC 9457 Problem Details with `type`, `title`,
-`status`, `detail`, and `instance`. A 400 also has a nonempty `errors` object
-keyed by the parsed query key; each value is a nonempty array of messages.
-`status` equals the HTTP response status. Do not echo rejected values or
-include exceptions, SQL, local paths, or secrets. The 500 detail is exactly
-`An unexpected error occurred. Please try again later.`
+`status`, `detail`, and `instance`, using `application/problem+json`. A 400
+also has a nonempty `errors` object. For recognized query parameters, use the
+canonical parameter name as the key. Group unknown query parameters under the
+fixed key `query`; never echo client-supplied unknown keys or rejected values.
+Each value is a nonempty array of messages. `status` equals the HTTP response
+status. Do not include exceptions, SQL, local paths, or secrets. The 500
+detail is exactly `An unexpected error occurred. Please try again later.`
+
+Evaluate `Accept` before query validation or catalog access. If it is absent,
+`*/*`, or permits `application/json`, success uses `application/json`. If it
+excludes JSON, return 406 Problem Details.
 
 An available empty catalog is a valid 200. An unavailable catalog is 503,
 not an empty success.
@@ -75,6 +82,12 @@ The proposed reason codes are:
 - `missing-required-data`
 - `planning-restricted`
 
+`missing-required-data` covers a missing or invalid indoor/outdoor
+classification. Missing `priceLevel`, `typicalDurationMin`, or an empty
+`interests` array alone does not make a place ineligible. A missing or invalid
+ticket/admission price and an incomplete or invalid menu use their specific
+reason codes above.
+
 This is explanatory public catalog metadata, not an authorization token.
 F4/F7 must independently enforce eligibility on the server, and F6 must
 recheck current data at Save.
@@ -91,10 +104,10 @@ recheck current data at Save.
 | `district` | string | Exact legacy district label from the dataset. |
 | `address` | string | Public address. |
 | `description` | string | Public short description. |
-| `priceLevel` | integer or null | 1–4; null when missing from a public incomplete record. |
-| `ticketPriceVnd` | integer or null | Nonnegative planning estimate; null when missing. |
-| `indoorOutdoor` | string or null | `indoor` or `outdoor`; null only for incomplete public data. |
-| `typicalDurationMin` | integer or null | Positive estimated duration, when available. |
+| `priceLevel` | integer or null | 1–4; null when unavailable; does not by itself affect planning eligibility. |
+| `ticketPriceVnd` | integer or null | Nonnegative planning estimate; null when missing or invalid. |
+| `indoorOutdoor` | string or null | `indoor` or `outdoor`; null when missing or invalid in a public incomplete record, which is then planning-ineligible. |
+| `typicalDurationMin` | integer or null | Positive advisory estimate, when available; null does not by itself affect planning eligibility. |
 | `thumbnail` | `Photo` or null | First usable photo in display order; absent photo does not affect eligibility. |
 | `planningEligibility` | `PlanningEligibility` | Required; never inferred by the client. |
 
@@ -109,7 +122,8 @@ an invented URL.
 #### Request
 
 - Authentication: none.
-- Headers: `Accept: application/json` recommended.
+- Headers: If `Accept` is absent, `*/*`, or permits `application/json`, return
+  JSON; if it excludes JSON, return 406 Problem Details.
 - Body: none.
 - Query keys are optional; defaults apply only when the key is absent.
 
@@ -120,7 +134,7 @@ an invented URL.
 | `category` | Exact current category code | No filter | See `GET /places/filters`; values are case-sensitive. |
 | `district` | Exact current district value | No filter | See `GET /places/filters`; no aliases or normalization. |
 | `priceLevel` | ASCII digits, integer 1–4 | No filter | Matches the stored level exactly. |
-| `planningEligible` | Exactly `true` or `false` | No eligibility filter | `true` returns eligible places only; `false` returns ineligible public places only. |
+| `planningEligible` | Exactly `true` | No eligibility filter | `true` returns eligible places only. `false` is invalid; omit the key to include all public records. |
 | `visitStart` | `YYYY-MM-DDTHH:mm+07:00` | No time filter | Must be supplied together with `visitEnd`. |
 | `visitEnd` | `YYYY-MM-DDTHH:mm+07:00` | No time filter | Must be later than `visitStart`. |
 
@@ -130,21 +144,28 @@ UTC `Z`, invalid calendar dates, seconds, and surrounding whitespace are not
 accepted. The interval is half-open `[visitStart, visitEnd)`. The contract
 does not impose a maximum interval duration.
 
-The time filter matches a place only when verified opening hours cover the
-entire requested interval continuously. It does not bridge a closed gap.
-Overnight hours belong to the day on which they open: a Saturday interval
-17:00–26:00 includes Sunday 01:00 and excludes Sunday 02:00. A visit ending
-exactly at closing time is allowed; a visit starting at closing time is not.
-When a visit interval is supplied, records with missing/invalid hours cannot
-match it. Without a time filter, publicly browsable incomplete records remain
-visible and carry their eligibility reasons.
+`visitStart` and `visitEnd` define an availability search window, not the
+duration of a planned stop. The window is half-open. A place matches when at
+least one valid opening period overlaps a positive duration of the window; it
+need not remain open continuously throughout the window, and a closed gap in
+the window does not prevent a match. An opening period that ends exactly at
+`visitStart`, or begins exactly at `visitEnd`, does not overlap. Overnight
+hours belong to the day on which they open: Saturday 17:00–26:00 overlaps a
+Sunday 01:00–03:00 window, but not a window beginning at Sunday 02:00.
+There is no product-level maximum window duration. When a window is supplied,
+records with missing/invalid hours cannot match it. Without a window,
+publicly browsable incomplete records remain visible with their eligibility
+reasons. F4/F6 must validate the exact scheduled stop separately; a match here
+does not guarantee that the place is open for the entire planned visit.
 
 The parsed query collection is validated before catalog access. Every known
 key may occur at most once. Unknown keys, empty values, invalid values, and
 repeated keys are rejected; values are not trimmed, case-folded or defaulted.
-Report all invalid parsed key groups in one 400. Do not decode keys or values
-a second time. Framework/server rejection before routing is outside this
-application contract.
+Report all invalid parsed key groups in one 400, using canonical keys for
+known parameters and one fixed `query` key for unknown parameters. Do not echo
+unknown key names or rejected values. Do not decode keys or values a second
+time. Framework/server rejection before routing is outside this application
+contract.
 
 `category`, `district`, and `priceLevel` filters combine using AND. `page` and
 `pageSize` do not affect the filtered total. Changing a filter resets the
@@ -155,12 +176,12 @@ handling of an explicitly requested page.
 
 1. Read one coherent catalog snapshot.
 2. Select public, published HCMC records; exclude private, draft, unpublished,
-   and deleted records.
+   inactive, and deleted records.
 3. Preserve public records whose planning data is incomplete when their public
    summary fields remain renderable. Attach `planningEligibility`; never mark
    a record eligible merely because an internal flag says so.
-4. Apply supplied category, district, price level, eligibility, and full
-   opening-interval filters using exact values and AND semantics.
+4. Apply supplied category, district, price level, eligibility, and
+   availability-window overlap filters using exact values and AND semantics.
 5. Calculate `totalItems` after all filters and before pagination.
 6. Sort by source place ID in ordinal ascending order (`p001`, `p002`, ...).
    Do not sort by internal UUID, display name, culture-specific collation, or
@@ -168,8 +189,10 @@ handling of an explicitly requested page.
 7. Apply offset pagination and return metadata from the same snapshot.
 
 Planning eligibility requires usable weekly opening hours, a present
-nonnegative ticket/admission price, all required supported place data, and at
-least one valid linked menu item. A valid zero-priced item qualifies.
+nonnegative ticket/admission price, a valid indoor/outdoor classification, and
+a complete valid linked menu set with at least one item. A valid zero-priced
+item qualifies. `priceLevel`, `typicalDurationMin`, and place-interest tags
+are optional/advisory and do not by themselves determine eligibility.
 Attractions may have one valid item; do not pad or truncate supplied menus.
 For categories with PO-specified 3–8 menu items, return the supplied set.
 Ticket prices are planning estimates; a ticket already represented by a menu
@@ -240,14 +263,15 @@ GET is read-only and safe to repeat. No `Idempotency-Key`, replay header,
 ETag, or snapshot token is defined. Clients may retry transport failures and
 503/500 with bounded backoff; a 400 requires correcting the query first.
 
-## 5. Compatibility and approval
+## 5. PA2 baseline and PA3 target
 
-The current PA#2 contract at `/places` uses numeric IDs and a smaller category,
-district, and response schema. This F1 proposal intentionally changes those
-semantics to source string IDs and the shared catalog. It becomes authoritative
-only after explicit review, approval, and coordinated implementation/test
-updates. At that point, update the root README and historical PA#2 references
-so they distinguish the submitted PA#2 contract from the current F1 API.
+The PA#2 contract at `/places` uses numeric IDs and a smaller category,
+district, and response schema. PA#2 was an assignment milestone, not a
+production API with clients that require compatibility. F1 is the PA3 target
+for the same `/places` route and intentionally changes those semantics to
+source string IDs and the shared catalog; no `/v2/places` route is planned.
+Preserve the PA#2 tag and submitted snapshot unchanged. The implementation and
+tests still need coordinated updates before this target behavior is live.
 
 ## 6. Acceptance / contract-test matrix
 
@@ -255,11 +279,12 @@ so they distinguish the submitted PA#2 contract from the current F1 API.
 2. Category, district, price level, and `planningEligible` each filter exactly;
    combined filters use AND and totals describe the filtered set.
 3. Default browsing includes renderable public incomplete records with
-   `planningEligibility`; `planningEligible=true` excludes them.
-4. Place missing hours fails a supplied visit interval; it remains visible
-   without that filter.
-5. Test weekday hours, split hours, end-at-close, start-at-close, overnight
-   previous-day carry-over, and an interval crossing a closed gap.
+   `planningEligibility`; `planningEligible=true` excludes them, while
+   `planningEligible=false` returns 400.
+4. A window matches if any verified opening period overlaps it; missing or
+   invalid hours do not match. Test partial overlaps, closed gaps, exact
+   boundaries, overnight carry-over, and multi-day windows.
+5. Inactive records are absent from list results and totalItems.
 6. Test category/district exact values, price levels 1–4, unknown keys,
    duplicate keys, empty values, invalid numeric syntax, and invalid intervals.
 7. Test page boundaries, empty result, beyond-last-page, totals, and numeric
@@ -269,24 +294,21 @@ so they distinguish the submitted PA#2 contract from the current F1 API.
 9. Catalog read failure returns 503; unexpected/invariant failure returns safe
    500; invalid query does not access the catalog.
 10. Every application response has the documented media type, no-store
-    header, and no internal UUID, private data, stack trace, or secret.
+    header, and no internal UUID, private data, stack trace, or secret. Test
+    JSON-acceptable and unsupported Accept headers, including 406.
 
 These are planned cases; this contract does not claim that they are implemented
 or tested.
 
-## 7. Decisions to confirm before approval
+## 7. Decisions recorded for implementation
 
-1. The F1 spec requires “required supported place data” but does not enumerate
-   every field that makes an otherwise complete record planning-ineligible.
-   Confirm whether `indoorOutdoor`, `typicalDurationMin`, `priceLevel`, and
-   place-interest tags are required for planning, or whether the explicit
-   hours/admission/menu checks are sufficient.
-2. This proposal defines `planningEligible=false` as an ineligible-only filter.
-   Confirm that the UI needs this symmetric filter; otherwise remove it before
-   approval.
-3. This proposal places no maximum duration on a visit interval. Confirm that
-   the API should accept any valid increasing HCMC-local interval or set a
-   documented bound.
-4. Reconcile all response nullability and fields with the approved F1 schema
-   before implementation. Internal UUID primary keys remain private; the
-   public source IDs remain the stable API identity.
+The F1 target uses same-route replacement of the PA#2 assignment API, any
+opening-window overlap with no product-level maximum, hidden `inactive`
+records, canonical known query-error keys plus generic `query` for unknown or
+disallowed keys, and `planningEligible=true` as the only eligibility filter.
+Planning requires usable hours, nonnegative admission/ticket price, a complete
+valid menu, and known indoor/outdoor classification. Price level, typical
+duration and interest tags remain optional/advisory. `priceLevels` uses
+`{value,label}` objects; photos are optional and remain empty until a licensed
+source is approved; unsupported JSON `Accept` returns 406 Problem Details.
+These decisions do not claim implementation or test completion.
