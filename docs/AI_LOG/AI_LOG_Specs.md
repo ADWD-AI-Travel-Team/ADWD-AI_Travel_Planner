@@ -1,5 +1,31 @@
 # AI-LOG — Feature specifications
 
+## 2026-12-08 — Profile and personal-place API hooks
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Part of the work:** Connected the member profile and personal-place pages to the existing Feature 2 APIs.
+- **Task given:** “Add hooks for profile, Want to go, Visited . And integrate it in frontend”.
+- **Sources read:** `MeController`, `PlaceController`, the profile/place response contracts, pagination response type, current profile and My places pages, and Axios client configuration.
+- **What the assistant produced:** Added typed API methods and `useProfile`, `useWantToGo`, and `useVisitedPlaces` hooks. The profile page now loads profile data and saves interests; My places loads paginated saved and visited entries, removes want-to-go entries, and saves ratings for visited places.
+- **Changed:** Replaced sample profile/place data and simulated save/remove/rating behavior with API-backed data and operations. Preserved `page` and `pageSize` query key casing because the backend validates those names exactly. The want-to-go hook also exposes an add operation for callers with a place ID; the current My places page has no place-browsing UI to initiate that action.
+- **Human decision:** The user stated that the implementation was accepted and asked for the acceptance to be recorded.
+- **Validation:** Frontend production build passed. Frontend lint completed with one existing `react(only-export-components)` warning in `PrototypeStateContext.tsx`. No live browser-to-backend request or backend test suite was run.
+- **Evidence:** `src/WebFrontend/src/apis/member.ts`, `src/WebFrontend/src/apis/errors.ts`, `src/WebFrontend/src/apis/apiClient.ts`, `src/WebFrontend/src/hooks/useProfile.ts`, `src/WebFrontend/src/hooks/useWantToGo.ts`, `src/WebFrontend/src/hooks/useVisitedPlaces.ts`, `src/WebFrontend/src/pages/ProfilePage.tsx`, and `src/WebFrontend/src/pages/MyPlacesPage.tsx`.
+- **Led to rules-file line:** none.
+
+## 2026-12-08 — Cookie-based frontend authentication and API proxy
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Part of the work:** Connected the React sign-in, sign-up, and sign-out flows to the Feature 2 session API and protected member pages.
+- **Task given:** “Write AuthContext, and Connect to Signin,singout,signup, add protecting page filter.” Follow-up clarified that authentication uses a session cookie and CSRF token, and asked for the backend URL in `.env` to configure the Vite proxy.
+- **Sources read:** Frontend auth forms and routes, `AuthController`, `MeController`, the auth and profile response contracts, Vite configuration, and ASP.NET Core launch settings.
+- **What the assistant produced:** Added an Axios client that sends credentials and obtains/caches `/auth/csrf` request tokens for state-changing requests; auth API calls for registration, sign-in, sign-out, and session restoration; an `AuthProvider`; and route guards for `/profile` and `/my-places` that preserve the originally requested route through sign-in.
+- **Human decision:** The user said the implementation was accepted with a few changes. The user specifically asked that Vite read `VITE_API_BASE_URL` from the frontend environment as the proxy target. The observed local value is `https://localhost:7204`.
+- **Changed:** Browser requests now use the same-origin `/api` path, which Vite proxies to the URL from `VITE_API_BASE_URL`. The ASP.NET Core launch profiles set the allowed development frontend origin to `http://localhost:5173`. The `.env` value remains a local, ignored setting.
+- **Validation:** Frontend production build passed. Frontend lint completed with one existing `react(only-export-components)` warning in `PrototypeStateContext.tsx`. Launch settings JSON parsed successfully. No live browser-to-backend authentication test or backend test suite was run.
+- **Evidence:** `src/WebFrontend/src/apis/apiClient.ts`, `src/WebFrontend/src/apis/auth.ts`, `src/WebFrontend/src/contexts/AuthContext.tsx`, `src/WebFrontend/src/contexts/auth-context.ts`, `src/WebFrontend/src/contexts/useAuth.ts`, `src/WebFrontend/src/components/AuthForm.tsx`, `src/WebFrontend/src/components/SignOutButton.tsx`, `src/WebFrontend/src/App.tsx`, `src/WebFrontend/vite.config.ts`, and `src/WebApi/Properties/launchSettings.json`.
+- **Led to rules-file line:** none.
+
 ## 2026-12-07 — Sign-in visual reference acceptance
 
 - **Tool / model:** Copilot SDK / VS Code coding assistant.

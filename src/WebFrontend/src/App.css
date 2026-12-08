@@ -421,12 +421,19 @@
   gap: 6px;
   min-height: 36px;
   padding: 6px 14px;
+  border: 0;
   border-radius: 8px;
   background: var(--color-surface-container-lowest);
   color: var(--color-primary);
   font-size: 14px;
   font-weight: 600;
   text-decoration: none;
+  cursor: pointer;
+}
+
+.profile-signout:disabled {
+  cursor: wait;
+  opacity: 0.7;
 }
 
 .profile-signout:hover {

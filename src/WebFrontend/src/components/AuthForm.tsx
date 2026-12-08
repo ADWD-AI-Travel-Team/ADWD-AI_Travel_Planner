@@ -1,8 +1,8 @@
 import { useState, type FormEvent } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { getPrototypeAuthMessage } from '../apis/auth'
+import { useLocation, useNavigate } from 'react-router-dom'
+import { getApiErrorMessage } from '../apis/errors'
+import { useAuth } from '../contexts/useAuth'
 import { usePasswordVisibility } from '../hooks/usePasswordVisibility'
-import { authPrototypeDisclaimer } from '../utils/authCopy'
 
 type AuthFormProps = {
   mode: 'sign-in' | 'sign-up'
@@ -13,20 +13,25 @@ type FormErrors = Partial<Record<SignUpField, string>>
 
 export function AuthForm({ mode }: AuthFormProps) {
   const navigate = useNavigate()
+  const location = useLocation()
+  const { signIn, signUp } = useAuth()
   const [showPassword, togglePasswordVisibility] = usePasswordVisibility()
   const [message, setMessage] = useState('')
   const [fieldErrors, setFieldErrors] = useState<FormErrors>({})
+  const [isSubmitting, setIsSubmitting] = useState(false)
   const isCreatingAccount = mode === 'sign-up'
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setFieldErrors({})
+    setMessage('')
+
+    const formData = new FormData(event.currentTarget)
+    const displayName = String(formData.get('displayName') ?? '').trim()
+    const email = String(formData.get('email') ?? '').trim()
+    const password = String(formData.get('password') ?? '')
 
     if (isCreatingAccount) {
-      const formData = new FormData(event.currentTarget)
-      const displayName = String(formData.get('displayName') ?? '').trim()
-      const email = String(formData.get('email') ?? '').trim()
-      const password = String(formData.get('password') ?? '')
       const errors: FormErrors = {}
 
       if (displayName.length < 1 || displayName.length > 100) {
@@ -52,12 +57,34 @@ export function AuthForm({ mode }: AuthFormProps) {
 
       if (Object.keys(errors).length > 0) {
         setFieldErrors(errors)
-        setMessage('')
         return
       }
     }
 
-    setMessage(getPrototypeAuthMessage())
+    setIsSubmitting(true)
+    try {
+      if (isCreatingAccount) {
+        await signUp({ displayName, email, password })
+      } else {
+        await signIn({ email, password })
+      }
+
+      const state = location.state as {
+        from?: { pathname?: string; search?: string; hash?: string }
+      } | null
+      const from = state?.from
+      const destination = from?.pathname
+        ? `${from.pathname}${from.search ?? ''}${from.hash ?? ''}`
+        : '/profile'
+      navigate(destination, { replace: true })
+    } catch (requestError) {
+      setMessage(getApiErrorMessage(
+        requestError,
+        isCreatingAccount ? 'Could not create your account.' : 'Could not sign in.',
+      ))
+    } finally {
+      setIsSubmitting(false)
+    }
   }
 
   return (
@@ -65,10 +92,10 @@ export function AuthForm({ mode }: AuthFormProps) {
       <h1>{isCreatingAccount ? 'Create an account' : 'Sign in'}</h1>
       <p className="intro">
         {isCreatingAccount
-          ? 'Preview account registration for AI Travel Planner. Public Places browsing works without an account.'
-          : 'Sign in to preview your traveler workspace. Public Places browsing remains available without signing in.'}
+          ? 'Create your account to personalize your travel experience. Public Places browsing works without an account.'
+          : 'Sign in to access your traveler workspace. Public Places browsing remains available without signing in.'}
       </p>
-      <form onSubmit={handleSubmit} noValidate={isCreatingAccount}>
+      <form onSubmit={handleSubmit} noValidate={isCreatingAccount} aria-busy={isSubmitting}>
         {isCreatingAccount && (
           <label className="field">
             <span>Display name</span>
@@ -146,8 +173,10 @@ export function AuthForm({ mode }: AuthFormProps) {
             </span>
           )}
         </label>
-        <button className="submit-button" type="submit">{isCreatingAccount ? 'Sign up' : 'Sign in'}</button>
-        {message && <p className="form-message" role="status">{message}</p>}
+        <button className="submit-button" type="submit" disabled={isSubmitting}>
+          {isSubmitting ? 'Please wait…' : isCreatingAccount ? 'Sign up' : 'Sign in'}
+        </button>
+        {message && <p className="form-message" role="alert">{message}</p>}
       </form>
       <div className="card-footer">
         <p>{isCreatingAccount ? 'Already have an account?' : 'New to AI Travel Planner?'}{' '}
@@ -162,11 +191,7 @@ export function AuthForm({ mode }: AuthFormProps) {
             {isCreatingAccount ? 'Sign in' : 'Create an account'}
           </button>
         </p>
-        <small>
-          {isCreatingAccount
-            ? 'Interface prototype only — does not create real accounts or sessions.'
-            : authPrototypeDisclaimer}
-        </small>
+        <small>Your session is managed securely by the backend.</small>
       </div>
     </div>
   )
