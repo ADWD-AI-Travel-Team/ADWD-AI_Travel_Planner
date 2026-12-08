@@ -576,3 +576,34 @@
 - **Evidence:** The new Feature 1 implementation plan and the referenced F1
   specification/contracts. The plan was checked for milestone/other-feature
   framing and trailing whitespace.
+
+## 2026-12-08 - Write Feature 1 HTTP contract tests
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Part of the work:** Test-first HTTP contract coverage for Feature 1 places.
+- **Task given:** Add contract tests for the three reviewed F1 places endpoints
+  before beginning endpoint implementation.
+- **Sources read:** The three F1 endpoint contracts, existing Places HTTP test
+  host and fake catalog, current Places domain model, and existing HTTP
+  contract tests.
+- **What the assistant produced:** Added
+  `tests/AITravelPlanner.ContractTests/Feature1PlacesHttpContractTests.cs`.
+  The tests cover the F1 list, filter-options, and detail response contracts;
+  source IDs; public incomplete records and planning eligibility; filtering
+  and pagination; nondisclosing detail 404s; query errors; Accept handling;
+  cache/media-type headers; and catalog-read failures.
+- **Changed:** Fixed a compile-time xUnit attribute conflict by retaining
+  `[Theory]` on the parameterized test. The targeted test project compiled and
+  ran 18 F1 cases; all 18 currently fail against the existing PA2-shaped
+  implementation, so this is red test-first evidence, not a passing
+  implementation result.
+- **Not changed:** No endpoint or domain implementation, existing test,
+  database migration, live database, or dataset was changed. Opening-window
+  overlap and boundary cases are deferred: the current fake/domain seam only
+  exposes placeholder string hours and cannot represent the contract's weekly
+  hours object without inventing a storage format. The long-window request
+  test checks acceptance of a multi-day query against an empty catalog; it
+  does not claim overlap behavior is tested.
+- **Evidence:** The new test class and the targeted
+  `dotnet test` run filtered to `Feature1PlacesHttpContractTests` (18 failed,
+  0 passed). No implementation or full-suite result is claimed.
