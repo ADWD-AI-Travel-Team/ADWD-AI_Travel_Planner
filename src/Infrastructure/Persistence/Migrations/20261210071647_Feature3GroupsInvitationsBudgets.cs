@@ -8,6 +8,11 @@ namespace AITravelPlanner.Infrastructure.Persistence.Migrations
     /// <inheritdoc />
     public partial class Feature3GroupsInvitationsBudgets : Migration
     {
+        private static readonly string[] ReceiptScopeColumns =
+            ["account_id", "operation_scope", "idempotency_key"];
+        private static readonly string[] GroupCreatedAtColumns =
+            ["created_at", "group_id"];
+
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
@@ -146,13 +151,13 @@ namespace AITravelPlanner.Infrastructure.Persistence.Migrations
             migrationBuilder.CreateIndex(
                 name: "ux_group_mutation_receipts_scope_key",
                 table: "group_mutation_receipts",
-                columns: new[] { "account_id", "operation_scope", "idempotency_key" },
+                columns: ReceiptScopeColumns,
                 unique: true);
 
             migrationBuilder.CreateIndex(
                 name: "IX_groups_created_at_group_id",
                 table: "groups",
-                columns: new[] { "created_at", "group_id" });
+                columns: GroupCreatedAtColumns);
 
             migrationBuilder.CreateIndex(
                 name: "IX_groups_creator_account_id",

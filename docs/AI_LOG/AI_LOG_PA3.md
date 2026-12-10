@@ -205,6 +205,47 @@
   and the updated F3 contract documentation.
 - **Led to rules-file line:** none.
 
+## 2026-12-10 - Connect Feature 3 frontend to the API
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Part of the work:** Phase 5 frontend integration for Feature 3.
+- **Task given:** Replace the F3 sample-only screens with typed API calls,
+  safe idempotency handling, fragment invitation delivery, loading/error
+  states, and server-derived group/budget information.
+- **Sources read:** The F3 specification/contracts, revised implementation
+  plan, existing frontend API client/auth context, and the three existing F3
+  preview pages.
+- **Human decision recorded:** Keep invitation preview public and CSRF-free;
+  require authentication only for explicit acceptance. Preserve a single
+  idempotency key for retries of the same semantic action.
+- **What the assistant produced:** Added typed F3 API functions; replaced
+  sample arrays/local mutations in the groups and detail pages; connected
+  create/list/detail, active-group selection, total/cap updates, invitation
+  create/rotate/revoke, preview, and explicit accept; changed invitation
+  routing to a fragment; added loading, retry, stale-revision, permission,
+  and unavailable-link states; and added a CSRF opt-out only for public
+  invitation preview.
+- **Changed:** Added `src/WebFrontend/src/apis/groups.ts`, updated
+  `App.tsx`, `apiClient.ts`, and the three F3 pages. Added a development-only
+  antiforgery cookie policy so the HTTP localhost backend can issue CSRF
+  tokens while Production retains `Secure` cookies.
+- **Rejected:** No sample-only success states, local fake group writes,
+  account-supplied identity, plaintext token in the route/query/analytics,
+  or CSRF bypass for mutations was retained.
+- **Not changed:** F4/F7/F6 runtime integration remains deferred. No
+  migration was applied during frontend work.
+- **Validation:** Frontend build passed. Frontend lint passed with one
+  pre-existing Fast Refresh warning in `PrototypeStateContext.tsx`. Full .NET
+  tests passed 160 contract tests and 4 architecture tests. Release solution
+  build passed with 0 errors. Backend health, frontend routes, and the
+  CSRF endpoint through the Vite proxy returned 200; the protected profile
+  proxy returned the expected 401 without a session. All development servers
+  were stopped after verification.
+- **Evidence:** `groups.ts`, `App.tsx`, `apiClient.ts`, the three F3 pages,
+  frontend build/lint output, full .NET test/build output, and live local
+  health/proxy checks.
+- **Led to rules-file line:** none.
+
 ## 2026-12-03 — Five F10 feature specifications
 
 - **Tool / model:** Copilot SDK / VS Code coding assistant.

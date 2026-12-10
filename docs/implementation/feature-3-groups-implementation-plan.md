@@ -1,7 +1,8 @@
 # Feature 3 — Groups, Invitations, and Budgets Implementation Plan
 
-Status: proposed implementation sequence | Contract target: F3 reviewed API
-contracts | Implementation, migration, and tests are pending.
+Status: implementation in progress | Contract target: F3 reviewed API
+contracts | Phases 0–5 are implemented; PostgreSQL concurrency verification,
+final repository checks, and user-facing UI acceptance remain.
 
 This plan follows the F3 specification and endpoint contracts. It does not
 authorize applying migrations to a database. Resolve the review gates below
@@ -288,6 +289,8 @@ shape.
 **Gate:** Browser verification uses a test backend and demonstrates group
 create → own-cap setup → active selection → invitation preview → sign-in →
 explicit join → detail update, including expiry/revoke/full-group/error states.
+The API-backed frontend is implemented and builds; live browser acceptance is
+still required.
 
 ### Phase 6 — Full verification and completion
 
@@ -345,7 +348,7 @@ migration to any database without explicit approval.
 - [ ] All eleven F3 operations match the contracts and enforce session-based
   authorization.
 - [ ] Active group is session-scoped and does not mutate planning state.
-- [ ] F3 UI has no sample-only behavior and the invitation flow uses fragments.
+- [x] F3 UI has no sample-only behavior and the invitation flow uses fragments.
 - [ ] Repository and frontend checks pass; test/database limitations are
   reported accurately.
 - [ ] Schema docs, generated migration, contracts, and implementation agree.
