@@ -20,6 +20,7 @@ public sealed class ApiExceptionHandler(ILogger<ApiExceptionHandler> logger) : I
         logger.LogError(exception, "Unhandled API request failure.");
         httpContext.Response.StatusCode = StatusCodes.Status500InternalServerError;
         httpContext.Response.ContentType = "application/problem+json";
+        httpContext.Response.Headers.CacheControl = "no-store";
         var problem = new ProblemDetails
         {
             Type = "https://ai-travel.example/problems/internal",
@@ -28,6 +29,7 @@ public sealed class ApiExceptionHandler(ILogger<ApiExceptionHandler> logger) : I
             Detail = "An unexpected error occurred.",
             Instance = httpContext.Request.Path
         };
+        problem.Extensions["code"] = "internal-error";
         await httpContext.Response.WriteAsync(
             JsonSerializer.Serialize(problem, JsonSerializerOptions.Web),
             cancellationToken);

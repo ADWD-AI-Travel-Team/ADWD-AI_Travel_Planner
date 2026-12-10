@@ -4,9 +4,7 @@ import { defineConfig, loadEnv } from 'vite'
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => {
   const apiTarget = loadEnv(mode, process.cwd(), '').VITE_API_BASE_URL
-  if (!apiTarget) {
-    throw new Error('VITE_API_BASE_URL must be set to the backend URL.')
-  }
+    || 'http://localhost:5044'
 
   return {
     plugins: [react()],

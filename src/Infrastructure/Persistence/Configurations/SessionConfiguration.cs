@@ -26,5 +26,9 @@ public class SessionConfiguration : IEntityTypeConfiguration<Session>
             .WithMany(user => user.Sessions)
             .HasForeignKey(session => session.AccountId)
             .OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<TravelGroup>()
+            .WithMany()
+            .HasForeignKey(session => session.ActiveGroupId)
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }

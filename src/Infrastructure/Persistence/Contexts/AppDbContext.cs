@@ -29,6 +29,10 @@ public class AppDbContext : IdentityDbContext<User, IdentityRole<Guid>, Guid>
     public DbSet<WantToGo> WantToGo { get; set; } = null!;
     public DbSet<CheckIn> CheckIns { get; set; } = null!;
     public DbSet<Review> Reviews { get; set; } = null!;
+    public DbSet<TravelGroup> Groups { get; set; } = null!;
+    public DbSet<GroupMembership> GroupMemberships { get; set; } = null!;
+    public DbSet<GroupInvitation> GroupInvitations { get; set; } = null!;
+    public DbSet<GroupMutationReceipt> GroupMutationReceipts { get; set; } = null!;
 
     protected override void OnModelCreating(ModelBuilder builder)
     {

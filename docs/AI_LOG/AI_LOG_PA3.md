@@ -13,6 +13,239 @@
 - **Evidence:** `docs/ARCHITECTURE.md`, `docs/Specs/feature-4-agent-through-seven-tools.md`, `docs/Specs/feature-5-human-confirmations-and-private-drafts.md`, `docs/Specs/feature-6-backend-validator.md`, and `docs/Specs/feature-7-manual-planning.md`.
 - **Led to rules-file line:** none.
 
+## 2026-12-10 - Write Feature 3 HTTP contract tests
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Part of the work:** Test-first HTTP contract coverage for Feature 3 groups,
+  invitations, and budgets.
+- **Task given:** Read the reviewed F3 specification, API contracts, and
+  implementation plan, then add contract tests before implementing F3.
+- **Sources read:** The F3 specification, shared F3 API conventions, all 11
+  endpoint contracts, the F3 implementation plan, existing authentication
+  contract tests, and the existing `WebApplicationFactory` test-host pattern.
+- **Human decision recorded:** Use fake application ports and a fake
+  `IAuthService` for deterministic HTTP tests. Keep PostgreSQL-specific
+  concurrency and transaction tests deferred until an isolated database
+  strategy is approved.
+- **What the assistant produced:** Added 24 HTTP contract cases covering
+  authentication precedence for all protected routes, CSRF and Origin checks
+  for mutations, public invitation preview, invalid token format, malformed
+  JSON, unknown body properties and query parameters, nondisclosing unknown
+  invitation errors, and expected Problem Details/no-store response behavior.
+- **Changed:** Added
+  `tests/AITravelPlanner.ContractTests/Feature3GroupsHttpContractTests.cs`.
+- **Rejected:** No F3 controller, application service, persistence entity,
+  database migration, live database, deployment, or production credential was
+  introduced.
+- **Not changed:** No F3 implementation was added. The 24 tests are expected
+  to fail with `404` until the routes exist. No commit, push, or PR was created.
+- **Validation:** The test project compiled after adding the required
+  `System.Net.Http.Json` import. The targeted F3 test run reported 24 failed,
+  0 passed, and 24 total; every failure is the expected missing-route `404`,
+  not a test-compilation failure. `git diff --check` passed.
+- **Evidence:** `Feature3GroupsHttpContractTests.cs`, the F3 specification,
+  the F3 shared/endpoint contracts, and the F3 implementation plan.
+- **Led to rules-file line:** none.
+
+## 2026-12-10 - Narrow Feature 3 implementation scope
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Part of the work:** Scope correction for the Feature 3 implementation plan
+  and test-first work.
+- **Task given:** Remove cross-feature planning integration from the current
+  F3 implementation scope and keep the work focused on groups, invitations,
+  budgets, active selection, and their API/UI behavior.
+- **Sources read:** The F3 specification, F3 API contracts, the F3
+  implementation plan, and the existing F3 HTTP contract tests.
+- **Human decision recorded:** F4/F7/F6 integration is deferred until those
+  features have runtime implementations. F3 should complete its core
+  group-management behavior without creating fake planning integration or
+  claiming readiness/context validation has been verified across those
+  features.
+- **What the assistant produced:** Removed F4/F7/F6 integration from the F3
+  delivery phases, scope invariants, application-test requirements,
+  completion checklist, and commit boundaries. Retained a future-facing
+  statement that F3 can expose trusted group/budget context for later reuse.
+- **Changed:** Updated
+  `docs/implementation/feature-3-groups-implementation-plan.md`. The existing
+  F3 contract tests were not changed because they already cover the core F3
+  HTTP contracts and contain no planning-integration assertions.
+- **Rejected:** No fake F4/F7/F6 runtime behavior, planning-session creation,
+  `budget-not-configured` enforcement, or `planning-context-changed`
+  validation was added to F3.
+- **Not changed:** F3 API contracts and the 24 test cases remain unchanged.
+  No implementation, migration, database change, commit, push, or PR was
+  created.
+- **Validation:** `git diff --check` passed. The scope correction is
+  documentation-only; no tests were rerun because the test file did not change.
+- **Evidence:** The revised F3 implementation plan and the existing F3
+  specification/contracts/test suite.
+- **Led to rules-file line:** none.
+
+## 2026-12-10 - Implement Feature 3 persistence phase
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Part of the work:** Phase 2 domain and EF persistence for Feature 3.
+- **Task given:** Add the F3 persistence model, constraints, indexes,
+  session active-group relationship, model tests, and an additive migration
+  without applying it automatically.
+- **Sources read:** The F3 specification/contracts, the revised F3
+  implementation plan, the consolidated database schema, the current
+  `AppDbContext`, existing entity/configuration conventions, and the initial
+  EF migration/model snapshot.
+- **Human decision recorded:** Keep F3 persistence independent from F4/F7/F6
+  runtime integration. Generate and review the migration, but apply it only
+  after explicit database approval.
+- **What the assistant produced:** Added `TravelGroup`,
+  `GroupMembership`, `GroupInvitation`, and `GroupMutationReceipt`; EF
+  configurations and DbSets; restrictive `sessions.active_group_id` foreign
+  key behavior; check constraints for budget/revision values; unique token
+  hash and active-invitation indexes; the scoped idempotency receipt unique
+  index; two EF model tests; and the additive
+  `20261210071647_Feature3GroupsInvitationsBudgets` migration.
+- **Changed:** Added the F3 entities/configurations/migration and model tests,
+  updated `AppDbContext`, `SessionConfiguration`, and the EF model snapshot.
+  Restored `UserSecretsId` in the Web API project so EF can load the locally
+  configured database connection string for migration operations.
+- **Rejected:** No F4/F7/F6 planning persistence or fake integration was added.
+  No migration was applied as part of implementation; database application
+  occurred separately after explicit approval.
+- **Not changed:** No API endpoint or application service was implemented in
+  this phase. No plaintext invitation token is stored by the model. No commit,
+  push, or PR was created.
+- **Validation:** Two F3 persistence model tests passed. The full .NET suite
+  reported 4 architecture tests and 134 other contract tests passing; the 24
+  F3 HTTP tests remained the expected red tests because routes are not
+  implemented. The Release solution build succeeded with 0 errors. EF reported
+  no pending model changes. Migration SQL contained only additive table/index/
+  constraint/FK/history statements and no DROP/UPDATE/DELETE operations.
+- **Evidence:** The F3 entities/configurations, `Feature3PersistenceModelTests`,
+  `AppDbContextModelSnapshot`, the generated F3 migration and reviewed SQL,
+  and the F3 schema/contracts.
+- **Led to rules-file line:** none.
+
+## 2026-12-10 - Implement Feature 3 application phase
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Part of the work:** Phase 3 application contracts, use cases,
+  idempotency, and group-budget rules for Feature 3.
+- **Task given:** Implement the 11 F3 operations behind an application
+  service port, using the Phase 2 EF model and preserving the reviewed
+  contract semantics.
+- **Sources read:** The F3 specification/contracts, revised implementation
+  plan, existing authentication/session boundary, Phase 2 EF entities and
+  mappings, and the repository's application/infrastructure conventions.
+- **Human decision recorded:** Keep F4/F7/F6 integration deferred. Use an
+  `IGroupService` application port with an EF-backed Infrastructure
+  implementation so the HTTP phase can replace the port with deterministic
+  test fakes without introducing a database dependency.
+- **What the assistant produced:** Added F3 application DTO/result types and
+  `IGroupService`; implemented all 11 operations in `GroupService`; added
+  session/account validation, active-group clearing, creator/member
+  authorization, revision/no-op behavior, 0–1 billion VND validation,
+  readiness/minimum-cap derivation, invitation token generation/hash/expiry,
+  invitation rotation/revoke/accept, PostgreSQL group locking, 24-hour
+  encrypted mutation receipts, canonical fingerprint replay, and explicit
+  duplicate-key conflict handling.
+- **Changed:** Added `src/Application/Groups/`, `src/Infrastructure/Groups/`,
+  registered `IGroupService`, added Data Protection registration and the
+  ASP.NET Core framework reference, and removed redundant configuration
+  package references.
+- **Rejected:** No fake F4/F7/F6 planning behavior, no database migration
+  application, no live database concurrency test, no plaintext invitation
+  token persistence, and no broad catch/silent failure handling.
+- **Not changed:** No HTTP controllers or frontend integration were added in
+  this phase. PostgreSQL concurrency tests remain deferred until an isolated
+  database strategy is available.
+- **Validation:** The full Release solution build succeeded with 0 errors.
+  Architecture tests passed 4/4. The existing 134 non-F3 contract tests
+  passed; the 24 F3 HTTP tests remained expected red tests because routes are
+  not implemented. `git diff --check` passed.
+- **Evidence:** `IGroupService`, `GroupContracts`, `GroupService`,
+  `DependencyInjection`, the F3 entities/configurations, and the F3
+  specification/contracts/implementation plan.
+- **Led to rules-file line:** none.
+
+## 2026-12-10 - Implement Feature 3 Web API phase
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Part of the work:** Phase 4 Web API DTOs, controllers, security,
+  Problem Details, and HTTP contract coverage for Feature 3.
+- **Task given:** Implement all 11 reviewed F3 routes through the existing
+  MVC/WebApplication pipeline and make the F3 HTTP contract tests pass.
+- **Sources read:** The F3 specification/contracts, revised implementation
+  plan, Phase 3 `IGroupService`, existing controller/auth/CSRF/error patterns,
+  and the F3 HTTP contract test host.
+- **Human decision recorded:** Keep controller logic limited to HTTP parsing,
+  session identity, security checks, idempotency context, DTO mapping, and
+  result/error translation. Keep business rules in `GroupService`.
+- **What the assistant produced:** Added F3 request/response records,
+  shared controller infrastructure, and controllers for groups, invitations,
+  and active-group selection. Added strict JSON/property/query validation,
+  canonical UUID idempotency headers, session-derived identity, CSRF/Origin
+  checks, no-store behavior, RFC 9457 mappings, safe 500 handling, and
+  Data Protection key-ring configuration.
+- **Changed:** Added all 11 F3 routes, updated `Program.cs`,
+  `ApiExceptionHandler`, and the F3 contract tests. Expanded HTTP coverage
+  from 24 to 26 cases with public preview success and member-safe create
+  response assertions. Added `invalid-id` to the documented validation
+  error codes.
+- **Rejected:** No frontend implementation, fake planning integration,
+  database migration application, or production secret/key material was
+  introduced. No broad exception catches or success-shaped fallbacks were
+  added.
+- **Not changed:** PostgreSQL concurrency tests remain deferred until an
+  isolated database strategy is available. F4/F7/F6 integration remains
+  outside this F3 phase.
+- **Validation:** F3 HTTP contract tests passed 26/26. The full solution
+  passed 160 contract tests and 4 architecture tests. The Release solution
+  build succeeded with 0 errors. `git diff --check` passed.
+- **Evidence:** F3 DTO/controller files, `GroupApiControllerBase`,
+  `Program.cs`, `ApiExceptionHandler`, `Feature3GroupsHttpContractTests`,
+  and the updated F3 contract documentation.
+- **Led to rules-file line:** none.
+
+## 2026-12-10 - Connect Feature 3 frontend to the API
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Part of the work:** Phase 5 frontend integration for Feature 3.
+- **Task given:** Replace the F3 sample-only screens with typed API calls,
+  safe idempotency handling, fragment invitation delivery, loading/error
+  states, and server-derived group/budget information.
+- **Sources read:** The F3 specification/contracts, revised implementation
+  plan, existing frontend API client/auth context, and the three existing F3
+  preview pages.
+- **Human decision recorded:** Keep invitation preview public and CSRF-free;
+  require authentication only for explicit acceptance. Preserve a single
+  idempotency key for retries of the same semantic action.
+- **What the assistant produced:** Added typed F3 API functions; replaced
+  sample arrays/local mutations in the groups and detail pages; connected
+  create/list/detail, active-group selection, total/cap updates, invitation
+  create/rotate/revoke, preview, and explicit accept; changed invitation
+  routing to a fragment; added loading, retry, stale-revision, permission,
+  and unavailable-link states; and added a CSRF opt-out only for public
+  invitation preview.
+- **Changed:** Added `src/WebFrontend/src/apis/groups.ts`, updated
+  `App.tsx`, `apiClient.ts`, and the three F3 pages. Added a development-only
+  antiforgery cookie policy so the HTTP localhost backend can issue CSRF
+  tokens while Production retains `Secure` cookies.
+- **Rejected:** No sample-only success states, local fake group writes,
+  account-supplied identity, plaintext token in the route/query/analytics,
+  or CSRF bypass for mutations was retained.
+- **Not changed:** F4/F7/F6 runtime integration remains deferred. No
+  migration was applied during frontend work.
+- **Validation:** Frontend build passed. Frontend lint passed with one
+  pre-existing Fast Refresh warning in `PrototypeStateContext.tsx`. Full .NET
+  tests passed 160 contract tests and 4 architecture tests. Release solution
+  build passed with 0 errors. Backend health, frontend routes, and the
+  CSRF endpoint through the Vite proxy returned 200; the protected profile
+  proxy returned the expected 401 without a session. All development servers
+  were stopped after verification.
+- **Evidence:** `groups.ts`, `App.tsx`, `apiClient.ts`, the three F3 pages,
+  frontend build/lint output, full .NET test/build output, and live local
+  health/proxy checks.
+- **Led to rules-file line:** none.
+
 ## 2026-12-03 — Five F10 feature specifications
 
 - **Tool / model:** Copilot SDK / VS Code coding assistant.
@@ -76,6 +309,7 @@
 - **How we found the problem:** Compared the user-provided F4 requirement with the brief's seven tools and fallback orchestration, the final rubric's R1/R2/R4/R5 definitions, and PA#3 criterion 2. Documentation only; no model call or executable test was run.
 - **Evidence:** `docs/Specs/feature-4-agent-through-seven-tools.md`; source references `Brief.md`, `Final.md`, `docs/PA/PA_3.md`, and `README.md`. No commit or PR has been created for this task.
 - **Led to rules-file line:** none.
+
 ## 2026-12-03 — F1 dataset inspection and design recommendations
 
 - **Tool / model:** Codex / GPT-6.
@@ -242,7 +476,7 @@
 - **Changed:** TODO(human)
 - **Rejected:** TODO(human)
 - **How we found the problem:** Reviewed source-to-copy coverage and acceptance identifiers, preserved original code examples, checked local links/UTF-8 and corrected a PowerShell pipe encoding issue detected during inspection. No source specification, application, test, dependency, workflow or ignore rule changed. No executable application quality checks were needed for these local reading documents.
-- **Evidence:** Local ignored knowledge/Specs/README.md and 15 matching *.vi.md files. The files are not committed or pushed; no commit or PR was created for this task.
+- **Evidence:** Local ignored knowledge/Specs/README.md and 15 matching \*.vi.md files. The files are not committed or pushed; no commit or PR was created for this task.
 - **Led to rules-file line:** none.
 
 ## 2026-12-05 — Vietnamese odd-feature spec and operation-contract review drafts
@@ -268,7 +502,7 @@
 - **Changed:** TODO(human)
 - **Rejected:** TODO(human)
 - **How we found the problem:** The previous ACs listed coverage topics without consistently specifying observable outcomes. Compared revised cases with the draft contracts, checked fixture totals and supplied dataset facts, and verified all changes in the six files are confined to Acceptance while AC numbering remains contiguous. No English spec, API contract, assertion in executable tests, validator, implementation, dependency or workflow changed; no application tests or live model/evaluator/CI runs were performed.
-- **Evidence:** Local ignored knowledge/Specs/feature-{1,3,5,7,9,11}-*.vi.md files, with 11/10/9/9/8/8 numbered AC groups respectively. Documentation checks passed; no commit, push, PR or merge performed.
+- **Evidence:** Local ignored knowledge/Specs/feature-{1,3,5,7,9,11}-\*.vi.md files, with 11/10/9/9/8/8 numbered AC groups respectively. Documentation checks passed; no commit, push, PR or merge performed.
 - **Led to rules-file line:** none.
 
 ## 2026-12-05 — Concise Vietnamese acceptance criteria before English review
@@ -294,7 +528,7 @@
 - **Changed:** TODO(human)
 - **Rejected:** TODO(human)
 - **How we found the problem:** Verified section order, AC counts, happy-path numbering, unique method/path pairs, response/error status coverage, relative links/anchors, English prose, UTF-8 and whitespace across 37 English documents. Inspection caught PowerShell pipe punctuation substitutions; corrected those before the checks passed. These are document checks, not executable API/agent tests. No application, test, dependency, migration, workflow, branch-protection or deployment change and no live model/evaluator call was made.
-- **Evidence:** Working tree on docs/odd-features-contract-review; six docs/Specs/feature-{1,3,5,7,9,11}-*.md files and docs/contract/README.md with 26 operation/command links. Documentation checks passed. No commit, push, PR or merge was performed; no future CI or implementation success is claimed.
+- **Evidence:** Working tree on docs/odd-features-contract-review; six docs/Specs/feature-{1,3,5,7,9,11}-\*.md files and docs/contract/README.md with 26 operation/command links. Documentation checks passed. No commit, push, PR or merge was performed; no future CI or implementation success is claimed.
 - **Led to rules-file line:** none.
 
 ## 2026-12-05 - F1 incremental database design and menu-rule alignment
@@ -398,7 +632,7 @@
 - **Changed:** TODO(human)
 - **Rejected:** TODO(human)
 - **How we found the problem:** A complete twenty-three-table ERD is difficult to review feature by feature. Static checks passed for nine embedded/source diagrams, exact baseline entity/attribute/relationship subsets, coverage of all twenty-three baseline tables, manual view without agent_runs, local links, UTF-8 and fenced blocks. git check-ignore confirmed the Vietnamese guide remains local; git diff --check passed. Mermaid rendering and application/database tests were not executed.
-- **Evidence:** docs/database/features/README.md, nine adjacent f*.mmd files and ignored knowledge/database/feature-diagrams.vi.md. Schema structure, baseline ERD, contracts, specs, code, dependencies, migrations and workflows were not changed by this task; prior working-tree edits were preserved. No commit, push or database/model operation was performed.
+- **Evidence:** docs/database/features/README.md, nine adjacent f\*.mmd files and ignored knowledge/database/feature-diagrams.vi.md. Schema structure, baseline ERD, contracts, specs, code, dependencies, migrations and workflows were not changed by this task; prior working-tree edits were preserved. No commit, push or database/model operation was performed.
 - **Led to rules-file line:** none.
 
 ## 2026-12-06 - Retain two self-contained English database documents
@@ -692,4 +926,150 @@
   `docs/Specs/feature-8-collaborative-schedule-editing.md`,
   `docs/database/schema.md`, and the local `knowledge/` files noted above.
   No commit, push, or PR was created.
+- **Led to rules-file line:** none.
+
+## 2026-12-10 — F3 groups and invitations UI preview
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Part of the work:** Frontend UI for the three supplied F3 HTML mockups:
+  My groups, group detail/budgets, and invitation acceptance.
+- **Task given:** Build the F3 UI from the provided mockup files before
+  reviewing the feature specification or drafting endpoint contracts.
+- **Sources read:** The three HTML mockups in the user's Downloads folder,
+  existing React Router/authentication and signed-in page patterns, frontend
+  styles, and the previously clarified group-reuse behavior.
+- **What the assistant produced:** Added protected `/groups`,
+  `/groups/:groupId`, and `/group-invitations/:token` routes; a group list with
+  active-group selection and create-group dialog; group detail with creator
+  versus member budget permissions, cap editing, invitation controls, and
+  loading/error/conflict preview states; and an invitation preview with
+  explicit join, already-joined, expired, revoked, and failed-join states.
+  Added signed-in navigation links to Groups. The screens state that sample
+  data and changes are local-only; a group can be reused across multiple
+  plans.
+- **Changed:** None.
+- **Rejected:** None.
+- **Not changed:** No F3 API client, backend endpoint, contract, specification,
+  persistence, or database migration was implemented. The invitation token and
+  all group/member/budget data are samples; joining and edits are not persisted.
+  No AI log was written before the user pointed out this omission; this entry
+  records the UI task afterward.
+- **Validation:** `npm ci` installed declared frontend dependencies.
+  `npm run build` passed with `VITE_API_BASE_URL=https://localhost:7204`.
+  `npm run lint` passed with the existing
+  `PrototypeStateContext.tsx` Fast Refresh warning. Browser smoke checks used
+  a mocked `/api/me/profile` response and verified group listing, member-only
+  cap editing, one-member group creation, invitation join confirmation, and
+  the role-specific hidden group-total editor. `git diff --check` passed.
+- **Evidence:** `src/WebFrontend/src/App.tsx`,
+  `src/WebFrontend/src/components/GroupsHeader.tsx`,
+  `src/WebFrontend/src/pages/GroupsPage.tsx`,
+  `src/WebFrontend/src/pages/GroupDetailPage.tsx`,
+  `src/WebFrontend/src/pages/GroupInvitationPage.tsx`,
+  `src/WebFrontend/src/pages/groups.css`,
+  `src/WebFrontend/src/pages/MyPlacesPage.tsx`, and
+  `src/WebFrontend/src/pages/ProfilePage.tsx`. No commit, push, or PR was
+  created.
+- **Led to rules-file line:** none.
+
+## 2026-12-10 — F3 decisions, specification alignment, and API contracts
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Part of the work:** F3 groups, invitations, and budget contract preparation.
+- **Task given:** Update the F3 specification files, write the endpoint contracts,
+  and record the user's decisions and the assistant's work in this AI log.
+- **Sources read:** The English F3 specification, local Vietnamese F3 knowledge
+  specification, F1/F2 endpoint-contract patterns, F4/F6/F7 specifications,
+  consolidated database schema and feature diagrams, existing F3 UI preview,
+  and repository documentation conventions.
+- **User-selected decisions recorded:** Group-only planning; solo planning uses
+  a one-member group; groups can be reused across plans; maximum 8 memberships
+  including creator; members see display name/role/cap but not email or joined
+  time; invitation links are multi-use for 7 days with one active link per
+  group; revision starts at 1 and changes only for real membership/cap/total
+  changes; `expectedRevision` for budget writes; block F4/F7 creation until
+  total and all caps are configured; VND 0–1,000,000,000 with zero distinct
+  from null; recheck account/membership on protected requests; clear invalid
+  active-group selection; no automatic creator transfer; mutations use
+  `Idempotency-Key`.
+- **Additional choices confirmed in this task:** Put the invite secret in a URL
+  fragment and POST it in JSON after preview/explicit action; use
+  `/groups/{groupId}/members/me/cap` so clients cannot choose another member;
+  keep idempotency receipts for 24 hours; preserve a ready group for its active
+  members if its creator is disabled, without transferring creator; encrypt
+  receipt response bodies so a same-key retry can replay an invitation URL
+  without storing the token in plaintext.
+- **What the assistant produced:** Aligned the English F3 spec and local
+  Vietnamese F3 copy; added shared F3 contract conventions plus contracts for
+  11 operations (including a read-only invitation-preview operation needed for
+  the explicit-join flow); updated the database schema and F3 diagram for
+  encrypted 24-hour mutation receipts; aligned F4/F7 not-ready responses and
+  F6 membership-change behavior with F3.
+- **Assistant-derived contract details to review before implementation:**
+  1–80-character trimmed group names (matching the existing UI limit);
+  invitation preview is unauthenticated/read-only and does not expose budgets or
+  members; cap `null` explicitly unsets that member's cap; a full group cannot
+  create/rotate an invitation; group lists are unpaginated; unknown/nonmember
+  group detail is nondisclosing `404`; malformed/unknown invitation tokens are
+  nondisclosing `404`. The course-brief mismatch for group-only planning remains
+  pending product-owner/instructor approval.
+- **Changed:** Replaced the stale F3 “contracts deferred” text and unresolved
+  technical proposals with the selected decisions and endpoint references.
+  Added ACs for capacity/member privacy and token/idempotency handling. F4/F7
+  reject an unready group before creating a run/draft with
+  `422 budget-not-configured`; F6 returns `409 planning-context-changed` when
+  membership differs from the planning-session start snapshot, while cap/total
+  changes are checked against current values.
+- **Rejected:** Did not put invitation secrets in path/query URLs or accept a
+  caller-supplied member ID for cap edits. No creator transfer, leave/kick/
+  delete workflow, or claim of full course-brief compliance was added.
+- **Not changed:** No frontend/backend source code, tests, live database,
+  migration, deployment, commit, push, or PR. The `knowledge/` Vietnamese spec
+  is Git-ignored and remains a local working copy. The existing sample UI route
+  still needs reconciliation with the fragment-based URL before API integration.
+- **Validation:** `git diff --check` and relative Markdown-link checks passed.
+  Stale deferred-contract markers were not found in the updated F3 documents.
+  Documentation only; no automated product tests were run. No commit, push,
+  or PR was created.
+- **Evidence:** `docs/Specs/feature-3-groups-invitations-and-budgets.md`,
+  local `knowledge/Specs/feature-3-groups-invitations-and-budgets.vi.md`,
+  `docs/contract/feature-3/`, `docs/database/schema.md`,
+  `docs/database/feature-diagrams.md`, and the F4/F6/F7 specification files.
+- **Led to rules-file line:** none.
+
+## 2026-12-10 — Create Feature 3 implementation plan
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Part of the work:** Planning the implementation of Feature 3 groups,
+  invitations, and budgets.
+- **Task given:** Create a detailed F3 implementation plan based on the
+  reviewed specification, contracts, and existing repository patterns.
+- **Sources read:** The F3 specification and endpoint contracts, consolidated
+  database schema, F1 implementation plan, backend persistence/authentication
+  and API patterns, F3 frontend pages/API client, existing contract-test
+  patterns, and repository validation scripts.
+- **Human decisions recorded:** No new product decision was made. The plan
+  marks unresolved assistant-derived contract details, the group-only scope
+  mismatch with the course brief, receipt-encryption key lifecycle, isolated
+  PostgreSQL test strategy, and migration review/application as gates before
+  implementation.
+- **What the assistant produced:** A phased plan covering repository baseline
+  and review gates; tests-first HTTP and application coverage; domain and EF
+  persistence; commands, queries, idempotency, and API endpoints; F4/F6/F7
+  integration; frontend API integration; verification; and suggested commit
+  boundaries.
+- **Changed:** Added
+  `docs/implementation/feature-3-groups-implementation-plan.md` and appended
+  this entry.
+- **Rejected:** Starting F3 implementation or applying a database migration
+  before the documented review gates are resolved.
+- **Not changed:** No source code, tests, database, migration, deployment,
+  commit, push, or PR. No automated tests were run because this was
+  documentation-only work.
+- **Validation:** The plan's trailing-whitespace scan and relative
+  Markdown-link check passed. `git diff --check` passed for tracked changes;
+  the newly added, untracked plan was separately scanned for trailing
+  whitespace.
+- **Evidence:** `docs/implementation/feature-3-groups-implementation-plan.md`,
+  the F3 specification/contracts, and the repository patterns listed above.
 - **Led to rules-file line:** none.

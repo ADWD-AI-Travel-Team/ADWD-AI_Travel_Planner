@@ -56,7 +56,7 @@ These describe storage responsibility/invariants, not proof that the current sch
 | Condition | User-visible outcome | System behavior |
 | --- | --- | --- |
 | Incomplete private form | Resume work with blockers | Persist permitted incomplete drafts privately, never treat as Save-valid |
-| Missing group total or member cap | Finish group budget setup | Reject plan creation; do not invent a budget |
+| Missing group total or member cap | Finish group budget setup | Return `422 budget-not-configured` before creating a draft; do not invent a budget |
 | New ineligible place/foreign allocation | Correct selection | Reject without replacing prior content/revision |
 | Invalid order/opening/travel/cost/rain | Visible correction needed | No silent reschedule or final-validation bypass |
 | Concurrent stale edit | Reload/reapply | 409 without lost accepted write |
@@ -104,6 +104,13 @@ If a selected price cannot be read, summary is unavailable, not 0 or valid. Pers
 ### AC9 - Wall time includes waiting, failures and resume
 
 A request opened at 10:00, rejected Save at 10:01:30, refresh at 10:02 and first successful Save at 10:03 has elapsed 180 seconds. Save retries do not create another completion; a session without Save is incomplete, not duration 0.
+
+### AC10 - Unconfigured group is rejected before draft creation
+
+Given the active group total is unset or any current member cap is null,
+when the member requests a manual plan,
+then the API returns `422 budget-not-configured` and creates no planning
+session or private draft.
 
 ## Constraints
 

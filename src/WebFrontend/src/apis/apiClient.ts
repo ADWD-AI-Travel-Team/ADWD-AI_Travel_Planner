@@ -1,5 +1,15 @@
 import axios from 'axios'
 
+declare module 'axios' {
+  interface AxiosRequestConfig {
+    skipCsrf?: boolean
+  }
+
+  interface InternalAxiosRequestConfig {
+    skipCsrf?: boolean
+  }
+}
+
 type CsrfTokenResponse = {
   requestToken: string
 }
@@ -53,6 +63,8 @@ function getCsrfToken() {
 }
 
 apiClient.interceptors.request.use(async (config) => {
+  if (config.skipCsrf) return config
+
   const method = config.method?.toLowerCase()
   if (method && ['get', 'head', 'options'].includes(method)) {
     return config
