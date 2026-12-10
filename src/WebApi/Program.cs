@@ -12,6 +12,7 @@ using AITravelPlanner.WebApi.Middleware;
 using AITravelPlanner.WebApi.Shared;
 using Domain.Shared;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.DataProtection;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -75,6 +76,28 @@ builder.Services.Configure<ApiBehaviorOptions>(options =>
             };
         }
 
+        var requestPath = context.HttpContext.Request.Path;
+        if (requestPath.StartsWithSegments("/groups")
+            || requestPath.StartsWithSegments("/group-invitations")
+            || requestPath.StartsWithSegments("/me/active-group"))
+        {
+            context.HttpContext.Response.Headers.CacheControl = "no-store";
+            var groupProblem = new ProblemDetails
+            {
+                Type = "https://ai-travel.example/problems/validation",
+                Title = "Invalid request",
+                Status = StatusCodes.Status400BadRequest,
+                Detail = "The request body is malformed or contains an invalid field.",
+                Instance = requestPath
+            };
+            groupProblem.Extensions["code"] = "invalid-json";
+            return new JsonResult(groupProblem)
+            {
+                StatusCode = StatusCodes.Status400BadRequest,
+                ContentType = "application/problem+json"
+            };
+        }
+
         var errors = context.ModelState
             .Where(entry => entry.Value?.Errors.Count > 0)
             .SelectMany(entry => entry.Value!.Errors.Select(_ =>
@@ -119,6 +142,18 @@ builder.Services.AddAntiforgery(options =>
 builder.Services.AddHealthChecks();
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<ApiExceptionHandler>();
+var dataProtection = builder.Services.AddDataProtection()
+    .SetApplicationName("AITravelPlanner");
+var keyRingPath = builder.Configuration["DataProtection:KeyRingPath"];
+if (!string.IsNullOrWhiteSpace(keyRingPath))
+{
+    dataProtection.PersistKeysToFileSystem(new DirectoryInfo(keyRingPath));
+}
+else if (builder.Environment.IsProduction())
+{
+    throw new InvalidOperationException(
+        "DataProtection:KeyRingPath must point to a durable shared key ring in production.");
+}
 builder.Services.AddApplicationDependencies();
 builder.Services.AddInfrastructureDependencies();
 builder.Services.AddScoped<IAuthService, AuthService>();
@@ -166,6 +201,18 @@ if (args.Length > 0 && args[0] == "--import-po-dataset")
 
 // Configure the HTTP request pipeline.
 app.UseExceptionHandler();
+app.Use(async (context, next) =>
+{
+    var path = context.Request.Path;
+    if (path.StartsWithSegments("/groups")
+        || path.StartsWithSegments("/group-invitations")
+        || path.StartsWithSegments("/me/active-group"))
+    {
+        context.Response.Headers.CacheControl = "no-store";
+    }
+
+    await next();
+});
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();

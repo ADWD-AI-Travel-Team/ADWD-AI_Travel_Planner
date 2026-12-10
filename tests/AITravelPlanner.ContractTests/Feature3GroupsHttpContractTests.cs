@@ -3,11 +3,14 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using AITravelPlanner.Application.Auth;
+using AITravelPlanner.Application.Groups;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.AspNetCore.TestHost;
 
 namespace AITravelPlanner.ContractTests;
 
@@ -24,7 +27,10 @@ public sealed class Feature3GroupsHttpContractTests
     private const string PreviewPath = "/group-invitations/preview";
     private const string ValidButUnknownToken =
         "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
-    private const string SessionId = "valid-session";
+    private const string ValidPreviewToken =
+        "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB";
+    private const string SessionId = "11111111111111111111111111111111";
+    private const string TestGroupId = "c0a80101-0000-4000-8000-000000000001";
 
     [Theory]
     [InlineData("POST", "/groups", "{\"name\":\"Crew\",\"totalBudgetVnd\":0}")]
@@ -283,6 +289,66 @@ public sealed class Feature3GroupsHttpContractTests
             PreviewPath);
     }
 
+    [Fact]
+    public async Task Preview_returns_only_public_invitation_information()
+    {
+        await using var host = new Feature3TestHost();
+        using var client = host.CreateHttpsClient();
+        using var response = await client.PostAsJsonAsync(
+            PreviewPath,
+            new { token = ValidPreviewToken });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("no-store", response.Headers.CacheControl?.ToString());
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var body = document.RootElement;
+        Assert.Equal("Weekend Crew", body.GetProperty("groupName").GetString());
+        Assert.Equal(3, body.GetProperty("memberCount").GetInt32());
+        Assert.Equal(8, body.GetProperty("maxMembers").GetInt32());
+        Assert.True(body.GetProperty("joinAvailable").GetBoolean());
+        Assert.False(body.TryGetProperty("members", out _));
+        Assert.False(body.TryGetProperty("totalBudgetVnd", out _));
+        Assert.DoesNotContain(ValidPreviewToken, body.GetRawText(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Create_group_returns_a_member_safe_created_response()
+    {
+        await using var host = new Feature3TestHost();
+        using var client = host.CreateHttpsClient();
+        var csrf = await GetCsrfAsync(client);
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/groups")
+        {
+            Content = JsonContent.Create(new
+            {
+                name = "Weekend Crew",
+                totalBudgetVnd = 600000
+            })
+        };
+        request.Headers.Add("Cookie", $"{csrf.Cookie}; session_id={SessionId}");
+        request.Headers.Add("X-CSRF-TOKEN", csrf.Token);
+        request.Headers.Add("Origin", "https://frontend.example");
+        request.Headers.Add("Idempotency-Key", Guid.NewGuid().ToString("D"));
+
+        using var response = await client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        Assert.Equal("no-store", response.Headers.CacheControl?.ToString());
+        Assert.Equal("application/json", response.Content.Headers.ContentType?.MediaType);
+        Assert.Equal($"/groups/{TestGroupId}", response.Headers.Location?.AbsolutePath);
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var body = document.RootElement;
+        Assert.Equal(TestGroupId, body.GetProperty("groupId").GetString());
+        Assert.Equal("creator", body.GetProperty("role").GetString());
+        Assert.Equal(1, body.GetProperty("revision").GetInt64());
+        var members = body.GetProperty("members");
+        Assert.Equal(1, members.GetArrayLength());
+        Assert.Equal("Weekend Crew member", members[0].GetProperty("displayName").GetString());
+        Assert.True(members[0].GetProperty("isCurrentMember").GetBoolean());
+        Assert.False(members[0].TryGetProperty("accountId", out _));
+        Assert.False(members[0].TryGetProperty("email", out _));
+    }
+
     private static async Task AssertProblemAsync(
         HttpResponseMessage response,
         HttpStatusCode expectedStatus,
@@ -334,10 +400,12 @@ public sealed class Feature3GroupsHttpContractTests
                         "Host=127.0.0.1;Database=feature3_contract_tests;Username=test;Password=test"
                 });
             });
-            builder.ConfigureServices(services =>
+            builder.ConfigureTestServices(services =>
             {
                 services.RemoveAll<IAuthService>();
                 services.AddSingleton<IAuthService, TestAuthService>();
+                services.RemoveAll<IGroupService>();
+                services.AddSingleton<IGroupService, TestGroupService>();
             });
         }
 
@@ -372,5 +440,133 @@ public sealed class Feature3GroupsHttpContractTests
             string? sessionId,
             CancellationToken cancellationToken)
             => throw new NotSupportedException();
+    }
+
+    private sealed class TestGroupService : IGroupService
+    {
+        public Task<GroupOperationResult<InvitationPreviewDto>> PreviewInvitationAsync(
+            string? token,
+            CancellationToken cancellationToken)
+            => Task.FromResult(
+                token == ValidPreviewToken
+                    ? GroupOperationResult<InvitationPreviewDto>.Success(
+                        new InvitationPreviewDto(
+                            "Weekend Crew",
+                            3,
+                            8,
+                            DateTimeOffset.Parse("2026-12-15T00:00:00Z"),
+                            true))
+                    : token == ValidButUnknownToken
+                    ? GroupOperationResult<InvitationPreviewDto>.Failure(
+                        StatusCodes.Status404NotFound,
+                        "invitation-unavailable",
+                        "This invitation is unavailable.")
+                    : GroupOperationResult<InvitationPreviewDto>.Failure(
+                        StatusCodes.Status422UnprocessableEntity,
+                        "invalid-token-format",
+                        "The invitation token format is invalid."));
+
+        public Task<GroupOperationResult<GroupDetailDto>> CreateGroupAsync(
+            Guid accountId,
+            Guid sessionId,
+            string? name,
+            long totalBudgetVnd,
+            GroupMutationContext mutation,
+            CancellationToken cancellationToken)
+            => Task.FromResult(
+                GroupOperationResult<GroupDetailDto>.Success(
+                    CreateTestGroupDetail(),
+                    StatusCodes.Status201Created));
+
+        public Task<GroupOperationResult<GroupListDto>> GetGroupsAsync(
+            Guid accountId,
+            Guid sessionId,
+            CancellationToken cancellationToken)
+            => throw new NotSupportedException();
+
+        public Task<GroupOperationResult<GroupDetailDto>> GetGroupAsync(
+            Guid accountId,
+            Guid sessionId,
+            Guid groupId,
+            CancellationToken cancellationToken)
+            => throw new NotSupportedException();
+
+        public Task<GroupOperationResult<GroupDetailDto>> UpdateGroupTotalAsync(
+            Guid accountId,
+            Guid sessionId,
+            Guid groupId,
+            long totalBudgetVnd,
+            long expectedRevision,
+            GroupMutationContext mutation,
+            CancellationToken cancellationToken)
+            => throw new NotSupportedException();
+
+        public Task<GroupOperationResult<GroupDetailDto>> UpdateOwnCapAsync(
+            Guid accountId,
+            Guid sessionId,
+            Guid groupId,
+            long? capVnd,
+            long expectedRevision,
+            GroupMutationContext mutation,
+            CancellationToken cancellationToken)
+            => throw new NotSupportedException();
+
+        public Task<GroupOperationResult<InvitationCreatedDto>> CreateOrRotateInvitationAsync(
+            Guid accountId,
+            Guid sessionId,
+            Guid groupId,
+            GroupMutationContext mutation,
+            CancellationToken cancellationToken)
+            => throw new NotSupportedException();
+
+        public Task<GroupOperationResult<bool>> RevokeInvitationAsync(
+            Guid accountId,
+            Guid sessionId,
+            Guid groupId,
+            GroupMutationContext mutation,
+            CancellationToken cancellationToken)
+            => throw new NotSupportedException();
+
+        public Task<GroupOperationResult<GroupDetailDto>> AcceptInvitationAsync(
+            Guid accountId,
+            Guid sessionId,
+            string? token,
+            GroupMutationContext mutation,
+            CancellationToken cancellationToken)
+            => throw new NotSupportedException();
+
+        public Task<GroupOperationResult<Guid?>> GetActiveGroupAsync(
+            Guid accountId,
+            Guid sessionId,
+            CancellationToken cancellationToken)
+            => throw new NotSupportedException();
+
+        public Task<GroupOperationResult<Guid?>> SetActiveGroupAsync(
+            Guid accountId,
+            Guid sessionId,
+            Guid? groupId,
+            GroupMutationContext mutation,
+            CancellationToken cancellationToken)
+            => throw new NotSupportedException();
+
+        private static GroupDetailDto CreateTestGroupDetail()
+            => new(
+                Guid.Parse(TestGroupId),
+                "Weekend Crew",
+                "creator",
+                600000,
+                null,
+                1,
+                1,
+                false,
+                DateTimeOffset.Parse("2026-12-08T00:00:00Z"),
+                null,
+                [
+                    new GroupMemberDto(
+                        "Weekend Crew member",
+                        "creator",
+                        null,
+                        true)
+                ]);
     }
 }

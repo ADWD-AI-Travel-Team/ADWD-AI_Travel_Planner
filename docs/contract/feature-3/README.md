@@ -118,7 +118,7 @@ details, SQL, stack traces, secrets, or rejected token values.
 
 | Problem `type` | Status | Applicable codes |
 | --- | ---: | --- |
-| `https://ai-travel.example/problems/validation` | 400 | `invalid-json`, `unknown-property`, `unknown-query`, `invalid-idempotency-key` |
+| `https://ai-travel.example/problems/validation` | 400 | `invalid-json`, `unknown-property`, `unknown-query`, `invalid-id`, `invalid-idempotency-key` |
 | `https://ai-travel.example/problems/validation` | 422 | `invalid-name`, `invalid-amount`, `invalid-token-format`, `invalid-input` |
 | `https://ai-travel.example/problems/unauthenticated` | 401 | `authentication-required` |
 | `https://ai-travel.example/problems/csrf` | 403 | `security-validation-failed` |

@@ -166,6 +166,45 @@
   specification/contracts/implementation plan.
 - **Led to rules-file line:** none.
 
+## 2026-12-10 - Implement Feature 3 Web API phase
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Part of the work:** Phase 4 Web API DTOs, controllers, security,
+  Problem Details, and HTTP contract coverage for Feature 3.
+- **Task given:** Implement all 11 reviewed F3 routes through the existing
+  MVC/WebApplication pipeline and make the F3 HTTP contract tests pass.
+- **Sources read:** The F3 specification/contracts, revised implementation
+  plan, Phase 3 `IGroupService`, existing controller/auth/CSRF/error patterns,
+  and the F3 HTTP contract test host.
+- **Human decision recorded:** Keep controller logic limited to HTTP parsing,
+  session identity, security checks, idempotency context, DTO mapping, and
+  result/error translation. Keep business rules in `GroupService`.
+- **What the assistant produced:** Added F3 request/response records,
+  shared controller infrastructure, and controllers for groups, invitations,
+  and active-group selection. Added strict JSON/property/query validation,
+  canonical UUID idempotency headers, session-derived identity, CSRF/Origin
+  checks, no-store behavior, RFC 9457 mappings, safe 500 handling, and
+  Data Protection key-ring configuration.
+- **Changed:** Added all 11 F3 routes, updated `Program.cs`,
+  `ApiExceptionHandler`, and the F3 contract tests. Expanded HTTP coverage
+  from 24 to 26 cases with public preview success and member-safe create
+  response assertions. Added `invalid-id` to the documented validation
+  error codes.
+- **Rejected:** No frontend implementation, fake planning integration,
+  database migration application, or production secret/key material was
+  introduced. No broad exception catches or success-shaped fallbacks were
+  added.
+- **Not changed:** PostgreSQL concurrency tests remain deferred until an
+  isolated database strategy is available. F4/F7/F6 integration remains
+  outside this F3 phase.
+- **Validation:** F3 HTTP contract tests passed 26/26. The full solution
+  passed 160 contract tests and 4 architecture tests. The Release solution
+  build succeeded with 0 errors. `git diff --check` passed.
+- **Evidence:** F3 DTO/controller files, `GroupApiControllerBase`,
+  `Program.cs`, `ApiExceptionHandler`, `Feature3GroupsHttpContractTests`,
+  and the updated F3 contract documentation.
+- **Led to rules-file line:** none.
+
 ## 2026-12-03 — Five F10 feature specifications
 
 - **Tool / model:** Copilot SDK / VS Code coding assistant.
