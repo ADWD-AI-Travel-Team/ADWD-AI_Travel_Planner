@@ -8,7 +8,11 @@ import { SignInPage } from './pages/SignInPage'
 import { SignUpPage } from './pages/SignUpPage'
 import { PlacesPage } from './pages/PlacesPage'
 import { PlaceDetailPage } from './pages/PlaceDetailPage'
+import { GroupsPage } from './pages/GroupsPage'
+import { GroupDetailPage } from './pages/GroupDetailPage'
+import { GroupInvitationPage } from './pages/GroupInvitationPage'
 import './App.css'
+import './pages/groups.css'
 
 function App() {
   return (
@@ -26,6 +30,9 @@ function App() {
             <Route element={<ProtectedRoutes />}>
               <Route path="/profile" element={<ProfilePage />} />
               <Route path="/my-places" element={<MyPlacesPage />} />
+              <Route path="/groups" element={<GroupsPage />} />
+              <Route path="/groups/:groupId" element={<GroupDetailPage />} />
+              <Route path="/group-invitations/:token" element={<GroupInvitationPage />} />
             </Route>
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>

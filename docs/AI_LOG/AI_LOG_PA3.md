@@ -693,3 +693,47 @@
   `docs/database/schema.md`, and the local `knowledge/` files noted above.
   No commit, push, or PR was created.
 - **Led to rules-file line:** none.
+
+## 2026-12-10 — F3 groups and invitations UI preview
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Part of the work:** Frontend UI for the three supplied F3 HTML mockups:
+  My groups, group detail/budgets, and invitation acceptance.
+- **Task given:** Build the F3 UI from the provided mockup files before
+  reviewing the feature specification or drafting endpoint contracts.
+- **Sources read:** The three HTML mockups in the user's Downloads folder,
+  existing React Router/authentication and signed-in page patterns, frontend
+  styles, and the previously clarified group-reuse behavior.
+- **What the assistant produced:** Added protected `/groups`,
+  `/groups/:groupId`, and `/group-invitations/:token` routes; a group list with
+  active-group selection and create-group dialog; group detail with creator
+  versus member budget permissions, cap editing, invitation controls, and
+  loading/error/conflict preview states; and an invitation preview with
+  explicit join, already-joined, expired, revoked, and failed-join states.
+  Added signed-in navigation links to Groups. The screens state that sample
+  data and changes are local-only; a group can be reused across multiple
+  plans.
+- **Changed:** None.
+- **Rejected:** None.
+- **Not changed:** No F3 API client, backend endpoint, contract, specification,
+  persistence, or database migration was implemented. The invitation token and
+  all group/member/budget data are samples; joining and edits are not persisted.
+  No AI log was written before the user pointed out this omission; this entry
+  records the UI task afterward.
+- **Validation:** `npm ci` installed declared frontend dependencies.
+  `npm run build` passed with `VITE_API_BASE_URL=https://localhost:7204`.
+  `npm run lint` passed with the existing
+  `PrototypeStateContext.tsx` Fast Refresh warning. Browser smoke checks used
+  a mocked `/api/me/profile` response and verified group listing, member-only
+  cap editing, one-member group creation, invitation join confirmation, and
+  the role-specific hidden group-total editor. `git diff --check` passed.
+- **Evidence:** `src/WebFrontend/src/App.tsx`,
+  `src/WebFrontend/src/components/GroupsHeader.tsx`,
+  `src/WebFrontend/src/pages/GroupsPage.tsx`,
+  `src/WebFrontend/src/pages/GroupDetailPage.tsx`,
+  `src/WebFrontend/src/pages/GroupInvitationPage.tsx`,
+  `src/WebFrontend/src/pages/groups.css`,
+  `src/WebFrontend/src/pages/MyPlacesPage.tsx`, and
+  `src/WebFrontend/src/pages/ProfilePage.tsx`. No commit, push, or PR was
+  created.
+- **Led to rules-file line:** none.

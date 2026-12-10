@@ -144,6 +144,7 @@ export function ProfilePage() {
             <span className="profile-nav-placeholder" title="Places browsing is not included in this prototype">Places</span>
             <Link className="profile-nav-item profile-nav-item-active" to="/profile" aria-current="page">Profile</Link>
             <Link className="profile-nav-item" to="/my-places">My places</Link>
+            <Link className="profile-nav-item" to="/groups">Groups</Link>
           </nav>
         </div>
       </header>
