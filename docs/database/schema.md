@@ -5,7 +5,8 @@ Status: consolidated design baseline for team review | Owner: team | Prepared wi
 Scope: F1-F9. F10 is deferred to PA5. F11 currently uses files for CLI/evaluation
 and introduces no application table. This is the completed initial design artifact,
 not approved migrations, deployed storage or proof of executable behavior. Open
-product/operational decisions remain explicit below. Contracts are deferred.
+product/operational decisions remain explicit below. F1, F2, and F3 API contracts
+are documented separately; later feature contracts remain deferred.
 
 This is the single consolidated schema review document for F1-F9. The companion
 [feature-diagrams.md](feature-diagrams.md) provides smaller views of the same database.
@@ -15,7 +16,7 @@ The dictionaries below retain the design rationale and constraints.
 
 ## 1. Scope and table inventory
 
-22 proposed application tables, including the configured ASP.NET Core Identity
+23 proposed application tables, including the configured ASP.NET Core Identity
 `AspNetUsers` table but excluding its other framework tables. PostgreSQL + EF Core
 remain the intended stack. No database per feature.
 
@@ -23,7 +24,7 @@ remain the intended stack. No database per feature.
 | --- | --- |
 | F1 current catalog | places, menu_items, place_photos |
 | F2 identity/personal data | AspNetUsers, sessions, want_to_go, check_ins, reviews |
-| F3 groups | groups, group_memberships, group_invitations |
+| F3 groups | groups, group_memberships, group_invitations, group_mutation_receipts |
 | F4/F7/F9 planning context | planning_sessions, planning_members, agent_runs |
 | F5-F8 schedules | schedules, schedule_revisions, schedule_mutations |
 | F9 reports/operations | problem_reports, planning_events, execution_steps, slo_evaluations, alert_deliveries |
@@ -173,6 +174,17 @@ erDiagram
         timestamptz created_at "required"
         timestamptz expires_at "required"
         timestamptz revoked_at "nullable"
+    }
+    group_mutation_receipts {
+        uuid receipt_id PK "required"
+        uuid account_id FK "required"
+        text operation_scope "required"
+        uuid idempotency_key "required"
+        bytea request_fingerprint "required"
+        smallint response_status "required"
+        bytea response_body_ciphertext "required"
+        timestamptz created_at "required"
+        timestamptz expires_at "required"
     }
     planning_sessions {
         uuid planning_session_id PK "required"
@@ -328,6 +340,7 @@ erDiagram
     groups ||--|{ group_memberships : has_members
     AspNetUsers ||--o{ group_memberships : joins
     groups ||--o{ group_invitations : invites
+    AspNetUsers ||--o{ group_mutation_receipts : owns_receipts
     AspNetUsers ||--o{ planning_sessions : owns
     groups ||--o{ planning_sessions : bound_group
     planning_sessions ||--|{ planning_members : binds
@@ -836,6 +849,26 @@ and percentile implementation remain review items.
 | last_error_code | text? |
 
 UQ(evaluation_id,channel_key,transition). Serialize evaluations per rule/environment.
+
+### 3.23 group_mutation_receipts
+
+| Column | Type / rule |
+| --- | --- |
+| receipt_id | uuid PK |
+| account_id | uuid FK AspNetUsers.id |
+| operation_scope | text; HTTP method and canonical route/resource scope |
+| idempotency_key | uuid; client-supplied mutation key |
+| request_fingerprint | bytea; canonical semantic request hash, never raw request |
+| response_status | smallint; committed original success status |
+| response_body_ciphertext | bytea; authenticated encryption, key held outside database |
+| created_at / expires_at | timestamptz; expires exactly 24 hours after creation |
+
+UQ(account_id,operation_scope,idempotency_key). Persist the receipt atomically
+with the successful mutation. On retry, authenticate and authorize before
+replay; matching fingerprints return the original status/body, while a different
+fingerprint returns 409. The encrypted response may contain an invitation URL
+secret and is never stored in plaintext. Do not retain rejected/uncommitted
+responses. Purge expired receipts; after expiry, a key can begin a new operation.
 Queue only actual state transitions; repeated firing windows are not new transitions.
 Insufficient windows retain last known alert history. Retry same row; downstream
 idempotency where available, no guaranteed exactly-once external messages. Vendor,
@@ -857,6 +890,7 @@ or real alert exercise is performed by this design.
 | groups | Creator FK AspNetUsers; creator membership ensured in creation transaction |
 | group_memberships | PK(group_id,account_id); nullable cap differs from zero |
 | group_invitations | UQ(token_hash); partial UQ(group_id) WHERE revoked_at IS NULL |
+| group_mutation_receipts | UQ(account_id,operation_scope,idempotency_key); encrypted response; 24-hour expiry |
 | planning_sessions | UQ(owner_account_id,client_submission_id); mode/group/budget conditional checks |
 | planning_members | PK(planning_session_id,account_id); UQ(planning_session_id,traveler_alias) |
 | agent_runs | UQ(planning_session_id); 0..12 tool calls/0..2 repairs; origin linkage validated |
@@ -921,6 +955,7 @@ PK/UQ already provide identity indexes. Extra candidates, using actual column na
 | want_to_go | (account_id,saved_at DESC,place_id ASC) |
 | check_ins | (account_id,place_id,checked_in_at) |
 | group_memberships | (account_id,group_id) |
+| group_mutation_receipts | (expires_at) for expired-receipt cleanup |
 | planning_sessions | (owner_account_id,opened_at DESC) |
 | agent_runs | (ended_at) |
 | schedule_revisions | Existing composite PK covers schedule/revision lookup |
@@ -944,11 +979,11 @@ materialization or JSON GIN index. Preserve cursor tie-breakers and AND filters.
 | DB-02 | Existing rule | F2 public actions do not require planning eligibility |
 | DB-03 | Open spec conflict | F2 review stale-write wording has no expectedRevision input and permits latest-state alternatives. Proposed optimistic token needs explicit later spec/contract review; not silently implemented |
 | DB-04 | Mapping proposal | Stable account ID is internal member identity; aliases isolate model context |
-| DB-05 | Existing F3 choices | Reusable seven-day invitation, self cap/creator total, no transfer/kick/leave |
+| DB-05 | Aligned F3 choices | Reusable seven-day invitation, max 8 members, self cap/creator total, fragment token, 24-hour encrypted idempotency receipts, no transfer/kick/leave |
 | DB-06 | Storage proposal | JSON candidates/schedules replace parallel candidate/day/stop/item draft tables |
 | DB-07 | Aligned F6/F8 | Monotonic revision, separate saved pointer, exact authorized receipt replay |
 | DB-08 | Save requirement | Actual price/input/cost evidence survives current-only F1 catalog updates |
-| DB-09 | Open integration | Group joins versus bound aliases/allocations need a reviewed participant reconciliation policy before implementation; no fabricated scores/readiness |
+| DB-09 | Aligned F3/F6 | Membership change after planning starts returns `409 planning-context-changed`; owner reviews/restarts instead of silently reconciling bound aliases/allocations |
 | DB-10 | Integration proposal | Events also act as outbox; durable intent and downstream deduplication |
 | DB-11 | Operational review | Auth adapter/timeout, worker claims/crash recovery, abandonment, vendor, percentile/delivery/retention |
 | DB-12 | Deferred interfaces | Error/payload mappings, review concurrency, F8 pin-ack wire and starting-leg validation |

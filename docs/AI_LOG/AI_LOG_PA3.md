@@ -76,6 +76,7 @@
 - **How we found the problem:** Compared the user-provided F4 requirement with the brief's seven tools and fallback orchestration, the final rubric's R1/R2/R4/R5 definitions, and PA#3 criterion 2. Documentation only; no model call or executable test was run.
 - **Evidence:** `docs/Specs/feature-4-agent-through-seven-tools.md`; source references `Brief.md`, `Final.md`, `docs/PA/PA_3.md`, and `README.md`. No commit or PR has been created for this task.
 - **Led to rules-file line:** none.
+
 ## 2026-12-03 — F1 dataset inspection and design recommendations
 
 - **Tool / model:** Codex / GPT-6.
@@ -242,7 +243,7 @@
 - **Changed:** TODO(human)
 - **Rejected:** TODO(human)
 - **How we found the problem:** Reviewed source-to-copy coverage and acceptance identifiers, preserved original code examples, checked local links/UTF-8 and corrected a PowerShell pipe encoding issue detected during inspection. No source specification, application, test, dependency, workflow or ignore rule changed. No executable application quality checks were needed for these local reading documents.
-- **Evidence:** Local ignored knowledge/Specs/README.md and 15 matching *.vi.md files. The files are not committed or pushed; no commit or PR was created for this task.
+- **Evidence:** Local ignored knowledge/Specs/README.md and 15 matching \*.vi.md files. The files are not committed or pushed; no commit or PR was created for this task.
 - **Led to rules-file line:** none.
 
 ## 2026-12-05 — Vietnamese odd-feature spec and operation-contract review drafts
@@ -268,7 +269,7 @@
 - **Changed:** TODO(human)
 - **Rejected:** TODO(human)
 - **How we found the problem:** The previous ACs listed coverage topics without consistently specifying observable outcomes. Compared revised cases with the draft contracts, checked fixture totals and supplied dataset facts, and verified all changes in the six files are confined to Acceptance while AC numbering remains contiguous. No English spec, API contract, assertion in executable tests, validator, implementation, dependency or workflow changed; no application tests or live model/evaluator/CI runs were performed.
-- **Evidence:** Local ignored knowledge/Specs/feature-{1,3,5,7,9,11}-*.vi.md files, with 11/10/9/9/8/8 numbered AC groups respectively. Documentation checks passed; no commit, push, PR or merge performed.
+- **Evidence:** Local ignored knowledge/Specs/feature-{1,3,5,7,9,11}-\*.vi.md files, with 11/10/9/9/8/8 numbered AC groups respectively. Documentation checks passed; no commit, push, PR or merge performed.
 - **Led to rules-file line:** none.
 
 ## 2026-12-05 — Concise Vietnamese acceptance criteria before English review
@@ -294,7 +295,7 @@
 - **Changed:** TODO(human)
 - **Rejected:** TODO(human)
 - **How we found the problem:** Verified section order, AC counts, happy-path numbering, unique method/path pairs, response/error status coverage, relative links/anchors, English prose, UTF-8 and whitespace across 37 English documents. Inspection caught PowerShell pipe punctuation substitutions; corrected those before the checks passed. These are document checks, not executable API/agent tests. No application, test, dependency, migration, workflow, branch-protection or deployment change and no live model/evaluator call was made.
-- **Evidence:** Working tree on docs/odd-features-contract-review; six docs/Specs/feature-{1,3,5,7,9,11}-*.md files and docs/contract/README.md with 26 operation/command links. Documentation checks passed. No commit, push, PR or merge was performed; no future CI or implementation success is claimed.
+- **Evidence:** Working tree on docs/odd-features-contract-review; six docs/Specs/feature-{1,3,5,7,9,11}-\*.md files and docs/contract/README.md with 26 operation/command links. Documentation checks passed. No commit, push, PR or merge was performed; no future CI or implementation success is claimed.
 - **Led to rules-file line:** none.
 
 ## 2026-12-05 - F1 incremental database design and menu-rule alignment
@@ -398,7 +399,7 @@
 - **Changed:** TODO(human)
 - **Rejected:** TODO(human)
 - **How we found the problem:** A complete twenty-three-table ERD is difficult to review feature by feature. Static checks passed for nine embedded/source diagrams, exact baseline entity/attribute/relationship subsets, coverage of all twenty-three baseline tables, manual view without agent_runs, local links, UTF-8 and fenced blocks. git check-ignore confirmed the Vietnamese guide remains local; git diff --check passed. Mermaid rendering and application/database tests were not executed.
-- **Evidence:** docs/database/features/README.md, nine adjacent f*.mmd files and ignored knowledge/database/feature-diagrams.vi.md. Schema structure, baseline ERD, contracts, specs, code, dependencies, migrations and workflows were not changed by this task; prior working-tree edits were preserved. No commit, push or database/model operation was performed.
+- **Evidence:** docs/database/features/README.md, nine adjacent f\*.mmd files and ignored knowledge/database/feature-diagrams.vi.md. Schema structure, baseline ERD, contracts, specs, code, dependencies, migrations and workflows were not changed by this task; prior working-tree edits were preserved. No commit, push or database/model operation was performed.
 - **Led to rules-file line:** none.
 
 ## 2026-12-06 - Retain two self-contained English database documents
@@ -736,4 +737,69 @@
   `src/WebFrontend/src/pages/MyPlacesPage.tsx`, and
   `src/WebFrontend/src/pages/ProfilePage.tsx`. No commit, push, or PR was
   created.
+- **Led to rules-file line:** none.
+
+## 2026-12-10 — F3 decisions, specification alignment, and API contracts
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Part of the work:** F3 groups, invitations, and budget contract preparation.
+- **Task given:** Update the F3 specification files, write the endpoint contracts,
+  and record the user's decisions and the assistant's work in this AI log.
+- **Sources read:** The English F3 specification, local Vietnamese F3 knowledge
+  specification, F1/F2 endpoint-contract patterns, F4/F6/F7 specifications,
+  consolidated database schema and feature diagrams, existing F3 UI preview,
+  and repository documentation conventions.
+- **User-selected decisions recorded:** Group-only planning; solo planning uses
+  a one-member group; groups can be reused across plans; maximum 8 memberships
+  including creator; members see display name/role/cap but not email or joined
+  time; invitation links are multi-use for 7 days with one active link per
+  group; revision starts at 1 and changes only for real membership/cap/total
+  changes; `expectedRevision` for budget writes; block F4/F7 creation until
+  total and all caps are configured; VND 0–1,000,000,000 with zero distinct
+  from null; recheck account/membership on protected requests; clear invalid
+  active-group selection; no automatic creator transfer; mutations use
+  `Idempotency-Key`.
+- **Additional choices confirmed in this task:** Put the invite secret in a URL
+  fragment and POST it in JSON after preview/explicit action; use
+  `/groups/{groupId}/members/me/cap` so clients cannot choose another member;
+  keep idempotency receipts for 24 hours; preserve a ready group for its active
+  members if its creator is disabled, without transferring creator; encrypt
+  receipt response bodies so a same-key retry can replay an invitation URL
+  without storing the token in plaintext.
+- **What the assistant produced:** Aligned the English F3 spec and local
+  Vietnamese F3 copy; added shared F3 contract conventions plus contracts for
+  11 operations (including a read-only invitation-preview operation needed for
+  the explicit-join flow); updated the database schema and F3 diagram for
+  encrypted 24-hour mutation receipts; aligned F4/F7 not-ready responses and
+  F6 membership-change behavior with F3.
+- **Assistant-derived contract details to review before implementation:**
+  1–80-character trimmed group names (matching the existing UI limit);
+  invitation preview is unauthenticated/read-only and does not expose budgets or
+  members; cap `null` explicitly unsets that member's cap; a full group cannot
+  create/rotate an invitation; group lists are unpaginated; unknown/nonmember
+  group detail is nondisclosing `404`; malformed/unknown invitation tokens are
+  nondisclosing `404`. The course-brief mismatch for group-only planning remains
+  pending product-owner/instructor approval.
+- **Changed:** Replaced the stale F3 “contracts deferred” text and unresolved
+  technical proposals with the selected decisions and endpoint references.
+  Added ACs for capacity/member privacy and token/idempotency handling. F4/F7
+  reject an unready group before creating a run/draft with
+  `422 budget-not-configured`; F6 returns `409 planning-context-changed` when
+  membership differs from the planning-session start snapshot, while cap/total
+  changes are checked against current values.
+- **Rejected:** Did not put invitation secrets in path/query URLs or accept a
+  caller-supplied member ID for cap edits. No creator transfer, leave/kick/
+  delete workflow, or claim of full course-brief compliance was added.
+- **Not changed:** No frontend/backend source code, tests, live database,
+  migration, deployment, commit, push, or PR. The `knowledge/` Vietnamese spec
+  is Git-ignored and remains a local working copy. The existing sample UI route
+  still needs reconciliation with the fragment-based URL before API integration.
+- **Validation:** `git diff --check` and relative Markdown-link checks passed.
+  Stale deferred-contract markers were not found in the updated F3 documents.
+  Documentation only; no automated product tests were run. No commit, push,
+  or PR was created.
+- **Evidence:** `docs/Specs/feature-3-groups-invitations-and-budgets.md`,
+  local `knowledge/Specs/feature-3-groups-invitations-and-budgets.vi.md`,
+  `docs/contract/feature-3/`, `docs/database/schema.md`,
+  `docs/database/feature-diagrams.md`, and the F4/F6/F7 specification files.
 - **Led to rules-file line:** none.

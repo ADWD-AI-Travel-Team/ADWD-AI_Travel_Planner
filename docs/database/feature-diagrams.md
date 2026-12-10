@@ -196,9 +196,9 @@ erDiagram
 
 ## F3 - Groups, invitations and budgets
 
-Focus: groups, group_memberships, group_invitations.
+Focus: groups, group_memberships, group_invitations, group_mutation_receipts.
 
-Creator also being a member requires an atomic creation transaction. Role/readiness/minimum cap are derived. Active group is a session choice, not authorization.
+Creator also being a member requires an atomic creation transaction. Role/readiness/minimum cap are derived. Active group is a session choice, not authorization. Mutation receipts are scoped to the authenticated account and retain encrypted responses for 24 hours; their encryption key is held outside the database.
 
 Copy the Mermaid block below; all source is embedded in this document.
 
@@ -248,12 +248,24 @@ erDiagram
         timestamptz expires_at "required"
         timestamptz revoked_at "nullable"
     }
+    group_mutation_receipts {
+        uuid receipt_id PK "required"
+        uuid account_id FK "required"
+        text operation_scope "required"
+        uuid idempotency_key "required"
+        bytea request_fingerprint "required"
+        smallint response_status "required"
+        bytea response_body_ciphertext "required"
+        timestamptz created_at "required"
+        timestamptz expires_at "required"
+    }
     AspNetUsers ||--o{ sessions : authenticates
     groups |o--o{ sessions : active_selection
     AspNetUsers ||--o{ groups : creates
     groups ||--|{ group_memberships : has_members
     AspNetUsers ||--o{ group_memberships : joins
     groups ||--o{ group_invitations : invites
+    AspNetUsers ||--o{ group_mutation_receipts : owns_receipts
 ```
 
 ## F4 - Agent execution and confirmation

@@ -59,6 +59,7 @@ For V5, every forecast hour overlapping an outdoor stop must have a probability;
 - Authenticate before returning private data. Missing session is 401. A missing schedule is 404. A known schedule with an unauthorized Save caller is 403 with no content. Never return a private body with an error.
 - Only the schedule owner can Save, including after F8 collaboration. The owner must still be a current member of the bound group.
 - Origin and bound owner/group/dates/daily window/starting place are trusted persisted context, never retargeted by Save input.
+- Compare current group membership with the membership context captured when the planning session started. A membership change after planning starts returns `409 planning-context-changed` before publication and requires the owner to review/restart the plan. Cap or total changes alone do not trigger this conflict; validate the schedule against the current cap/total and return the existing V4 `422` violations if the budget no longer passes.
 - Agent-origin schedules require the recorded candidate confirmation, selected-place boundary and explicit acknowledgment for absent original pins. Manual origin has no fabricated confirmation/run and no agent shortlist requirement. This does not exempt it from final validation.
 - Require the exact current persisted content/revision. Any supplied full body must match that revision under a documented structural comparison preserving array order and typed values; raw JSON whitespace/property order is not meaningful. Same revision with different content or missing lifecycle gates is 409. Private edits must be persisted through F5/F7 first; shared edits through F8.
 - Complete Save needs 1-7 unique configured dates, exactly the bound dates, 1-12 stops/day, nonempty items, local HH:mm times with end > start on the same date, quantities 1-99 and distinct (itemId,memberId) allocations per stop. Incomplete private forms are allowed by F7, not by Save.
@@ -258,6 +259,7 @@ These tests require no live weather service.
 - AC21: A working update or relevant membership/budget/source-generation change committed during validation makes the old Save conflict without publishing. Exact retry after a successful Save returns its stored costs, not recalculated new prices.
 - AC22: Outdoor 10:30-10:45 overlaps the 10:00-11:00 forecast interval: 61% fails, 60% passes, missing probability fails closed.
 - AC23: One successful first Save and two retries produce one first-completion event. A failed external collector leaves the saved schedule intact with recoverable event delivery.
+- AC24: A new member joining after a planning session starts makes its later Save return `409 planning-context-changed` without publication. A cap/total change alone does not trigger that conflict; Save uses current values, succeeds if V4 still passes, and returns the existing V4 `422` violations if the budget no longer passes.
 
 ## Constraints
 

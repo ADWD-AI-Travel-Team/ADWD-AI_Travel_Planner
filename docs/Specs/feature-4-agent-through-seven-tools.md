@@ -81,6 +81,7 @@ Rules:
 - The request contains no `userId`, `accountId`, or `groupId`.
 - The backend resolves the active group from the authenticated server session. It must contain the caller and have a configured total and a cap for every current member. A one-member group is valid when its creator has configured both the group total and their own cap.
 - A group may be bound to multiple agent or manual planning sessions. Each request creates a distinct session bound to the current group context; an active-group change never retargets an existing session.
+- At planning-session creation, persist the resolved member set and budget context as the session-start snapshot. F6 later rejects changed membership with `409 planning-context-changed`; cap/total changes are revalidated against current values at Save.
 - `dates` is a contiguous sequence of 1–7 unique HCMC local dates. Times are `HH:mm` in `Asia/Ho_Chi_Minh`; the end time must be later than the start time.
 - `startingPlaceId` must resolve to a known catalog or travel-matrix location.
 - Unknown fields, including the removed `budgetMode` and `personalBudgetVnd` properties, return `400`.
@@ -92,7 +93,7 @@ Responses:
 - `400`: malformed JSON, unknown properties, or invalid dates/times.
 - `401`: no session.
 - `403`: no valid active group membership.
-- `422`: the active group's total or a current member's cap is not configured.
+- `422 budget-not-configured`: the active group's total or a current member's cap is not configured; reject before creating a run or calling a model.
 - `404`: starting place is unknown.
 - `422`: a completed candidate search found fewer than 8 eligible candidates; no place may be invented to fill the list. If a limit stops an incomplete search first, return the limit response with the best schema-valid result, or an explicit failure if none exists.
 - `502` or `503`: the model provider failed or was unavailable before a usable candidate result existed. Return an explicit error; do not fabricate a successful draft.
@@ -372,6 +373,13 @@ Given a complete run,
 then its tool log reflects actual tool calls, call order, repair rounds, outcomes, and durations,
 contains no names, emails, credentials, or session tokens,
 and the model receives no account/group IDs.
+
+### AC15 — Unconfigured group is rejected before a run
+
+Given the active group has no total or at least one current member has no cap,
+when the member requests a planning run,
+then the API returns `422 budget-not-configured` before creating a planning
+session/run or calling a model.
 
 ## Constraints
 
