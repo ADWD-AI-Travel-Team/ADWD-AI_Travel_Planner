@@ -803,3 +803,40 @@
   `docs/contract/feature-3/`, `docs/database/schema.md`,
   `docs/database/feature-diagrams.md`, and the F4/F6/F7 specification files.
 - **Led to rules-file line:** none.
+
+## 2026-12-10 — Create Feature 3 implementation plan
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Part of the work:** Planning the implementation of Feature 3 groups,
+  invitations, and budgets.
+- **Task given:** Create a detailed F3 implementation plan based on the
+  reviewed specification, contracts, and existing repository patterns.
+- **Sources read:** The F3 specification and endpoint contracts, consolidated
+  database schema, F1 implementation plan, backend persistence/authentication
+  and API patterns, F3 frontend pages/API client, existing contract-test
+  patterns, and repository validation scripts.
+- **Human decisions recorded:** No new product decision was made. The plan
+  marks unresolved assistant-derived contract details, the group-only scope
+  mismatch with the course brief, receipt-encryption key lifecycle, isolated
+  PostgreSQL test strategy, and migration review/application as gates before
+  implementation.
+- **What the assistant produced:** A phased plan covering repository baseline
+  and review gates; tests-first HTTP and application coverage; domain and EF
+  persistence; commands, queries, idempotency, and API endpoints; F4/F6/F7
+  integration; frontend API integration; verification; and suggested commit
+  boundaries.
+- **Changed:** Added
+  `docs/implementation/feature-3-groups-implementation-plan.md` and appended
+  this entry.
+- **Rejected:** Starting F3 implementation or applying a database migration
+  before the documented review gates are resolved.
+- **Not changed:** No source code, tests, database, migration, deployment,
+  commit, push, or PR. No automated tests were run because this was
+  documentation-only work.
+- **Validation:** The plan's trailing-whitespace scan and relative
+  Markdown-link check passed. `git diff --check` passed for tracked changes;
+  the newly added, untracked plan was separately scanned for trailing
+  whitespace.
+- **Evidence:** `docs/implementation/feature-3-groups-implementation-plan.md`,
+  the F3 specification/contracts, and the repository patterns listed above.
+- **Led to rules-file line:** none.
