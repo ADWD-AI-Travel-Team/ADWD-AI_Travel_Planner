@@ -17,7 +17,6 @@ Implement the 11 operations in
 - Creator-only group-total updates and self-only member-cap updates.
 - Invitation preview, create/rotate, revoke, and explicit accept.
 - Session-scoped active-group read, set, and clear.
-- F4/F7 readiness integration and F6 current-context validation.
 - Replace the existing sample-only F3 screens with API-backed behavior.
 
 Keep these invariants:
@@ -40,11 +39,11 @@ Keep these invariants:
   `group_invitations`, delivered in a URL fragment, and never written to logs.
   Any response receipt containing a secret is encrypted at rest with its key
   held outside the database.
-- Active group is session selection, not authorization. It never retargets an
-  existing planning session.
-- Unready groups cannot start F4/F7 planning. A membership change after
-  planning starts makes F6 return `409 planning-context-changed`; cap/total
-  changes are evaluated against current values.
+- Active group is session selection, not authorization. F3 does not create,
+  retarget, or validate a planning session.
+- F4/F7/F6 integration is deferred. F3 exposes trusted group/budget data, but
+  those features must implement readiness gates and context validation when
+  their own runtime behavior is added.
 - Do not add transfer, leave, kick, delete, email/SMS delivery, chat, shared
   drafts, or collaborative editing.
 - Do not weaken existing tests, add a new framework/database, commit secrets,
@@ -81,8 +80,8 @@ Primary references:
    contract defaults, not separately selected product decisions.
 2. **Confirm scope alignment.** Group-only planning is narrower than the
    course brief's individual-or-group budget scope. Obtain the instructor/PO
-   decision before claiming full brief compliance or extending F4/F7 around
-   this assumption.
+   decision before claiming full brief compliance. F4/F7/F6 integration is
+   not part of this implementation phase.
 3. **Approve the receipt-encryption key lifecycle.** The encrypted receipt
    response may contain an invitation URL. Select a durable key source outside
    the database, define rotation/recovery across deployments, and ensure the
@@ -169,13 +168,9 @@ Cover:
      membership, revision, invitation, or receipt.
    - Receipt encryption/decryption works across the supported application
      lifetime and expired receipts can be purged after 24 hours.
-6. **Active selection and planning boundaries**
+6. **Active selection**
    - Set/clear is scoped to one session; invalid membership selection leaves
      the previous value unchanged; an invalid stored selection is cleared.
-   - F4/F7 return `422 budget-not-configured` before run/draft creation.
-   - F6 returns `409 planning-context-changed` after a membership change since
-     planning start; cap/total changes use current values and existing V4
-     validation.
 
 For PostgreSQL-only concurrency behavior, add integration tests only after the
 isolated test database is approved. A fake repository is not evidence that
@@ -220,8 +215,10 @@ isolated PostgreSQL tests pass. No shared/live database migration is applied.
 2. Keep authorization checks and business rules in handlers/domain services,
    not controllers. Resolve caller ID through the authenticated session
    boundary and check the account is active for protected operations.
-3. Build one trusted group-budget-context query used by F4/F7/F6. Derive
+3. Build one trusted group-budget-context query for F3 responses. Derive
    readiness, current members, caps, lowest cap, and group total on the server.
+   Keep it reusable as a future F4/F7/F6 dependency without implementing those
+   features here.
 4. Implement group locking/concurrency around capacity and revision changes.
    A successful new join, changed cap, or changed total increments the group
    revision once in the same transaction. Same-value updates and rejected
@@ -235,7 +232,7 @@ isolated PostgreSQL tests pass. No shared/live database migration is applied.
    key insertion explicitly; do not hide failures with broad catches.
 7. Add explicit safe result/error types for `invalid-name`, `invalid-amount`,
    `group-full`, `stale-revision`, `idempotency-key-reused`,
-   `invitation-unavailable`, and `budget-not-configured`.
+   `invitation-unavailable`.
 
 **Gate:** Application tests cover permissions, no-op/revision semantics,
 idempotency replay, token handling, readiness, and atomic outcomes.
@@ -263,28 +260,7 @@ idempotency replay, token handling, readiness, and atomic outcomes.
 pipeline and assert exact status, media type, no-store, and safe response
 shape.
 
-### Phase 5 — F4/F7/F6 integration
-
-1. F4 run creation resolves the selected active group from the authenticated
-   session, checks `budgetReady`, and persists the planning-session start
-   member/budget context before any model/tool calls.
-2. F7 manual draft creation uses the same server-side active-group/readiness
-   query and creates no draft if the group is unready.
-3. F6 compares current membership with the planning-session start membership.
-   A membership difference returns `409 planning-context-changed` without
-   publication. Cap/total-only changes are checked against current values and
-   existing V4 errors.
-4. Never accept group/user/member IDs or budget values from model output or
-   request bodies as authority. Preserve the existing run-scoped traveler
-   aliases and private-draft boundary.
-5. Add cross-feature acceptance tests proving that an active-group change
-   cannot retarget an existing planning session and group operations do not
-   publish drafts.
-
-**Gate:** F4/F7/F6 integration tests verify no run/draft on unready groups,
-membership-change conflicts, and Save against current budget values.
-
-### Phase 6 — Connect the F3 frontend preview to the API
+### Phase 5 — Connect the F3 frontend preview to the API
 
 1. Add typed functions under `src/WebFrontend/src/apis/` for every required
    F3 operation. Use the existing `/api` client/proxy and parse RFC 9457
@@ -313,7 +289,7 @@ membership-change conflicts, and Save against current budget values.
 create → own-cap setup → active selection → invitation preview → sign-in →
 explicit join → detail update, including expiry/revoke/full-group/error states.
 
-### Phase 7 — Full verification and completion
+### Phase 6 — Full verification and completion
 
 Run repository checks from the repository root:
 
@@ -333,9 +309,9 @@ npm run build
 
 Then review the final diff and test evidence for: no raw token/log leakage,
 correct membership/privacy errors, correct revision and retry behavior,
-concurrent capacity protection, no unready planning start, no draft leakage,
-no invented frontend state, no test weakening, no committed secrets, and no
-migration applied to a shared/live database.
+concurrent capacity protection, no invented frontend state, no test
+weakening, no committed secrets, and no migration applied to a shared/live
+database.
 
 **Gate:** All checks pass, unresolved contract decisions are approved, and an
 isolated PostgreSQL run verifies database-specific concurrency/rollback.
@@ -351,11 +327,9 @@ Document any unavailable infrastructure as unverified, not passed.
    active group, total and own-cap routes.
 4. `feat(f3): implement secure invitation lifecycle` — preview/create/rotate/
    revoke/accept, token hashing, encrypted idempotency replay, capacity checks.
-5. `feat(f3): enforce group context in planning` — F4/F7 readiness and F6
-   membership/current-budget checks.
-6. `feat(f3): connect group UI to API` — typed client, API-backed screens,
+5. `feat(f3): connect group UI to API` — typed client, API-backed screens,
    fragment invitation flow and error handling.
-7. `docs(f3): record implementation and verification results` — update
+6. `docs(f3): record implementation and verification results` — update
    completion status only after observing actual results.
 
 Keep migrations and source behavior changes in focused commits. Do not apply a
@@ -370,9 +344,7 @@ migration to any database without explicit approval.
   with isolated PostgreSQL tests.
 - [ ] All eleven F3 operations match the contracts and enforce session-based
   authorization.
-- [ ] Active group is session-scoped and never retargets an existing plan.
-- [ ] F4/F7 block unready groups before creating runs/drafts.
-- [ ] F6 detects changed membership and validates current cap/total values.
+- [ ] Active group is session-scoped and does not mutate planning state.
 - [ ] F3 UI has no sample-only behavior and the invitation flow uses fragments.
 - [ ] Repository and frontend checks pass; test/database limitations are
   reported accurately.

@@ -47,6 +47,41 @@
   the F3 shared/endpoint contracts, and the F3 implementation plan.
 - **Led to rules-file line:** none.
 
+## 2026-12-10 - Narrow Feature 3 implementation scope
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Part of the work:** Scope correction for the Feature 3 implementation plan
+  and test-first work.
+- **Task given:** Remove cross-feature planning integration from the current
+  F3 implementation scope and keep the work focused on groups, invitations,
+  budgets, active selection, and their API/UI behavior.
+- **Sources read:** The F3 specification, F3 API contracts, the F3
+  implementation plan, and the existing F3 HTTP contract tests.
+- **Human decision recorded:** F4/F7/F6 integration is deferred until those
+  features have runtime implementations. F3 should complete its core
+  group-management behavior without creating fake planning integration or
+  claiming readiness/context validation has been verified across those
+  features.
+- **What the assistant produced:** Removed F4/F7/F6 integration from the F3
+  delivery phases, scope invariants, application-test requirements,
+  completion checklist, and commit boundaries. Retained a future-facing
+  statement that F3 can expose trusted group/budget context for later reuse.
+- **Changed:** Updated
+  `docs/implementation/feature-3-groups-implementation-plan.md`. The existing
+  F3 contract tests were not changed because they already cover the core F3
+  HTTP contracts and contain no planning-integration assertions.
+- **Rejected:** No fake F4/F7/F6 runtime behavior, planning-session creation,
+  `budget-not-configured` enforcement, or `planning-context-changed`
+  validation was added to F3.
+- **Not changed:** F3 API contracts and the 24 test cases remain unchanged.
+  No implementation, migration, database change, commit, push, or PR was
+  created.
+- **Validation:** `git diff --check` passed. The scope correction is
+  documentation-only; no tests were rerun because the test file did not change.
+- **Evidence:** The revised F3 implementation plan and the existing F3
+  specification/contracts/test suite.
+- **Led to rules-file line:** none.
+
 ## 2026-12-03 — Five F10 feature specifications
 
 - **Tool / model:** Copilot SDK / VS Code coding assistant.
