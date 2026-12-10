@@ -23,6 +23,7 @@ function App() {
             <Route path="/" element={<Navigate to="/profile" replace />} />
             <Route path="/places" element={<PlacesPage />} />
             <Route path="/places/:placeId" element={<PlaceDetailPage />} />
+            <Route path="/group-invitations" element={<GroupInvitationPage />} />
             <Route element={<GuestRoutes />}>
               <Route path="/sign-in" element={<SignInPage />} />
               <Route path="/sign-up" element={<SignUpPage />} />
@@ -32,7 +33,6 @@ function App() {
               <Route path="/my-places" element={<MyPlacesPage />} />
               <Route path="/groups" element={<GroupsPage />} />
               <Route path="/groups/:groupId" element={<GroupDetailPage />} />
-              <Route path="/group-invitations/:token" element={<GroupInvitationPage />} />
             </Route>
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
