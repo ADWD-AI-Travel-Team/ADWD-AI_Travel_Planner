@@ -2,7 +2,7 @@
 
 ## 1. High-level design
 
-Use **two separate LangGraph executions** with a database-backed human confirmation between them:
+Use **two separate LangGraph executions** with the candidate proposal stored as JSON and the human confirmation stored in the database:
 
 - **Graph 1 – Candidate Discovery:** Collect and rank places, then wait for the user to confirm.
 - **Graph 2 – Itinerary Planning:** Generate the schedule, calculate costs, validate constraints, and repair violations.
@@ -65,44 +65,138 @@ flowchart TD
 | 4 | `get_menu` | Retrieve 3–8 actual menu items or tickets with prices. |
 | 5 | `score_candidates` | LLM scores each candidate against each member's interests. |
 | 6 | `generate_day_framework` | LLM proposes 8–12 places and a morning/afternoon/evening framework. |
-| 7 | `save_candidates` | Backend persists the proposal and supporting data. |
+| 7 | `save_candidates` | Python persists the proposal and supporting data as a JSON file in private durable storage. ASP.NET stores the file reference and controls access. |
 
 ### Example candidate output
 
 ```json
 {
+  "runId": "RUN_001",
+  "status": "awaiting_candidate_confirmation",
   "candidates": [
     {
-      "place_id": "PLACE_001",
-      "name": "Historical Museum",
-      "scores": [
+      "placeId": "PLACE_001",
+      "name": "City History Museum",
+      "category": "museum",
+      "district": "District 1",
+      "priceLevel": 2,
+      "openingHours": "09:00-17:00",
+      "indoorOutdoor": "indoor",
+      "items": [
         {
-          "member_id": "MEMBER_A",
+          "itemId": "ITEM_001",
+          "displayName": "General admission",
+          "unitPriceVnd": 40000
+        }
+      ],
+      "memberScores": [
+        {
+          "travelerAlias": "traveler-1",
           "score": 9,
-          "reason": "Matches the member's interest in history."
+          "reason": "Matches this traveler's stated interest in history and the place's museum category."
         },
         {
-          "member_id": "MEMBER_B",
-          "score": 5,
-          "reason": "Offers some cultural interest but limited food options."
-        },
-        {
-          "member_id": "MEMBER_C",
+          "travelerAlias": "traveler-2",
           "score": 6,
-          "reason": "Provides photography opportunities."
+          "reason": "Provides an indoor cultural activity, though it is less aligned with this traveler's stated interest in outdoor activities."
+        },
+        {
+          "travelerAlias": "traveler-3",
+          "score": 8,
+          "reason": "The museum category aligns with this traveler's stated interest in local culture."
+        }
+      ]
+    },
+    {
+      "placeId": "PLACE_002",
+      "name": "Riverside Botanical Garden",
+      "category": "park",
+      "district": "District 3",
+      "priceLevel": 1,
+      "openingHours": "06:00-18:00",
+      "indoorOutdoor": "outdoor",
+      "items": [
+        {
+          "itemId": "ITEM_002",
+          "displayName": "Garden admission",
+          "unitPriceVnd": 20000
+        },
+        {
+          "itemId": "ITEM_003",
+          "displayName": "Audio guide",
+          "unitPriceVnd": 30000
+        }
+      ],
+      "memberScores": [
+        {
+          "travelerAlias": "traveler-1",
+          "score": 7,
+          "reason": "The garden offers a nature activity that matches this traveler's stated interest in plants."
+        },
+        {
+          "travelerAlias": "traveler-2",
+          "score": 9,
+          "reason": "The outdoor setting directly matches this traveler's stated interest in outdoor activities."
+        },
+        {
+          "travelerAlias": "traveler-3",
+          "score": 6,
+          "reason": "The garden offers some local scenery, though it is less aligned with this traveler's stated interest in museums."
+        }
+      ]
+    },
+    {
+      "placeId": "PLACE_003",
+      "name": "Local Food Market",
+      "category": "market",
+      "district": "District 5",
+      "priceLevel": 2,
+      "openingHours": "07:00-20:00",
+      "indoorOutdoor": "mixed",
+      "items": [
+        {
+          "itemId": "ITEM_004",
+          "displayName": "Tasting set",
+          "unitPriceVnd": 85000
+        },
+        {
+          "itemId": "ITEM_005",
+          "displayName": "Cooking demonstration ticket",
+          "unitPriceVnd": 120000
+        }
+      ],
+      "memberScores": [
+        {
+          "travelerAlias": "traveler-1",
+          "score": 8,
+          "reason": "The market's food stalls match this traveler's stated interest in local cuisine."
+        },
+        {
+          "travelerAlias": "traveler-2",
+          "score": 7,
+          "reason": "The mixed indoor and outdoor setting partly matches this traveler's stated interest in outdoor activities."
+        },
+        {
+          "travelerAlias": "traveler-3",
+          "score": 8,
+          "reason": "The cooking demonstration matches this traveler's stated interest in local culture."
         }
       ]
     }
   ],
-  "day_framework": {
-    "morning": ["PLACE_001"],
-    "afternoon": ["PLACE_002", "PLACE_003"],
-    "evening": ["PLACE_004"]
-  }
+  "dayFramework": [
+    {
+      "date": "2026-12-20",
+      "morning": ["PLACE_001"],
+      "afternoon": ["PLACE_002"],
+      "evening": ["PLACE_003"]
+    }
+  ],
+  "warning": null
 }
 ```
 
-The example values are illustrative. In the real implementation, scores and explanations must be based only on actual profile and place data. Validate every returned `place_id` against discovery results.
+This is an illustrative, abbreviated response; a real proposal contains 8–12 candidates. The `items` and place details must come from the first three tools, and each `memberScores` list must include every current member represented by a run-scoped `travelerAlias`. Scores are integers from 0 to 10; each one-sentence reason must be grounded in actual profile and place data. Validate every `placeId` and `itemId` against the tool results. The frontend may map aliases to authorized member labels; never return internal member IDs or ask the model to generate names. `dayFramework` is generated after scoring and uses only candidate place IDs; it suggests a date and broad time-of-day grouping, not exact stop times.
 
 ### First human confirmation
 
@@ -113,7 +207,19 @@ The frontend displays the candidate list. The user can:
 - Review the day framework.
 - Confirm the final candidate list.
 
-Persist the confirmed place IDs in the database. The planning graph must use only this confirmed list, not the original search results.
+Keep the original `runId`, `candidates`, `dayFramework`, and `warning` fields in the proposal JSON. After confirmation, update `status` and add a `confirmation` object; this snippet shows the changed/added fields:
+
+```json
+{
+  "status": "candidates_confirmed",
+  "confirmation": {
+    "selectedPlaceIds": ["PLACE_001", "PLACE_003"],
+    "pinnedPlaceIds": ["PLACE_001"]
+  }
+}
+```
+
+`selectedPlaceIds` must refer to candidate places, and `pinnedPlaceIds` must be a subset of the selected IDs. Places omitted from `selectedPlaceIds` are removed. Persist the confirmation in the JSON file and the confirmed place IDs in the database; the database remains authoritative for run state. The planning graph must use only the confirmed IDs, not the original search results.
 
 ## 3. Graph 2 – Itinerary Planning
 
@@ -152,34 +258,7 @@ flowchart TD
 | 7 | `validate_plan` | Deterministic code checks V1–V5. |
 | 8 | `repair_itinerary` | LLM repairs violations, if necessary. |
 
-### Example itinerary JSON
-
-```json
-{
-  "date": "2026-12-20",
-  "stops": [
-    {
-      "place_id": "PLACE_001",
-      "start_time": "08:00",
-      "end_time": "10:00",
-      "items": [
-        {
-          "item_id": "ITEM_001",
-          "quantity": 1
-        }
-      ]
-    },
-    {
-      "place_id": "PLACE_002",
-      "start_time": "10:30",
-      "end_time": "12:00",
-      "items": []
-    }
-  ]
-}
-```
-
-The LLM provides place IDs, time slots, menu item IDs, and quantities. It does **not** provide trusted prices or final spending totals.
+The Step 4 output format is defined in [section 9](#9-step-4-itinerary-json-format). The LLM provides place IDs, time slots, menu item IDs, traveler aliases, and quantities. It does **not** provide trusted prices or final spending totals.
 
 ## 4. `compute_cost` and `validate_plan`
 
@@ -360,6 +439,94 @@ After the graph returns its best draft, show the user:
 
 The user can edit the schedule manually.
 
+### Before user edits: draft returned by the agent
+
+The response includes the draft plus backend-computed cost and validation metadata:
+
+```json
+{
+  "runId": "RUN_001",
+  "status": "draft_ready",
+  "draft": {
+    "days": [
+      {
+        "date": "2026-12-20",
+        "stops": [
+          {
+            "placeId": "PLACE_001",
+            "startTime": "09:00",
+            "endTime": "10:00",
+            "items": [
+              { "travelerAlias": "traveler-1", "itemId": "ITEM_001", "quantity": 1 },
+              { "travelerAlias": "traveler-2", "itemId": "ITEM_001", "quantity": 1 },
+              { "travelerAlias": "traveler-3", "itemId": "ITEM_001", "quantity": 1 }
+            ]
+          },
+          {
+            "placeId": "PLACE_002",
+            "startTime": "11:00",
+            "endTime": "12:00",
+            "items": [
+              { "travelerAlias": "traveler-1", "itemId": "ITEM_002", "quantity": 1 },
+              { "travelerAlias": "traveler-2", "itemId": "ITEM_002", "quantity": 1 },
+              { "travelerAlias": "traveler-3", "itemId": "ITEM_002", "quantity": 1 }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "costSummary": {
+    "groupTotalVnd": 180000,
+    "members": [
+      { "travelerAlias": "traveler-1", "totalVnd": 60000, "overLimit": false },
+      { "travelerAlias": "traveler-2", "totalVnd": 60000, "overLimit": false },
+      { "travelerAlias": "traveler-3", "totalVnd": 60000, "overLimit": false }
+    ],
+    "groupOverLimit": false
+  },
+  "repairRounds": 0,
+  "toolCalls": 8,
+  "warning": null
+}
+```
+
+### After user edits: schedule submitted to Save
+
+The user changes the time slots. The Save request contains the edited schedule only; it does not send the old cost summary:
+
+```json
+{
+  "days": [
+    {
+      "date": "2026-12-20",
+      "stops": [
+        {
+          "placeId": "PLACE_001",
+          "startTime": "09:30",
+          "endTime": "10:30",
+          "items": [
+            { "travelerAlias": "traveler-1", "itemId": "ITEM_001", "quantity": 1 },
+            { "travelerAlias": "traveler-2", "itemId": "ITEM_001", "quantity": 1 },
+            { "travelerAlias": "traveler-3", "itemId": "ITEM_001", "quantity": 1 }
+          ]
+        },
+        {
+          "placeId": "PLACE_002",
+          "startTime": "11:15",
+          "endTime": "12:15",
+          "items": [
+            { "travelerAlias": "traveler-1", "itemId": "ITEM_002", "quantity": 1 },
+            { "travelerAlias": "traveler-2", "itemId": "ITEM_002", "quantity": 1 },
+            { "travelerAlias": "traveler-3", "itemId": "ITEM_002", "quantity": 1 }
+          ]
+        }
+      ]
+    }
+  ]
+}
+```
+
 The Save endpoint must independently:
 
 1. Authenticate the user.
@@ -372,100 +539,230 @@ The Save endpoint must independently:
 
 This is essential because the user may change the schedule after the agent finishes.
 
-## 8. Suggested project structure
+## 8. Function catalog
 
-```text
-ai-agent/
-├── src/
-│   ├── graphs/
-│   │   ├── discovery.graph.ts
-│   │   └── planning.graph.ts
-│   ├── nodes/
-│   │   ├── load-context.node.ts
-│   │   ├── score-candidates.node.ts
-│   │   ├── generate-framework.node.ts
-│   │   ├── generate-itinerary.node.ts
-│   │   ├── schema-validation.node.ts
-│   │   ├── compute-cost.node.ts
-│   │   ├── validate-plan.node.ts
-│   │   └── repair-itinerary.node.ts
-│   ├── tools/
-│   │   ├── get-profile.tool.ts
-│   │   ├── search-places.tool.ts
-│   │   ├── get-menu.tool.ts
-│   │   ├── get-travel-time.tool.ts
-│   │   ├── get-weather.tool.ts
-│   │   ├── compute-cost.tool.ts
-│   │   └── validate-plan.tool.ts
-│   ├── state/
-│   │   ├── discovery.state.ts
-│   │   └── planning.state.ts
-│   ├── schemas/
-│   │   ├── candidate.schema.ts
-│   │   └── itinerary.schema.ts
-│   ├── services/
-│   │   ├── execution-budget.service.ts
-│   │   └── best-draft.service.ts
-│   └── index.ts
-└── tests/
-    ├── discovery.graph.test.ts
-    ├── planning.graph.test.ts
-    ├── repair-loop.test.ts
-    ├── agent-limits.test.ts
-    ├── compute-cost.test.ts
-    └── validate-plan.test.ts
-```
+The function contracts below separate model-facing tools from application and graph functions. “MCP tool” describes a tool contract exposed to the agent; the contract can be registered through an MCP server or the model provider's native function-calling interface. The current architecture does not require a particular MCP transport.
 
-### Suggested planning state
+For every tool call, the orchestrator supplies the trusted `runId` and server-side run context outside the model-supplied arguments. The model must not supply an account ID, group ID, member ID, or run ID.
 
-```typescript
-interface PlanningState {
-  requestId: string;
+### 8.1 MCP/model-facing tool functions
 
-  // Loaded from trusted backend context
-  confirmedPlaceIds: string[];
-  members: Member[];
-  groupBudget: number;
+| Function | Description | Request | Response |
+|---|---|---|---|
+| `get_profile` | Gets the planning-relevant profile data for current members of this run's group. | `{}`. Run context is attached by the backend. | `{ members: [{ travelerAlias, interests, visitedPlaceIds }] }`. No names, emails, account IDs, or unrelated profile fields. |
+| `search_places` | Finds verified, active places eligible for this trip. | Optional `category`, `district`, `priceLevel`, `openDuring`, bounded `pageSize`, and `cursor`. | `{ places: [{ placeId, name, category, district, priceLevel, openingHours, indoorOutdoor }], nextCursor }`. At most 50 checked results; no invented places. |
+| `get_menu` | Gets checked purchasable items for a place. | `{ placeId }`, which must come from this run's place results. | `{ placeId, items: [{ itemId, displayName, unitPriceVnd }] }`. Returns the authoritative available items; it does not fabricate or pad menus. |
+| `get_travel_time` | Gets a precomputed motorbike travel duration. | `{ fromPlaceId, toPlaceId }`, using known place identifiers. | `{ fromPlaceId, toPlaceId, durationMinutes }`. Missing matrix data is an explicit tool error, not an estimate. |
+| `get_weather` | Gets weather and public-holiday information for the trip period. | `{ startDate, endDate }`, for at most seven consecutive HCMC local dates. | `{ dates: [{ date, hourlyRainProbabilities }], publicHolidays }`. An unavailable authoritative data source is an explicit error. |
+| `compute_cost` | Deterministically calculates per-member and group spending from authoritative prices and the run's budgets. | Schedule days/stops and item selections using `travelerAlias`, `itemId`, and quantity. No prices, totals, budgets, or identity fields. | `{ groupTotalVnd, members: [{ travelerAlias, totalVnd, overLimit }], groupOverLimit }`. This is backend code, not an LLM calculation. |
+| `validate_plan` | Deterministically checks a schema-valid schedule against trusted planning context and returns named violations. | Schedule days/stops and item selections. No user/group IDs or client-supplied reference data. | `{ valid, violations: [{ code, message }] }`. Does not save or share the schedule and does not replace Save-time validation. |
 
-  // Tool results
-  travelTimeMatrix: TravelTimeMatrix | null;
-  weather: WeatherData | null;
+All tools use closed schemas, reject unknown or invalid arguments, and return explicit errors for unknown/ineligible references. Tool errors count toward the run's 12-call limit. `compute_cost` and `validate_plan` are deterministic: the graph may call them as backend nodes rather than allowing the LLM to decide whether to run them.
 
-  // Planning
-  currentPlan: Itinerary | null;
-  bestPlan: Itinerary | null;
-  validationResult: ValidationResult | null;
+### 8.2 HTTP API functions
 
-  // Execution limits
-  toolCallCount: number;
-  repairRound: number;
-  startedAt: number;
+| Function | Description | Request | Response |
+|---|---|---|---|
+| `POST /agent/runs` | Authenticates the caller, resolves and snapshots the active group context, creates a run, and starts Graph 1. | Authenticated session plus `{ dates, dailyWindow: { startTime, endTime }, startingPlaceId }`. No user or group ID in the body. | Normally `201` with `{ runId, status: "awaiting_candidate_confirmation", candidates, warning: null }`. Returns explicit authentication, membership, validation, insufficient-candidate, provider, or limit errors as specified by the API contract. |
+| `POST /agent/runs/{runId}/candidate-confirmations` | Persists the user's candidate selection and resumes Graph 2 once. | Authenticated session; route `runId`; `{ selectedPlaceIds, pinnedPlaceIds }`. Both lists must refer to this run's candidates, and pinned IDs must be selected. | `200` with `{ runId, status, draft, costSummary, repairRounds, toolCalls, warning }`, or a documented error. Duplicate confirmation must not launch another generation. |
+| `GET /agent/runs/{runId}` | Reads a run's current state/result for its owner. | Authenticated session and route `runId`. | `200` with current status and available candidate proposal or draft, counters, and warning. Unknown runs and runs owned by someone else both return `404`. |
+| Feature 6 Save endpoint | Saves a user-reviewed, possibly edited itinerary only after independent authorization and validation. | Authenticated session and the final edited schedule; the API resolves group context server-side. | On success, the persisted schedule and appropriate success status. On failure, a validation/authorization error; invalid drafts are never shared. The exact route and response schema are defined by Feature 6. |
 
-  // Result
-  status: "planning" | "valid" | "warning" | "failed";
-  warning: string | null;
+### 8.3 Python LangGraph worker functions
+
+The Python service is a RabbitMQ worker, not a public HTTP API. ASP.NET remains responsible for authentication, authorization, run ownership, and persistence of run metadata and confirmation state. ASP.NET publishes commands to the worker; the worker returns a correlated reply so the 8.2 endpoints can return their documented response shapes.
+
+| Python function | Responsibility |
+|---|---|
+| `run_worker()` | Connect to RabbitMQ, declare or verify the command queue, set consumer prefetch, and start consuming messages. |
+| `handle_message(message)` | Decode a delivery, validate its envelope, dispatch it, publish a reply, and acknowledge only after processing has completed. |
+| `validate_command(message)` | Validate the message version, `messageId`, `correlationId`, `runId`, command type, and command-specific payload. Reject malformed or unsupported messages explicitly. |
+| `dispatch_command(command)` | Route `start_candidate_discovery` to Graph 1 or `confirm_candidates` to Graph 2. |
+| `load_run_context(run_id)` | Fetch the trusted run context from an authenticated internal ASP.NET service. Do not accept client-supplied identity or budget data. Keep internal member IDs out of model-visible graph state; expose run-scoped aliases instead. |
+| `publish_reply(reply_to, correlation_id, result)` | Return the result or structured error to ASP.NET using the delivery's reply destination and correlation ID. |
+| `handle_processing_error(error, message)` | Classify failures, apply bounded retries for transient errors, and send exhausted or non-retryable deliveries to a dead-letter queue. |
+| `build_candidate_graph()` | Assemble Graph 1 from the candidate-discovery nodes below. |
+| `load_context_node(state)` | Load run-scoped planning inputs required by Graph 1. |
+| `get_profile_node(state)` | Retrieve interests and visited places for current members using aliases. |
+| `search_places_node(state)` | Retrieve eligible verified places through the `search_places` tool. |
+| `get_menu_node(state)` | Retrieve authoritative purchasable items for eligible places through `get_menu`. |
+| `score_candidates_node(state)` | Ask the model to score candidate places against member interests. |
+| `generate_day_framework_node(state)` | Ask the model to propose the candidate list and day framework; validate all place references against search results. |
+| `save_candidates_node(state)` | Atomically write the proposal and supporting data as a JSON file in private durable storage, register its server-generated file reference with ASP.NET, and return the candidate result. |
+| `build_planning_graph()` | Assemble Graph 2, including bounded repair transitions. |
+| `load_confirmed_context_node(state)` | Load the user's persisted candidate confirmation and trusted planning context from ASP.NET. |
+| `get_travel_time_node(state)` | Retrieve authoritative travel durations through `get_travel_time`; missing matrix data is an explicit error. |
+| `get_weather_node(state)` | Retrieve weather and public-holiday data through `get_weather`; unavailable authoritative data is an explicit error. |
+| `generate_itinerary_node(state)` | Ask the model to produce itinerary JSON using only confirmed places and returned reference data. |
+| `validate_schema_node(state)` | Validate the model output against the closed itinerary schema and reject unknown fields or invalid types. |
+| `compute_cost_node(state)` | Run deterministic Python code to calculate member and group totals from authoritative prices and trusted budgets. |
+| `validate_plan_node(state)` | Run deterministic Python code to check V1–V5 using trusted planning data and computed costs. |
+| `repair_itinerary_node(state)` | Ask the model to repair a schema-valid itinerary using the current violations; enforce the shared two-repair limit. |
+| `save_draft_node(state)` | Ask ASP.NET to persist the completed draft and return the draft, cost summary, counters, and warning. |
+
+RabbitMQ messages should carry a schema version, command type, `messageId`, `correlationId`, and `runId`. The worker must be idempotent for redelivered messages so a retry cannot launch duplicate graph execution or persist duplicate results. Store JSON files under server-generated run identifiers in private durable storage shared with ASP.NET; never accept a client-controlled file path. ASP.NET must authorize access before returning file contents. A model must never receive RabbitMQ credentials, ASP.NET service credentials, internal member IDs, or authorization tokens.
+
+## 9. Step 4 itinerary JSON format
+
+`generate_itinerary` returns the schedule in this shape. It includes only confirmed place IDs, local dates and times, and selected menu item IDs with quantities. Every traveler receives the same selected item at a stop; repeat that item's ID once per traveler so costs can still be calculated individually.
+
+```json
+{
+  "days": [
+    {
+      "date": "2026-12-20",
+      "stops": [
+        {
+          "placeId": "PLACE_001",
+          "startTime": "08:00",
+          "endTime": "09:30",
+          "items": [
+            {
+              "travelerAlias": "traveler-1",
+              "itemId": "ITEM_001",
+              "quantity": 1
+            },
+            {
+              "travelerAlias": "traveler-2",
+              "itemId": "ITEM_001",
+              "quantity": 1
+            },
+            {
+              "travelerAlias": "traveler-3",
+              "itemId": "ITEM_001",
+              "quantity": 1
+            }
+          ]
+        },
+        {
+          "placeId": "PLACE_002",
+          "startTime": "10:00",
+          "endTime": "11:30",
+          "items": [
+            {
+              "travelerAlias": "traveler-1",
+              "itemId": "ITEM_003",
+              "quantity": 1
+            },
+            {
+              "travelerAlias": "traveler-2",
+              "itemId": "ITEM_003",
+              "quantity": 1
+            },
+            {
+              "travelerAlias": "traveler-3",
+              "itemId": "ITEM_003",
+              "quantity": 1
+            }
+          ]
+        },
+        {
+          "placeId": "PLACE_003",
+          "startTime": "12:15",
+          "endTime": "13:30",
+          "items": [
+            {
+              "travelerAlias": "traveler-1",
+              "itemId": "ITEM_004",
+              "quantity": 1
+            },
+            {
+              "travelerAlias": "traveler-2",
+              "itemId": "ITEM_004",
+              "quantity": 1
+            },
+            {
+              "travelerAlias": "traveler-3",
+              "itemId": "ITEM_004",
+              "quantity": 1
+            }
+          ]
+        },
+        {
+          "placeId": "PLACE_004",
+          "startTime": "15:00",
+          "endTime": "16:30",
+          "items": []
+        }
+      ]
+    },
+    {
+      "date": "2026-12-21",
+      "stops": [
+        {
+          "placeId": "PLACE_005",
+          "startTime": "09:00",
+          "endTime": "10:30",
+          "items": [
+            {
+              "travelerAlias": "traveler-2",
+              "itemId": "ITEM_006",
+              "quantity": 1
+            },
+            {
+              "travelerAlias": "traveler-1",
+              "itemId": "ITEM_006",
+              "quantity": 1
+            },
+            {
+              "travelerAlias": "traveler-3",
+              "itemId": "ITEM_006",
+              "quantity": 1
+            }
+          ]
+        },
+        {
+          "placeId": "PLACE_006",
+          "startTime": "11:00",
+          "endTime": "12:30",
+          "items": [
+            {
+              "travelerAlias": "traveler-1",
+              "itemId": "ITEM_007",
+              "quantity": 1
+            },
+            {
+              "travelerAlias": "traveler-2",
+              "itemId": "ITEM_007",
+              "quantity": 1
+            },
+            {
+              "travelerAlias": "traveler-3",
+              "itemId": "ITEM_007",
+              "quantity": 1
+            }
+          ]
+        },
+        {
+          "placeId": "PLACE_007",
+          "startTime": "14:00",
+          "endTime": "16:00",
+          "items": [
+            {
+              "travelerAlias": "traveler-1",
+              "itemId": "ITEM_009",
+              "quantity": 1
+            },
+            {
+              "travelerAlias": "traveler-2",
+              "itemId": "ITEM_009",
+              "quantity": 1
+            },
+            {
+              "travelerAlias": "traveler-3",
+              "itemId": "ITEM_009",
+              "quantity": 1
+            }
+          ]
+        }
+      ]
+    }
+  ]
 }
 ```
+Schema requirements:
 
-Do not let the LLM populate trusted fields such as member budgets, group ID, authenticated user ID, or confirmed place IDs. Load these from the backend.
-
-## 9. Final flow summary
-
-| Phase | Controller | Main output |
-|---|---|---|
-| Collect profile and places | Tools | Candidate data |
-| Score and propose candidates | LLM | 8–12 candidate places |
-| Confirm candidates | User | Confirmed place IDs |
-| Gather travel/weather data | Tools | Planning context |
-| Generate itinerary | LLM | Itinerary JSON |
-| Calculate spending | Code | Spending breakdown |
-| Validate itinerary | Code | V1–V5 result |
-| Repair violations | LLM | Revised itinerary |
-| Review and edit | User | Final draft |
-| Validate and Save | Backend code | Persisted schedule |
-
-## 10. Key implementation recommendation
-
-Use **LangGraph** for the agent's reasoning and repair loop, but use **ASP.NET Core and the database** for authentication, group membership, confirmation states, budgets, and final Save authorization.
-
-`compute_cost` and `validate_plan` are still two of the seven tools even though they contain no model calls. They can be invoked by deterministic LangGraph nodes rather than asking the LLM to decide when to calculate or validate. Log and count both invocations.
+- `days` contains the requested contiguous trip dates (1–7 days); each `date` is an HCMC local date in `YYYY-MM-DD` format.
+- `stops` are ordered by `startTime`. Each stop references a confirmed `placeId` and has `startTime` and `endTime` in `HH:mm` local time, with the end later than the start.
+- Each item references a real `itemId` for that stop's place. For a selected item, include one entry for every run member, using the same `itemId` for all; `travelerAlias` must be supplied in the run context, and `quantity` must be a positive integer. Use an empty `items` array when no purchasable items are selected at a stop.
+- Reject unknown fields and invalid references. Do not include prices, cost totals, budgets, user/group/member IDs, or model-generated travel durations; the backend calculates costs and retrieves authoritative travel times separately.
