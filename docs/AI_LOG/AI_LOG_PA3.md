@@ -1073,3 +1073,34 @@
 - **Evidence:** `docs/implementation/feature-3-groups-implementation-plan.md`,
   the F3 specification/contracts, and the repository patterns listed above.
 - **Led to rules-file line:** none.
+
+## 2026-12-10 — LangGraph worker and planning JSON formats
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Part of the work:** Documenting the Python LangGraph worker, RabbitMQ
+  boundary, candidate proposal JSON, itinerary JSON, and human review formats.
+- **Task given:** The user asked for the Python functions to build for a
+  LangGraph service listening to RabbitMQ messages from ASP.NET, and then
+  requested JSON formats for scored candidates, itinerary planning, candidate
+  confirmation, and the draft before and after the user's Save edits.
+- **Human decisions recorded:** The user chose to store the candidate proposal
+  in a JSON file managed by the Python service and requested that all group
+  members receive the same selected item at each stop.
+- **What the assistant produced:** Added a Python worker function inventory
+  and RabbitMQ responsibilities; candidate output with per-member scores,
+  reasons, and a day framework; an itinerary example with uniform item
+  selections for all members; a post-confirmation JSON fragment; and before/
+  after JSON examples for review and Save.
+- **Changed:** Updated `docs/ai-travel-planner-langgraph-flow.md` with the
+  requested contracts and examples. The documentation keeps run metadata and
+  confirmation state in the database while describing the candidate proposal
+  JSON file in private durable storage.
+- **Not changed:** No Python service, RabbitMQ configuration, database schema,
+  migrations, or runtime code was implemented or changed.
+- **Validation:** The candidate and itinerary examples, including the
+  before/after Save payloads, parsed as JSON. Checks confirmed day-framework
+  references point to candidate places and selected item IDs are the same for
+  all example travelers at each stop. `git diff --check` passed. No test suite
+  was run because these changes were documentation-only.
+- **Evidence:** `docs/ai-travel-planner-langgraph-flow.md`.
+- **Led to rules-file line:** none.
