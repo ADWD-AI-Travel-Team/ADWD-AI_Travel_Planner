@@ -67,6 +67,132 @@ namespace AITravelPlanner.Infrastructure.Persistence.Migrations
                     b.ToTable("check_ins", (string)null);
                 });
 
+            modelBuilder.Entity("Domain.Entities.GroupInvitation", b =>
+                {
+                    b.Property<Guid>("InvitationId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("invitation_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at");
+
+                    b.Property<Guid>("GroupId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("group_id");
+
+                    b.Property<DateTimeOffset?>("RevokedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("revoked_at");
+
+                    b.Property<byte[]>("TokenHash")
+                        .IsRequired()
+                        .HasColumnType("bytea")
+                        .HasColumnName("token_hash");
+
+                    b.HasKey("InvitationId");
+
+                    b.HasIndex("ExpiresAt");
+
+                    b.HasIndex("GroupId")
+                        .IsUnique()
+                        .HasFilter("\"revoked_at\" IS NULL");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique();
+
+                    b.ToTable("group_invitations", (string)null);
+                });
+
+            modelBuilder.Entity("Domain.Entities.GroupMembership", b =>
+                {
+                    b.Property<Guid>("GroupId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("group_id");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_id");
+
+                    b.Property<long?>("CapVnd")
+                        .HasColumnType("bigint")
+                        .HasColumnName("cap_vnd");
+
+                    b.Property<DateTimeOffset>("JoinedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("joined_at");
+
+                    b.HasKey("GroupId", "AccountId");
+
+                    b.HasIndex("AccountId");
+
+                    b.ToTable("group_memberships", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_group_memberships_cap_vnd", "cap_vnd IS NULL OR cap_vnd BETWEEN 0 AND 1000000000");
+                        });
+                });
+
+            modelBuilder.Entity("Domain.Entities.GroupMutationReceipt", b =>
+                {
+                    b.Property<Guid>("ReceiptId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("receipt_id");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at");
+
+                    b.Property<Guid>("IdempotencyKey")
+                        .HasColumnType("uuid")
+                        .HasColumnName("idempotency_key");
+
+                    b.Property<string>("OperationScope")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("operation_scope");
+
+                    b.Property<byte[]>("RequestFingerprint")
+                        .IsRequired()
+                        .HasColumnType("bytea")
+                        .HasColumnName("request_fingerprint");
+
+                    b.Property<byte[]>("ResponseBodyCiphertext")
+                        .IsRequired()
+                        .HasColumnType("bytea")
+                        .HasColumnName("response_body_ciphertext");
+
+                    b.Property<short>("ResponseStatus")
+                        .HasColumnType("smallint")
+                        .HasColumnName("response_status");
+
+                    b.HasKey("ReceiptId");
+
+                    b.HasIndex("ExpiresAt");
+
+                    b.HasIndex("AccountId", "OperationScope", "IdempotencyKey")
+                        .IsUnique()
+                        .HasDatabaseName("ux_group_mutation_receipts_scope_key");
+
+                    b.ToTable("group_mutation_receipts", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_group_mutation_receipts_status", "response_status BETWEEN 200 AND 299");
+                        });
+                });
+
             modelBuilder.Entity("Domain.Entities.MenuItem", b =>
                 {
                     b.Property<Guid>("Id")
@@ -391,10 +517,57 @@ namespace AITravelPlanner.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("AccountId");
 
+                    b.HasIndex("ActiveGroupId");
+
                     b.HasIndex("TokenHash")
                         .IsUnique();
 
                     b.ToTable("sessions", (string)null);
+                });
+
+            modelBuilder.Entity("Domain.Entities.TravelGroup", b =>
+                {
+                    b.Property<Guid>("GroupId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("group_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("CreatorAccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("creator_account_id");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("name");
+
+                    b.Property<long>("Revision")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasDefaultValue(1L)
+                        .HasColumnName("revision");
+
+                    b.Property<long?>("TotalBudgetVnd")
+                        .HasColumnType("bigint")
+                        .HasColumnName("total_budget_vnd");
+
+                    b.HasKey("GroupId");
+
+                    b.HasIndex("CreatorAccountId");
+
+                    b.HasIndex("CreatedAt", "GroupId");
+
+                    b.ToTable("groups", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_groups_revision_positive", "revision >= 1");
+
+                            t.HasCheckConstraint("ck_groups_total_budget_vnd", "total_budget_vnd IS NULL OR total_budget_vnd BETWEEN 0 AND 1000000000");
+                        });
                 });
 
             modelBuilder.Entity("Domain.Entities.User", b =>
@@ -721,6 +894,47 @@ namespace AITravelPlanner.Infrastructure.Persistence.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("Domain.Entities.GroupInvitation", b =>
+                {
+                    b.HasOne("Domain.Entities.TravelGroup", "Group")
+                        .WithMany("Invitations")
+                        .HasForeignKey("GroupId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Group");
+                });
+
+            modelBuilder.Entity("Domain.Entities.GroupMembership", b =>
+                {
+                    b.HasOne("Domain.Entities.User", "User")
+                        .WithMany()
+                        .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Domain.Entities.TravelGroup", "Group")
+                        .WithMany("Memberships")
+                        .HasForeignKey("GroupId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Group");
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("Domain.Entities.GroupMutationReceipt", b =>
+                {
+                    b.HasOne("Domain.Entities.User", "User")
+                        .WithMany()
+                        .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("Domain.Entities.MenuItem", b =>
                 {
                     b.HasOne("Domain.Entities.Place", "Place")
@@ -770,7 +984,21 @@ namespace AITravelPlanner.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("Domain.Entities.TravelGroup", null)
+                        .WithMany()
+                        .HasForeignKey("ActiveGroupId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("Domain.Entities.TravelGroup", b =>
+                {
+                    b.HasOne("Domain.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("CreatorAccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Domain.Entities.WantToGo", b =>
@@ -848,6 +1076,13 @@ namespace AITravelPlanner.Infrastructure.Persistence.Migrations
                     b.Navigation("MenuItems");
 
                     b.Navigation("Photos");
+                });
+
+            modelBuilder.Entity("Domain.Entities.TravelGroup", b =>
+                {
+                    b.Navigation("Invitations");
+
+                    b.Navigation("Memberships");
                 });
 
             modelBuilder.Entity("Domain.Entities.User", b =>

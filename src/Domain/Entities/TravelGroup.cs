@@ -1,0 +1,14 @@
+namespace Domain.Entities;
+
+public sealed class TravelGroup
+{
+    public Guid GroupId { get; init; } = Guid.NewGuid();
+    public Guid CreatorAccountId { get; init; }
+    public string Name { get; set; } = string.Empty;
+    public long? TotalBudgetVnd { get; set; }
+    public long Revision { get; set; } = 1;
+    public DateTimeOffset CreatedAt { get; init; } = DateTimeOffset.UtcNow;
+
+    public ICollection<GroupMembership> Memberships { get; set; } = [];
+    public ICollection<GroupInvitation> Invitations { get; set; } = [];
+}
