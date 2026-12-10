@@ -13,6 +13,40 @@
 - **Evidence:** `docs/ARCHITECTURE.md`, `docs/Specs/feature-4-agent-through-seven-tools.md`, `docs/Specs/feature-5-human-confirmations-and-private-drafts.md`, `docs/Specs/feature-6-backend-validator.md`, and `docs/Specs/feature-7-manual-planning.md`.
 - **Led to rules-file line:** none.
 
+## 2026-12-10 - Write Feature 3 HTTP contract tests
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Part of the work:** Test-first HTTP contract coverage for Feature 3 groups,
+  invitations, and budgets.
+- **Task given:** Read the reviewed F3 specification, API contracts, and
+  implementation plan, then add contract tests before implementing F3.
+- **Sources read:** The F3 specification, shared F3 API conventions, all 11
+  endpoint contracts, the F3 implementation plan, existing authentication
+  contract tests, and the existing `WebApplicationFactory` test-host pattern.
+- **Human decision recorded:** Use fake application ports and a fake
+  `IAuthService` for deterministic HTTP tests. Keep PostgreSQL-specific
+  concurrency and transaction tests deferred until an isolated database
+  strategy is approved.
+- **What the assistant produced:** Added 24 HTTP contract cases covering
+  authentication precedence for all protected routes, CSRF and Origin checks
+  for mutations, public invitation preview, invalid token format, malformed
+  JSON, unknown body properties and query parameters, nondisclosing unknown
+  invitation errors, and expected Problem Details/no-store response behavior.
+- **Changed:** Added
+  `tests/AITravelPlanner.ContractTests/Feature3GroupsHttpContractTests.cs`.
+- **Rejected:** No F3 controller, application service, persistence entity,
+  database migration, live database, deployment, or production credential was
+  introduced.
+- **Not changed:** No F3 implementation was added. The 24 tests are expected
+  to fail with `404` until the routes exist. No commit, push, or PR was created.
+- **Validation:** The test project compiled after adding the required
+  `System.Net.Http.Json` import. The targeted F3 test run reported 24 failed,
+  0 passed, and 24 total; every failure is the expected missing-route `404`,
+  not a test-compilation failure. `git diff --check` passed.
+- **Evidence:** `Feature3GroupsHttpContractTests.cs`, the F3 specification,
+  the F3 shared/endpoint contracts, and the F3 implementation plan.
+- **Led to rules-file line:** none.
+
 ## 2026-12-03 — Five F10 feature specifications
 
 - **Tool / model:** Copilot SDK / VS Code coding assistant.
