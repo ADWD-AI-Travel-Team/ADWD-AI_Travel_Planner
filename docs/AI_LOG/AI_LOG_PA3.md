@@ -82,6 +82,90 @@
   specification/contracts/test suite.
 - **Led to rules-file line:** none.
 
+## 2026-12-10 - Implement Feature 3 persistence phase
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Part of the work:** Phase 2 domain and EF persistence for Feature 3.
+- **Task given:** Add the F3 persistence model, constraints, indexes,
+  session active-group relationship, model tests, and an additive migration
+  without applying it automatically.
+- **Sources read:** The F3 specification/contracts, the revised F3
+  implementation plan, the consolidated database schema, the current
+  `AppDbContext`, existing entity/configuration conventions, and the initial
+  EF migration/model snapshot.
+- **Human decision recorded:** Keep F3 persistence independent from F4/F7/F6
+  runtime integration. Generate and review the migration, but apply it only
+  after explicit database approval.
+- **What the assistant produced:** Added `TravelGroup`,
+  `GroupMembership`, `GroupInvitation`, and `GroupMutationReceipt`; EF
+  configurations and DbSets; restrictive `sessions.active_group_id` foreign
+  key behavior; check constraints for budget/revision values; unique token
+  hash and active-invitation indexes; the scoped idempotency receipt unique
+  index; two EF model tests; and the additive
+  `20261210071647_Feature3GroupsInvitationsBudgets` migration.
+- **Changed:** Added the F3 entities/configurations/migration and model tests,
+  updated `AppDbContext`, `SessionConfiguration`, and the EF model snapshot.
+  Restored `UserSecretsId` in the Web API project so EF can load the locally
+  configured database connection string for migration operations.
+- **Rejected:** No F4/F7/F6 planning persistence or fake integration was added.
+  No migration was applied as part of implementation; database application
+  occurred separately after explicit approval.
+- **Not changed:** No API endpoint or application service was implemented in
+  this phase. No plaintext invitation token is stored by the model. No commit,
+  push, or PR was created.
+- **Validation:** Two F3 persistence model tests passed. The full .NET suite
+  reported 4 architecture tests and 134 other contract tests passing; the 24
+  F3 HTTP tests remained the expected red tests because routes are not
+  implemented. The Release solution build succeeded with 0 errors. EF reported
+  no pending model changes. Migration SQL contained only additive table/index/
+  constraint/FK/history statements and no DROP/UPDATE/DELETE operations.
+- **Evidence:** The F3 entities/configurations, `Feature3PersistenceModelTests`,
+  `AppDbContextModelSnapshot`, the generated F3 migration and reviewed SQL,
+  and the F3 schema/contracts.
+- **Led to rules-file line:** none.
+
+## 2026-12-10 - Implement Feature 3 application phase
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Part of the work:** Phase 3 application contracts, use cases,
+  idempotency, and group-budget rules for Feature 3.
+- **Task given:** Implement the 11 F3 operations behind an application
+  service port, using the Phase 2 EF model and preserving the reviewed
+  contract semantics.
+- **Sources read:** The F3 specification/contracts, revised implementation
+  plan, existing authentication/session boundary, Phase 2 EF entities and
+  mappings, and the repository's application/infrastructure conventions.
+- **Human decision recorded:** Keep F4/F7/F6 integration deferred. Use an
+  `IGroupService` application port with an EF-backed Infrastructure
+  implementation so the HTTP phase can replace the port with deterministic
+  test fakes without introducing a database dependency.
+- **What the assistant produced:** Added F3 application DTO/result types and
+  `IGroupService`; implemented all 11 operations in `GroupService`; added
+  session/account validation, active-group clearing, creator/member
+  authorization, revision/no-op behavior, 0–1 billion VND validation,
+  readiness/minimum-cap derivation, invitation token generation/hash/expiry,
+  invitation rotation/revoke/accept, PostgreSQL group locking, 24-hour
+  encrypted mutation receipts, canonical fingerprint replay, and explicit
+  duplicate-key conflict handling.
+- **Changed:** Added `src/Application/Groups/`, `src/Infrastructure/Groups/`,
+  registered `IGroupService`, added Data Protection registration and the
+  ASP.NET Core framework reference, and removed redundant configuration
+  package references.
+- **Rejected:** No fake F4/F7/F6 planning behavior, no database migration
+  application, no live database concurrency test, no plaintext invitation
+  token persistence, and no broad catch/silent failure handling.
+- **Not changed:** No HTTP controllers or frontend integration were added in
+  this phase. PostgreSQL concurrency tests remain deferred until an isolated
+  database strategy is available.
+- **Validation:** The full Release solution build succeeded with 0 errors.
+  Architecture tests passed 4/4. The existing 134 non-F3 contract tests
+  passed; the 24 F3 HTTP tests remained expected red tests because routes are
+  not implemented. `git diff --check` passed.
+- **Evidence:** `IGroupService`, `GroupContracts`, `GroupService`,
+  `DependencyInjection`, the F3 entities/configurations, and the F3
+  specification/contracts/implementation plan.
+- **Led to rules-file line:** none.
+
 ## 2026-12-03 — Five F10 feature specifications
 
 - **Tool / model:** Copilot SDK / VS Code coding assistant.
