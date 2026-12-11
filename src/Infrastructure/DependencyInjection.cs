@@ -8,10 +8,14 @@ using AITravelPlanner.Application.Places;
 using AITravelPlanner.Application.Groups;
 using AITravelPlanner.Infrastructure.Groups;
 using AITravelPlanner.Infrastructure.Places;
+using AITravelPlanner.Infrastructure.EventBus;
+using Infrastructure.BackgroundJobs;
+using Application.Abstractions.Messaging;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Quartz;
 
 namespace Infrastructure;
 
@@ -39,6 +43,22 @@ public static class DependencyInjection
         services.AddScoped<IPlaceCatalog, EfPlaceCatalog>();
         services.AddScoped<IPlaceDatasetImporter, PlaceDatasetImporter>();
         services.AddScoped<IGroupService, GroupService>();
+        services.AddOptions<RabbitMqOptions>().BindConfiguration("RabbitMQ");
+        services.AddSingleton<IEventBus, RabbitMqEventBus>();
+        services.AddQuartz(quartz =>
+        {
+            var jobKey = new JobKey(nameof(OutboxProcessingBackgroundService));
+            quartz.AddJob<OutboxProcessingBackgroundService>(options =>
+                options.WithIdentity(jobKey));
+            quartz.AddTrigger(options => options
+                .ForJob(jobKey)
+                .WithIdentity($"{jobKey.Name}-trigger")
+                .StartNow()
+                .WithSimpleSchedule(schedule => schedule
+                    .WithInterval(TimeSpan.FromSeconds(5))
+                    .RepeatForever()));
+        });
+        services.AddQuartzHostedService(options => options.WaitForJobsToComplete = true);
 
         services.AddIdentityCore<User>(options =>
             {
