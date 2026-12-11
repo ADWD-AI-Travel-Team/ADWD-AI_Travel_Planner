@@ -1146,3 +1146,37 @@
 - **Evidence:** The six changed frontend files, `index.css` token definitions,
   and the lint/type-check output.
 - **Led to rules-file line:** none.
+
+## 2026-12-11 — Import the PO dataset for local testing
+
+- **Tool / model:** Cursor Agent / Claude Opus 4.6.
+- **Part of the work:** Local test data for Feature 1 (Places).
+- **Task given:** The user asked whether the `atp-data-export/` dataset from the
+  Project Owner should be imported for testing, then asked to import it and
+  record this work in the AI log.
+- **Sources read:** `src/WebApi/Program.cs` dataset command handling,
+  `src/Infrastructure/Places/PlaceDatasetImporter.cs`, `atp-data-export/places.json`,
+  and `atp-data-export/menu_items.json`.
+- **Human decision recorded:** The user explicitly approved importing the PO
+  dataset into the local database after being told this writes to the database.
+- **What the assistant produced:** Validated the dataset read-only, imported
+  150 places and 602 menu items, and verified the result through the running API.
+- **Changed:** Local PostgreSQL data only: places and menu items from the PO
+  export were inserted or updated. No source code, test, migration, or
+  configuration file was changed by this task.
+- **Rejected:** No migration was run and no schema change was made. Importing
+  was not done without the user's approval.
+- **Not changed:** `atp-data-export/` files were read only. The importer is
+  idempotent (it matches places by source ID and updates existing rows), so it
+  can be rerun safely, but it was run once here.
+- **Validation:** `--validate-po-dataset` reported "The PO place and menu
+  datasets are valid for import." The import command reported success. A
+  temporary local API instance returned `200` with `"totalItems":150`, place
+  `p001` (War Remnants Museum), and populated category/district filter options;
+  it was stopped after the check. The developer frontend and backend servers
+  were not running at verification time, so the browser page itself was not
+  rechecked; `--no-build` was used because the running backend had locked the
+  build output earlier.
+- **Evidence:** The import command output, `/places` and `/places/filters`
+  responses, and `atp-data-export/places.json` plus `menu_items.json`.
+- **Led to rules-file line:** none.
