@@ -83,6 +83,34 @@ tracked configuration or commit a local `.env` file.
 The model API key must only be configured on the backend.
 It must never be exposed to the frontend or browser bundle.
 
+## RabbitMQ event bus
+
+The Web API has an `IEventBus` RabbitMQ publisher configured for one durable
+**direct** exchange (`ai-travel-events`). The routing key is the lower-case,
+fully qualified event type name (nested type separators are dots), and the
+message ID is sent as the AMQP message ID. RabbitMQ publishing is separate from
+outbox processing.
+
+The existing PostgreSQL outbox is processed by a Quartz job every five seconds.
+It deserializes each domain event and dispatches it to in-process MediatR
+handlers. Successfully handled and invalid messages are marked processed;
+handler failures are retried up to three times with exponential backoff. If all
+attempts fail, the error is recorded and the message remains pending for the
+next Quartz execution.
+
+For local development, copy `.env.example` to `.env` and set a local password,
+then run `docker compose up -d rabbitmq`. Configure the Web API with matching
+`RabbitMQ__UserName` and `RabbitMQ__Password` environment variables (along with
+the desired `RabbitMQ__HostName`, `RabbitMQ__Port`, and
+`RabbitMQ__ExchangeName` if different). RabbitMQ's AMQP port and management UI
+are bound to localhost; the management UI is at `http://localhost:15672`.
+Stop the broker with `docker compose down`; persistent data is stored in the
+`rabbitmq-data` volume.
+
+Queues are intentionally not declared by the publisher. A consumer must
+declare its own queue and bind it to `ai-travel-events` with the exact routing
+key(s) it handles.
+
 ## PA#2 evidence and submission
 
 - [Submission evidence index](PA2.md)
