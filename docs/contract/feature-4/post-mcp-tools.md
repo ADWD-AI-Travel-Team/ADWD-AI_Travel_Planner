@@ -25,7 +25,7 @@ authorize a service credential.
   objects are closed; unknown properties are rejected.
 - `Accept: application/json` is recommended. Query parameters are not used.
 - Exactly one tool is invoked per request.
-- The endpoint accepts only the four `toolName` values listed below.
+- The endpoint accepts only the seven `toolName` values listed below.
 - The maximum schedule size is 7 consecutive trip dates and 12 stops per day.
 - Every attempted tool invocation, including malformed arguments and tool
   errors, consumes one call from the Feature 4 per-run limit of 12.
@@ -56,6 +56,156 @@ Group, membership, budget, catalog, matrix, weather, and owner context are
 resolved by the server from the authorized run.
 
 ## 3. Resources: tool arguments and results
+
+### `get_profile`
+
+Arguments:
+
+```json
+{}
+```
+
+The server reads current member profiles from the authorized run's
+server-resolved group context. Model arguments cannot select members, users, or
+a group.
+
+Result:
+
+```json
+{
+  "members": [
+    {
+      "travelerAlias": "traveler-1",
+      "interests": ["coffee", "history"],
+      "visitedPlaceIds": ["p001"]
+    }
+  ]
+}
+```
+
+Each member has a run-scoped `travelerAlias`, their saved ordered interests,
+and visited public place identifiers. Do not return names, display names,
+emails, account/member IDs, or unrelated profile properties. Empty interests
+and visited-place arrays are valid.
+
+### `search_places`
+
+Arguments contain optional exact catalog filters and bounded cursor pagination:
+
+```json
+{
+  "category": "museum",
+  "district": "Quận 3",
+  "priceLevel": 2,
+  "openDuring": {
+    "start": "2026-12-20T08:00:00+07:00",
+    "end": "2026-12-20T12:00:00+07:00"
+  },
+  "pageSize": 10,
+  "cursor": null
+}
+```
+
+`category` and `district`, when present, must exactly match currently published
+catalog values. `priceLevel` is an integer from 1 to 4. `openDuring` is either
+absent or has both local `start` and `end` timestamps with the
+`Asia/Ho_Chi_Minh` offset; `end` must be later than `start`. Its half-open
+window matches any positive overlap with valid opening hours; it does not
+assert that a future scheduled stop is continuously open. All supplied filters
+combine with AND. Only currently active, published, planning-eligible HCMC
+places are returned. Eligibility is checked against usable hours, required
+admission/menu data, and known indoor/outdoor classification.
+
+`pageSize` is an integer from 1 to 50 and defaults to 10. `cursor` is an opaque
+server-issued continuation token; omit it or send `null` for the first page.
+The response's `nextCursor` is `null` when no further page exists. At most 50
+places are returned per call.
+
+Result:
+
+```json
+{
+  "items": [
+    {
+      "placeId": "p001",
+      "name": "Bảo tàng Chứng tích Chiến tranh",
+      "nameEn": "War Remnants Museum",
+      "category": "museum",
+      "categoryLabel": "Bảo tàng",
+      "district": "Quận 3",
+      "address": "28 Võ Văn Tần, TP.HCM",
+      "description": "Public place description.",
+      "interests": ["history", "culture"],
+      "priceLevel": 2,
+      "ticketPriceVnd": 60000,
+      "indoorOutdoor": "indoor",
+      "typicalDurationMin": 120,
+      "openingHours": {
+        "mon": [{"opensAt": "07:30", "closesAt": "17:30"}],
+        "tue": [{"opensAt": "07:30", "closesAt": "17:30"}],
+        "wed": [{"opensAt": "07:30", "closesAt": "17:30"}],
+        "thu": [{"opensAt": "07:30", "closesAt": "17:30"}],
+        "fri": [{"opensAt": "07:30", "closesAt": "17:30"}],
+        "sat": [{"opensAt": "07:30", "closesAt": "17:30"}],
+        "sun": [{"opensAt": "07:30", "closesAt": "17:30"}]
+      },
+      "planningEligibility": {
+        "eligible": true,
+        "reasons": []
+      }
+    }
+  ],
+  "nextCursor": null
+}
+```
+
+`items` is always present and may be empty. `openingHours` contains verified
+weekly opening intervals. `priceLevel` and `typicalDurationMin` may be `null`;
+ticket/admission price and the complete valid linked menu/ticket set are
+checked for eligibility. The returned place summary does not contain menu
+items; call `get_menu` to retrieve selectable items. A cursor traverses a stable
+source-place-ID ascending order. Search results are candidates, not
+authorization to schedule or Save a place.
+
+### `get_menu`
+
+Arguments:
+
+```json
+{
+  "placeId": "p001"
+}
+```
+
+`placeId` is a stable public place identifier present in this run's eligible
+search results. The server rechecks that the place is currently active,
+published, and planning-eligible before returning its complete source-linked
+menu/ticket set.
+
+Result:
+
+```json
+{
+  "placeId": "p001",
+  "items": [
+    {
+      "itemId": "p001-m1",
+      "name": "Vé thông thường (người lớn)",
+      "kind": "ticket",
+      "priceVnd": 60000
+    }
+  ]
+}
+```
+
+Each item has a stable source item ID, display name, kind (`ticket`, `food`,
+`drink`, or `service`), and a nonnegative integer VND unit price. Return the
+complete supplied valid set without inventing, padding, truncating, or silently
+dropping invalid entries. Planning eligibility requires at least one valid
+linked item. For restaurants, cafes, bars, and malls, return the PO-supplied
+3–8 items; attractions may have one valid item, including a zero-priced entry.
+Do not pad or truncate a supplied set to meet a count. Unknown, inactive,
+unpublished, or ineligible places return an explicit tool error.
 
 ### `get_travel_time`
 
@@ -260,9 +410,9 @@ identifiers. The `status` property matches the HTTP status.
 | `401` | `unauthenticated` | Missing or expired authenticated orchestration context. |
 | `404` | `run-not-found` | Run is absent or not owned by the authenticated caller; do not disclose which case occurred. |
 | `409` | `planning-context-changed` | The run's bound membership context is no longer valid. |
-| `422` | `tool-data-not-found` | A required referenced record or exact matrix pair is missing; return no fabricated result. |
+| `422` | `tool-data-not-found` | A required referenced record, eligible menu, or exact matrix pair is missing; return no fabricated result. |
 | `429` | `tool-call-limit-reached` | This attempt would exceed the 12-call per-run limit. |
-| `503` | `tool-data-unavailable` | An authoritative catalog, matrix, weather, or holiday source is unavailable. |
+| `503` | `tool-data-unavailable` | An authoritative profile, catalog/menu, matrix, weather, or holiday source is unavailable. |
 | `500` | `internal-error` | Unexpected server failure; return only a safe generic detail. |
 
 Malformed attempts count against the per-run call limit. A missing matrix pair
@@ -273,12 +423,22 @@ weather source is `503`.
 
 #### Lists
 
-There is no pagination. `get_weather.hours` is ordered by interval start;
-`get_weather.publicHolidays` is ordered by date. `compute_cost.members` follows
-the run's stable member-alias order. `validate_plan.violations` is ordered by
-rule (`V1` through `V5`) and then schedule order. Empty arrays are valid when
-there are no available records of that kind; they do not imply that missing
-authoritative data is valid or safe.
+`get_profile.members` follows the run's stable alias order;
+`get_profile.interests` preserves each member's saved order. The order of
+`visitedPlaceIds` has no semantic meaning. `search_places.items` is sorted by
+stable source place ID in ascending order and uses `nextCursor` for pagination;
+an available search with no matches returns `200` and an empty `items` array.
+`get_menu.items` follows source order/ID and is complete for the eligible
+place. `get_weather.hours` is ordered by interval start and
+`get_weather.publicHolidays` by date. `compute_cost.members` follows the run's
+stable member-alias order. `validate_plan.violations` is ordered by rule (`V1`
+through `V5`) and then schedule order.
+
+An empty `interests`, `visitedPlaceIds`, search `items`, or
+`validate_plan.violations` array is valid. An empty weather `hours` array means
+no forecast intervals are available and cannot make an outdoor stop pass V5.
+For a valid run, `get_profile.members` is nonempty; `get_menu.items` is
+nonempty for an eligible place.
 
 #### Retries
 
