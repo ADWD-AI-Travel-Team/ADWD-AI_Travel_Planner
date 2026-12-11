@@ -1179,4 +1179,86 @@
   build output earlier.
 - **Evidence:** The import command output, `/places` and `/places/filters`
   responses, and `atp-data-export/places.json` plus `menu_items.json`.
+## 2026-12-11 - RabbitMQ event infrastructure and PlannerAgent foundation
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Part of the work:** Adding RabbitMQ infrastructure to the ASP.NET backend,
+  then creating and integrating the initial Python PlannerAgent service.
+- **Task given:** The user requested one RabbitMQ direct exchange with routing
+  keys, clarified that the outbox job should dispatch domain events to MediatR
+  handlers (where RabbitMQ publication can be handled), and asked for a retry
+  policy. The user then requested an infrastructure-only Python service using
+  FastAPI, aio-pika, LangGraph, Docker Compose, OpenTelemetry, and tests; asked
+  to move it to `src/PlannerAgent`; requested that its tests be added to CI;
+  and requested commit and push.
+- **Human decisions recorded:** The user selected a Quartz outbox job publishing
+  domain events through MediatR rather than having the outbox job publish to
+  RabbitMQ. For handler failures, the user selected up to three retries per job
+  execution with backoff, leaving exhausted messages pending for the next run.
+  The user requested that the Python service remain a foundation only, without
+  travel-planning behavior or unreviewed Core System contracts.
+- **What the assistant produced:** Added an `IEventBus` RabbitMQ publisher for a
+  single durable direct exchange and event-type routing keys. Replaced the
+  hosted outbox dispatcher with a non-concurrent Quartz job that deserializes
+  outbox events and publishes them to MediatR; added capped Polly retries with
+  exponential backoff for handler failures. Created the Python project as
+  `src/PlannerAgent` with FastAPI health/readiness endpoints, Pydantic settings,
+  aio-pika connection/publisher/consumer infrastructure, placeholder routing
+  keys and event schemas, a placeholder LangGraph, a configuration-only
+  `CoreClient`, OpenTelemetry setup, Docker Compose, documentation, and tests.
+  Updated CI to lint the Python project and run its tests with a RabbitMQ
+  service container, including the publish/consume integration test.
+- **Changed:** Added the .NET RabbitMQ event bus and Quartz/MediatR outbox
+  processing; added the Python project under `src/PlannerAgent`; updated
+  `.github/workflows/ci.yml` and the PlannerAgent README.
+- **Not changed:** No consumer business handler, travel-planning behavior,
+  prompts, LangGraph planning nodes, Core API calls, or final Core event
+  payload contracts were implemented. RabbitMQ event payloads remain
+  placeholders. No database migration or live database change was made.
+- **Validation:** The .NET Release build passed with warnings as errors and
+  all 165 solution tests passed. The repository Bash wrappers were unavailable
+  in the Windows environment (`/bin/bash` was missing); direct .NET build and
+  test commands were used. In the Python 3.12 Docker environment, Compose
+  started RabbitMQ and PlannerAgent healthy, `/health` and `/health/ready`
+  returned successfully, Ruff lint and format checks passed, and all 7 Python
+  tests passed with the RabbitMQ integration test enabled. The validation
+  containers were stopped afterward; the RabbitMQ data volume was preserved.
+- **Evidence:** `src/Infrastructure/EventBus/`,
+  `src/Infrastructure/BackgroundJobs/OutboxProcessingBackgroundService.cs`,
+  `src/PlannerAgent/`, and `.github/workflows/ci.yml`. The implementation
+  commits `a1ca432` and `138ec8a` were pushed to `spec/feat-4` and are included
+  in merge commit `0485980` on `main` (PR #48).
+- **Led to rules-file line:** none.
+
+## 2026-12-11 - Single-endpoint F4 MCP tool contract
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Part of the work:** Drafting one HTTP endpoint contract for four
+  run-scoped Feature 4 MCP functions.
+- **Task given:** The user requested contracts for `get_travel_time`,
+  `get_weather`, `compute_cost`, and a plan-validation function, specifying
+  that all functions should be exposed through one endpoint. The user chose a
+  body-discriminator request shape and confirmed the existing canonical tool
+  name `validate_plan`.
+- **Human decisions recorded:** One `POST /mcp/tools` endpoint dispatches one
+  tool per request using `toolName` in the JSON envelope. The canonical
+  validation tool name remains `validate_plan`; `validation_plan` is not an
+  accepted alias.
+- **What the assistant produced:** Added a draft contract with a shared request
+  envelope, per-tool argument/result examples, authenticated run-context
+  requirements, processing and response rules, Problem Details errors,
+  collection ordering, retry/idempotency behavior, security constraints,
+  compatibility guidance, and implementation decisions still requiring
+  confirmation.
+- **Changed:** Added `docs/contract/feature-4/post-mcp-tools.md` and linked it
+  from the seven-tool section of
+  `docs/Specs/feature-4-agent-through-seven-tools.md`.
+- **Not changed:** No endpoint, MCP server, tool implementation, authentication
+  mechanism, weather provider mapping, or runtime behavior was added. The
+  Python-to-Core authentication mechanism and exact weather/result mappings
+  remain unresolved for implementation review.
+- **Validation:** `git diff --check` passed. No tests were run because this was
+  documentation-only work.
+- **Evidence:** `docs/contract/feature-4/post-mcp-tools.md` and
+  `docs/Specs/feature-4-agent-through-seven-tools.md`.
 - **Led to rules-file line:** none.
