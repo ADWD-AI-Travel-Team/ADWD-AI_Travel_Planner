@@ -171,6 +171,11 @@ Run status values are `collecting_candidates`, `awaiting_candidate_confirmation`
 
 Every tool is a backend JSON function with its own closed input schema. `runId` and the authenticated context are attached by the orchestrator and are not model-supplied arguments.
 
+The draft HTTP adapter exposing `get_travel_time`, `get_weather`,
+`compute_cost`, and `validate_plan` through one `POST /mcp/tools` endpoint is
+specified in
+[`docs/contract/feature-4/post-mcp-tools.md`](../contract/feature-4/post-mcp-tools.md).
+
 | Tool | Model-supplied arguments | Result and rules |
 | --- | --- | --- |
 | `get_profile` | `{}` | Returns each current member's run-scoped alias, interests, and visited place identifiers. Never returns account IDs, names, email addresses, or unrelated profile fields. |
