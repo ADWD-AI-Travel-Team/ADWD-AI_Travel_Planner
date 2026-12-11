@@ -1104,3 +1104,45 @@
   was run because these changes were documentation-only.
 - **Evidence:** `docs/ai-travel-planner-langgraph-flow.md`.
 - **Led to rules-file line:** none.
+
+## 2026-12-11 — Unify the Feature 1 Places UI with the shared design system
+
+- **Tool / model:** Cursor Agent / Claude Opus 4.6.
+- **Part of the work:** PA3 interface polish for Feature 1 (Places catalog
+  and place detail) so it matches the Profile/Groups screens.
+- **Task given:** The user asked to fix the F1 interface to be consistent with
+  the other features, to open Google Maps when a location is clicked, to
+  correct the app being stuck on `/profile` with no way back to Places, and to
+  use the `/profile` color theme.
+- **Sources read:** `App.tsx`, `PlacesHeader.tsx`, `BrandHeader.tsx`,
+  `GroupsHeader.tsx`, `SignOutButton.tsx`, `ProfilePage.tsx`, `PlacesPage.tsx`,
+  `PlaceDetailPage.tsx`, `App.css`, `pages/groups.css`, `pages/places.css`,
+  and `index.css` (design tokens).
+- **What the assistant produced:** Rewrote `PlacesHeader` to reuse the shared
+  `profile-header` structure and pill navigation (route-aware active item,
+  Sign out when authenticated, Sign in otherwise). Changed the root route from
+  `/profile` to `/places`. Replaced the non-clickable "Places" placeholder in
+  the Profile navigation with a real link. Converted every hard-coded hex color
+  in `places.css` to the shared design tokens from `index.css`, normalized page
+  width and padding, wrapped the place detail content in a white sheet panel,
+  and removed the now-unused legacy header CSS. The existing "View on map"
+  Google Maps link in the detail sidebar was kept.
+- **Changed:** `src/WebFrontend/src/components/PlacesHeader.tsx`,
+  `src/WebFrontend/src/pages/PlacesPage.tsx`,
+  `src/WebFrontend/src/pages/PlaceDetailPage.tsx`,
+  `src/WebFrontend/src/pages/places.css`, `src/WebFrontend/src/App.tsx`, and
+  `src/WebFrontend/src/pages/ProfilePage.tsx`.
+- **Rejected:** The bespoke dark Places header with a gold-underline nav and
+  separate Register/Sign in buttons was not kept, and the root redirect to
+  `/profile` was removed. No existing test, validator, or API contract was
+  changed to make the work pass.
+- **Not changed:** No backend, API contract, database, migration, dependency,
+  or test change. No commit or push was performed for this task.
+- **Validation:** `npm run lint` (oxlint) passed with one pre-existing Fast
+  Refresh warning in `PrototypeStateContext.tsx`; `npx tsc -b` passed;
+  `scripts/check-lint.sh` and `scripts/check-types.sh` both exited 0. There are
+  no automated frontend UI tests in the repository, so the visual result was
+  not verified by an executable test.
+- **Evidence:** The six changed frontend files, `index.css` token definitions,
+  and the lint/type-check output.
+- **Led to rules-file line:** none.
