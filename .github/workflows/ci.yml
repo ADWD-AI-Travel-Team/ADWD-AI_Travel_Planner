@@ -35,10 +35,24 @@ jobs:
         with:
           node-version: 24
 
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
       - run: npm ci
         working-directory: src/WebFrontend
 
       - run: bash scripts/check-lint.sh
+
+      - name: Install PlannerAgent dependencies
+        run: python -m pip install -e ".[dev]"
+        working-directory: src/PlannerAgent
+
+      - name: Lint PlannerAgent
+        run: |
+          ruff check .
+          ruff format --check .
+        working-directory: src/PlannerAgent
 
   format:
     name: format
@@ -74,6 +88,22 @@ jobs:
   test:
     name: test
     runs-on: ubuntu-latest
+    services:
+      rabbitmq:
+        image: rabbitmq:4-management
+        env:
+          RABBITMQ_DEFAULT_USER: planner_ci
+          RABBITMQ_DEFAULT_PASS: planner_ci_password
+        ports:
+          - 5672:5672
+        options: >-
+          --health-cmd "rabbitmq-diagnostics -q ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      RABBITMQ_URL: amqp://planner_ci:planner_ci_password@localhost:5672/
+      RUN_RABBITMQ_INTEGRATION: '1'
     steps:
       - uses: actions/checkout@v4
 
@@ -82,3 +112,16 @@ jobs:
           global-json-file: global.json
 
       - run: bash scripts/check-tests.sh
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install PlannerAgent dependencies
+        run: python -m pip install -e ".[dev]"
+        working-directory: src/PlannerAgent
+
+      - name: Test PlannerAgent
+        run: pytest -q
+        working-directory: src/PlannerAgent
