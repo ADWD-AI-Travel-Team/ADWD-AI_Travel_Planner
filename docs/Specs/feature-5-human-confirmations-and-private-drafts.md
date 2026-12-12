@@ -1,12 +1,26 @@
 # F5 - Human confirmations, private drafts and Save
 
-Status: draft for continued review · Owner: Nhan · Feature of: AI Travel Planner
+Status: normative for implementation · Owner: Nhan · Feature of: AI Travel Planner
 
 This revision carries the reviewed Vietnamese structure and concise acceptance wording into English. It does not claim implementation or completed tests; wire/integration proposals remain identified in Decisions / Open Questions.
 
 ## Goal
 
 Let the planning owner confirm places and review/edit the draft before Save, sharing a schedule only after final backend validation and successful commit.
+
+## Normative R3 behavior
+
+R3 requires both human gates:
+
+1. The owner confirms the retained/pinned candidate set before any schedule is
+   generated.
+2. The owner reviews/edits the private schedule and chooses Save only after the
+   final backend F6 validator accepts it.
+
+Candidate confirmation, draft update, preview, `validate_plan`, red warnings,
+and advisory cost results do not share or publish a schedule. The only
+publication path is successful F6 Save. Direct requests are not exempt from
+ownership, membership, revision, confirmation, or pin/removal checks.
 
 ## Out of scope
 

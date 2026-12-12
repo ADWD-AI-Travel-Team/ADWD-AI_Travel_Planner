@@ -43,3 +43,80 @@ this is not a blanket claim that every task was manually reviewed or unchanged.
 
 PA#3 Feature 1 contract-drafting and fixed-dataset documentation entries are
 recorded in the append-only [PA#3 activity log](docs/AI_LOG/AI_LOG_PA3.md).
+
+## 2026-12-12 — Indoor/outdoor search filter
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Parts assisted:** Added an optional exact `indoorOutdoor` filter to the
+  Feature 4 `search_places` specification.
+- **Changed through human review:** The user requested an indoor filter.
+- **Rejected through human review:** No implementation or mixed-classification
+  value was added.
+- **Evidence:** Detailed entry in
+  [docs/AI_LOG/AI_LOG_Specs.md](docs/AI_LOG/AI_LOG_Specs.md);
+  [MCP contract](docs/contract/feature-4/post-mcp-tools.md),
+  [F4 spec](docs/Specs/feature-4-agent-through-seven-tools.md),
+  and [LangGraph flow](docs/ai-travel-planner-langgraph-flow.md).
+
+## 2026-12-12 — Day-based weather rain arrays
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Parts assisted:** Changed `get_weather` documentation to return 24 hourly
+  rain percentages for each requested local date.
+- **Changed through human review:** The user requested a day-oriented array
+  response for hourly rain probability.
+- **Rejected through human review:** No hourly timestamp object or partial
+  forecast success shape was added.
+- **Evidence:** Detailed entry in
+  [docs/AI_LOG/AI_LOG_Specs.md](docs/AI_LOG/AI_LOG_Specs.md);
+  [MCP contract](docs/contract/feature-4/post-mcp-tools.md),
+  [F4 spec](docs/Specs/feature-4-agent-through-seven-tools.md),
+  and [LangGraph flow](docs/ai-travel-planner-langgraph-flow.md).
+
+## 2026-12-12 — R1-R5 specification consolidation
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Parts assisted:** Updated the Feature 4 agent/MCP specifications and linked
+  R1-R5 requirements into the F5 confirmation and F6 Save-validator specs.
+- **Changed through human review:** The user clarified that the task was
+  specification-only and rejected implementation work for this prompt. The
+  assistant added normative R1-R5 and PA#4 evidence wording to documentation
+  only.
+- **Rejected through human review:** No implementation or source-code changes
+  were requested or made for this task.
+- **Evidence:** Detailed entry in
+  [docs/AI_LOG/AI_LOG_Specs.md](docs/AI_LOG/AI_LOG_Specs.md);
+  [F4 spec](docs/Specs/feature-4-agent-through-seven-tools.md),
+  [MCP contract](docs/contract/feature-4/post-mcp-tools.md),
+  [F5 spec](docs/Specs/feature-5-human-confirmations-and-private-drafts.md),
+  and [F6 spec](docs/Specs/feature-6-backend-validator.md).
+
+## 2026-12-12 — Member-specific menu item allocations
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Parts assisted:** Updated the F4 MCP schedule example and the related F4/F6
+  rules so members can choose different items at the same stop.
+- **Changed through human review:** The user requested explicit support for
+  independent member choices such as one member selecting Phở and another
+  selecting Bún bò.
+- **Rejected through human review:** No shared-item field or model-calculated
+  money was introduced.
+- **Evidence:** Detailed entry in
+  [docs/AI_LOG/AI_LOG_Specs.md](docs/AI_LOG/AI_LOG_Specs.md);
+  [MCP contract](docs/contract/feature-4/post-mcp-tools.md),
+  [F4 spec](docs/Specs/feature-4-agent-through-seven-tools.md),
+  and [F6 spec](docs/Specs/feature-6-backend-validator.md).
+
+## 2026-12-12 — Batched travel-time array contract
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Parts assisted:** Changed `get_travel_time` documentation from singular
+  origin/destination fields to equal-length index-paired arrays.
+- **Changed through human review:** The user chose pairing by array index.
+- **Rejected through human review:** No cartesian-product interpretation was
+  added.
+- **Evidence:** Detailed entry in
+  [docs/AI_LOG/AI_LOG_Specs.md](docs/AI_LOG/AI_LOG_Specs.md);
+  [MCP contract](docs/contract/feature-4/post-mcp-tools.md),
+  [F4 spec](docs/Specs/feature-4-agent-through-seven-tools.md),
+  and [LangGraph flow](docs/ai-travel-planner-langgraph-flow.md).

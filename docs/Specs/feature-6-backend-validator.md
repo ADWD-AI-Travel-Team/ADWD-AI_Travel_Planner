@@ -1,10 +1,21 @@
 # Backend schedule validator and Save gate
 
-Status: draft · Owner: team · Feature of: AI Travel Planner
+Status: normative for implementation · Owner: team · Feature of: AI Travel Planner
 
 ## Goal
 
 Before sharing a schedule, validate the complete schedule on the backend against rules V1–V5 and publish it only if every rule passes.
+
+## Normative R2 and R3 behavior
+
+- **R2:** model output must pass the F4 closed JSON schemas and run-reference
+  checks before `validate_plan` receives it. F6 performs a separate final
+  structural validation for Save and does not trust an older preview.
+- **R3:** F6 is the authoritative publication gate. Save authenticates the
+  owner, checks current membership and immutable bound context, revalidates the
+  exact persisted revision against V1–V5, and changes visibility only after an
+  atomic successful commit. Preview validity and agent warnings do not bypass
+  Save. A final schedule edited after agent generation is always revalidated.
 
 ## Scope
 
@@ -50,6 +61,12 @@ All time values are interpreted in the `Asia/Ho_Chi_Minh` time zone. Schedule in
 | **V4 — Spending limits** | Backend code calculates item prices times quantities for each member in the plan's bound group. Each member's total is within their own cap and the lowest cap among current group members; the sum of all members' totals is within the group total. A missing required cap or group total fails this rule. A solo plan uses a one-member group and is checked by the same rules. | `member-budget-exceeded`, `lowest-group-cap-exceeded`, `group-total-exceeded`, or `budget-not-configured` |
 | **V5 — Outdoor rain** | For each outdoor stop, inspect every hourly forecast interval overlapping the stop. An hourly value at H covers [H,H+1 hour) in the normalized snapshot. A probability strictly greater than 60% fails. If an outdoor stop has no forecast coverage for its scheduled interval, it fails closed. Indoor stops are not rejected for rain. | `rain-risk-too-high` or `weather-unavailable` |
 
+At a single stop, item allocations are personal: each `(travelerAlias, itemId,
+quantity)` allocation contributes only to that traveler’s V4 total. Traveler
+1 and traveler 2 may choose different menu items, such as Phở and Bún bò,
+from the same place. The backend must not aggregate a member's selection into
+a shared group item or copy one member's item choice to every member.
+
 The backend returns all detected V1–V5 violations, ordered by rule identifier (V1 through V5), then by schedule order. Multiple violations may have the same rule identifier.
 For V5, every forecast hour overlapping an outdoor stop must have a probability; a missing value for any overlapping hour fails closed.
 
@@ -62,7 +79,7 @@ For V5, every forecast hour overlapping an outdoor stop must have a probability;
 - Compare current group membership with the membership context captured when the planning session started. A membership change after planning starts returns `409 planning-context-changed` before publication and requires the owner to review/restart the plan. Cap or total changes alone do not trigger this conflict; validate the schedule against the current cap/total and return the existing V4 `422` violations if the budget no longer passes.
 - Agent-origin schedules require the recorded candidate confirmation, selected-place boundary and explicit acknowledgment for absent original pins. Manual origin has no fabricated confirmation/run and no agent shortlist requirement. This does not exempt it from final validation.
 - Require the exact current persisted content/revision. Any supplied full body must match that revision under a documented structural comparison preserving array order and typed values; raw JSON whitespace/property order is not meaningful. Same revision with different content or missing lifecycle gates is 409. Private edits must be persisted through F5/F7 first; shared edits through F8.
-- Complete Save needs 1-7 unique configured dates, exactly the bound dates, 1-12 stops/day, nonempty items, local HH:mm times with end > start on the same date, quantities 1-99 and distinct (itemId,memberId) allocations per stop. Incomplete private forms are allowed by F7, not by Save.
+- Complete Save needs 1-7 unique configured dates, exactly the bound dates, 1-12 stops/day, nonempty items, local HH:mm times with end > start on the same date, quantities 1-99 and distinct (itemId,memberId) allocations per stop. Different members may select different items at the same stop. Incomplete private forms are allowed by F7, not by Save.
 - Validate the submitted stop order without silently sorting: times must be chronological, nonoverlapping and inside the bound daily window. Context/order failures reject Save as separate guards; they must not be mislabeled as new V1-V5 definitions. Detailed error mapping remains for contract review.
 - Foreign member allocations and unknown properties, including forged prices/costs/budgets, are rejected with 400, never ignored. No request identity grants authorization.
 - Reevaluate the shared F1 planning-eligibility predicate, not only public existence. Missing admission/menu, unknown indoor/outdoor classification, invalid menu, or restricted data cannot pass merely because a selected item exists. Never infer indoor/outdoor to make V5 pass. Keep existing V1-V5 codes where applicable; remaining eligibility/context reason mappings require joint contract review before implementation.

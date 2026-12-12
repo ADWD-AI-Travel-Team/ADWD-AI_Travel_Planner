@@ -1,6 +1,28 @@
 # Feature 4 MCP tool execution contract — `POST /mcp/tools`
 
+Status: normative for implementation · Owner: team · Feature of: AI Travel Planner
+
 ## 1. Conventions, purpose, and access
+
+### Fixed Feature 4 rules
+
+The MCP adapter implements R1-R5 from
+[`feature-4-agent-through-seven-tools.md`](../../Specs/feature-4-agent-through-seven-tools.md):
+
+- **R1:** this endpoint is the only model-facing data/compute boundary. It
+  exposes only the seven allowlisted tools and must not expose database,
+  filesystem, network, identity, or arbitrary-code operations.
+  `compute_cost` is the sole source of computed money.
+- **R2:** schedule output is schema-validated and reference-checked in the
+  orchestrator before `validate_plan` is called.
+- **R3:** tool calls and previews do not save or publish schedules. F5
+  confirmations are required, and F6 performs the independent final Save gate.
+- **R4:** orchestration has a shared 12-call limit, 2-repair limit, and 90-second
+  active-time limit. This endpoint records every attempt and rejects call 13.
+- **R5:** model/provider credentials and trusted identity/budget context remain
+  on the backend. Tool arguments contain no account/group/member/price/budget
+  identity; model-visible context contains only the trip request and permitted
+  place/interest context.
 
 ### Purpose, access, and identity
 
@@ -37,8 +59,8 @@ authorize a service credential.
   "runId": "opaque-run-id",
   "toolName": "get_travel_time",
   "arguments": {
-    "fromPlaceId": "p001",
-    "toPlaceId": "p002"
+    "fromPlaceIds": ["p001", "p002"],
+    "toPlaceIds": ["p002", "p003"]
   }
 }
 ```
@@ -97,6 +119,7 @@ Arguments contain optional exact catalog filters and bounded cursor pagination:
   "category": "museum",
   "district": "Quận 3",
   "priceLevel": 2,
+  "indoorOutdoor": "indoor",
   "openDuring": {
     "start": "2026-12-20T08:00:00+07:00",
     "end": "2026-12-20T12:00:00+07:00"
@@ -107,7 +130,10 @@ Arguments contain optional exact catalog filters and bounded cursor pagination:
 ```
 
 `category` and `district`, when present, must exactly match currently published
-catalog values. `priceLevel` is an integer from 1 to 4. `openDuring` is either
+catalog values. `priceLevel` is an integer from 1 to 4.
+`indoorOutdoor`, when present, must be exactly `"indoor"` or `"outdoor"` and
+filters results to places with that exact planning classification. Omitting it
+does not restrict the result to indoor or outdoor places. `openDuring` is either
 absent or has both local `start` and `end` timestamps with the
 `Asia/Ho_Chi_Minh` offset; `end` must be later than `start`. Its half-open
 window matches any positive overlap with valid opening hours; it does not
@@ -213,25 +239,40 @@ Arguments:
 
 ```json
 {
-  "fromPlaceId": "p001",
-  "toPlaceId": "p002"
+  "fromPlaceIds": ["p001", "p002"],
+  "toPlaceIds": ["p002", "p003"]
 }
 ```
 
-Both values are required stable place IDs. The server returns the precomputed
-motorbike matrix duration; it does not call a live routing service or estimate
-a missing pair.
+Both arrays are required and contain 1–50 stable place IDs. The arrays must
+have the same length. Entries are paired by index: index `i` queries the
+precomputed motorbike matrix from `fromPlaceIds[i]` to `toPlaceIds[i]`. The
+server does not call a live routing service or estimate a missing pair.
 
 Result:
 
 ```json
 {
-  "durationMinutes": 25
+  "durations": [
+    {
+      "fromPlaceId": "p001",
+      "toPlaceId": "p002",
+      "durationMinutes": 25
+    },
+    {
+      "fromPlaceId": "p002",
+      "toPlaceId": "p003",
+      "durationMinutes": 18
+    }
+  ]
 }
 ```
 
-`durationMinutes` is the authoritative integer duration in minutes. A missing
-matrix pair is an explicit tool error, never a guessed duration.
+The `durations` array preserves input order and has exactly the same length as
+the input arrays. Each `durationMinutes` is the authoritative integer duration
+in minutes for that index-paired route. A missing matrix pair is an explicit
+tool error, never a guessed duration. If any pair is missing or any place ID
+is unknown, return no partial `durations` array.
 
 ### `get_weather`
 
@@ -251,28 +292,37 @@ Result:
 
 ```json
 {
-  "hours": [
-    {
-      "start": "2026-12-20T08:00:00+07:00",
-      "rainProbabilityPercent": 40
-    }
-  ],
-  "publicHolidays": [
+  "days": [
     {
       "date": "2026-12-20",
-      "name": "Example holiday"
+      "rainProbabilityPercent": [6, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 4, 8, 15, 24, 32, 40, 46, 49, 45, 37, 29, 20]
+    },
+    {
+      "date": "2026-12-21",
+      "rainProbabilityPercent": [11, 4, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 6, 14, 21, 28, 34, 37, 34, 29, 22, 15]
+    },
+    {
+      "date": "2026-12-22",
+      "rainProbabilityPercent": [8, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 5, 9, 12, 15, 19, 20, 19, 16, 13, 10]
     }
-  ]
+  ],
+  "publicHolidays": []
 }
 ```
 
-`hours` contains available hourly forecast intervals overlapping the requested
-dates; `start` is the interval start and the interval covers the following
-hour. `rainProbabilityPercent` is an integer from 0 to 100. `publicHolidays`
-contains the authoritative holiday entries in the requested date range. An
-empty or incomplete forecast is not evidence of dry weather: outdoor schedule
-intervals without complete forecast coverage fail V5 closed. The sample holiday
-name is illustrative, not a configured holiday record.
+`days` contains one entry for every requested local date, ordered from
+`startDate` through `endDate`. `rainProbabilityPercent` is an array of exactly
+24 integers from 0 through 100. Array index `h` is the hourly rain probability
+for local hour `h` on that date, from `00:00` through `23:00`. For example,
+index 17 represents `17:00–18:00`.
+
+An incomplete array or a day with fewer/more than 24 values means the forecast
+is unavailable and outdoor schedule intervals fail V5 closed. An empty `days`
+array is invalid: the requested range must be represented completely or produce
+a tool-data-unavailable error. `publicHolidays` contains authoritative holiday
+entries in the requested date range. An empty array means no configured public
+holiday falls in the range. The existing public-holiday object shape remains:
+`{ "date": "YYYY-MM-DD", "name": "Holiday name" }`.
 
 ### `compute_cost`
 
@@ -291,7 +341,12 @@ Arguments contain the schedule only:
           "items": [
             {
               "travelerAlias": "traveler-1",
-              "itemId": "item-001",
+              "itemId": "p001-m1",
+              "quantity": 1
+            },
+            {
+              "travelerAlias": "traveler-2",
+              "itemId": "p001-m2",
               "quantity": 1
             }
           ]
@@ -304,8 +359,15 @@ Arguments contain the schedule only:
 
 Dates and times use the Feature 4 itinerary shape: `YYYY-MM-DD` and local
 `HH:mm`; stops are ordered; quantities are positive integers; and each item
-belongs to the stop's place. References and aliases must belong to this run.
-Prices, budgets, totals, member/group identities, and extra fields are rejected.
+belongs to the stop's place. Every item allocation has a run-scoped
+`travelerAlias`, a valid `itemId`, and a positive `quantity`; each member may
+choose a different item at the same place. For example, traveler-1 may choose
+`p001-m1` (Phở) while traveler-2 chooses `p001-m2` (Bún bò), or both may choose
+the same item. A member's item and quantity must not be represented as a
+group-level or shared choice. Two allocations for the same stop, item, and
+traveler alias are prohibited; split them by quantity instead. References and
+aliases must belong to this run. Prices, budgets, totals, member/group
+identities, and extra fields are rejected.
 
 Result:
 
@@ -380,6 +442,17 @@ context from the run, then invoke exactly one allowlisted tool. Do not accept
 identity or trusted reference data from the model. Record the actual validated
 tool call, outcome, sequence, and duration against the run.
 
+The orchestration layer must also enforce R4 across this endpoint and model
+calls:
+
+- increment the per-run tool-call count before or atomically with each attempt;
+- reject malformed and unsupported calls at call 13 or later without executing
+  the tool;
+- share the 90-second active-time budget with model calls and repairs;
+- apply no more than 2 repair rounds to candidate or schedule model output;
+- return `TOOL_CALL_LIMIT`, `TIME_LIMIT`, or `REPAIR_LIMIT` only for private
+  limit drafts and never as validation or Save success.
+
 #### Responses
 
 Return `200 application/json` with the selected tool's result:
@@ -388,7 +461,13 @@ Return `200 application/json` with the selected tool's result:
 {
   "toolName": "get_travel_time",
   "result": {
-    "durationMinutes": 25
+    "durations": [
+      {
+        "fromPlaceId": "p001",
+        "toPlaceId": "p002",
+        "durationMinutes": 25
+      }
+    ]
   }
 }
 ```
@@ -429,14 +508,15 @@ weather source is `503`.
 stable source place ID in ascending order and uses `nextCursor` for pagination;
 an available search with no matches returns `200` and an empty `items` array.
 `get_menu.items` follows source order/ID and is complete for the eligible
-place. `get_weather.hours` is ordered by interval start and
+place. `get_weather.days` is ordered by requested local date, and each
+`rainProbabilityPercent` array is ordered from local hour 00:00 to 23:00;
 `get_weather.publicHolidays` by date. `compute_cost.members` follows the run's
 stable member-alias order. `validate_plan.violations` is ordered by rule (`V1`
 through `V5`) and then schedule order.
 
 An empty `interests`, `visitedPlaceIds`, search `items`, or
-`validate_plan.violations` array is valid. An empty weather `hours` array means
-no forecast intervals are available and cannot make an outdoor stop pass V5.
+`validate_plan.violations` array is valid. An empty weather `days` array or an incomplete 24-value day means forecast
+intervals are unavailable and cannot make an outdoor stop pass V5.
 For a valid run, `get_profile.members` is nonempty; `get_menu.items` is
 nonempty for an eligible place.
 
@@ -451,6 +531,17 @@ be agreed before implementation if callers need safe automatic retries.
 
 ## 5. Security and behavior constraints
 
+- R1: expose only the seven allowlisted tools; reject direct data access,
+  arbitrary code, and unsupported tool names.
+- R2: enforce closed model/schedule schemas before `validate_plan`.
+- R3: `validate_plan` is advisory and must never save or publish; F6 always
+  revalidates a user-edited final revision at Save.
+- R4: 12 calls, 2 repairs, and 90 seconds are backend-owned limits.
+- R5: no key, secret, session, account, group, name, or email is model-visible
+  or written into sanitized tool logs.
+- Item allocations are member-specific. Backend cost and V4 validation must
+  sum each member's selected item quantities at their authoritative unit
+  prices; the model must not assume that all members share one item choice.
 - Authenticate and authorize before resolving any private run data.
 - Resolve owner, group, membership, budgets, and run-scoped aliases from trusted
   server state. Never trust `runId` alone or accept identities in `arguments`.
@@ -476,9 +567,11 @@ or changing ordering semantics requires a separately reviewed new version.
 
 ## 7. Open decisions before implementation
 
-- Confirm authentication for the Python Agent calling the Core API and how
-  that request carries trusted owner/run context.
 - Confirm the weather provider's exact timestamp, coverage, and holiday fields
   before mapping them to the proposed result schema.
 - Review the proposed `compute_cost` result property names and over-limit flags
   against the final F4 UI/repair contract.
+- Define the separately configured authentication mechanism for a Python Agent
+  to Core, while preserving R5: it must carry trusted owner/run context, must
+  not accept identities in tool arguments, and must not place provider
+  credentials in browser or tool-log content.
