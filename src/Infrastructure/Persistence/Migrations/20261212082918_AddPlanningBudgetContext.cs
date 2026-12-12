@@ -9,6 +9,15 @@ namespace AITravelPlanner.Infrastructure.Persistence.Migrations
     /// <inheritdoc />
     public partial class AddPlanningBudgetContext : Migration
     {
+        private static readonly string[] PlanningMemberAliasIndexColumns =
+            new[] { "planning_session_id", "traveler_alias" };
+
+        private static readonly string[] PlanningSessionSubmissionIndexColumns =
+            new[] { "owner_account_id", "client_submission_id" };
+
+        private static readonly string[] PlanningSessionOpenedIndexColumns =
+            new[] { "owner_account_id", "opened_at" };
+
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
@@ -117,7 +126,7 @@ namespace AITravelPlanner.Infrastructure.Persistence.Migrations
             migrationBuilder.CreateIndex(
                 name: "IX_planning_members_planning_session_id_traveler_alias",
                 table: "planning_members",
-                columns: new[] { "planning_session_id", "traveler_alias" },
+                columns: PlanningMemberAliasIndexColumns,
                 unique: true);
 
             migrationBuilder.CreateIndex(
@@ -128,13 +137,13 @@ namespace AITravelPlanner.Infrastructure.Persistence.Migrations
             migrationBuilder.CreateIndex(
                 name: "IX_planning_sessions_owner_account_id_client_submission_id",
                 table: "planning_sessions",
-                columns: new[] { "owner_account_id", "client_submission_id" },
+                columns: PlanningSessionSubmissionIndexColumns,
                 unique: true);
 
             migrationBuilder.CreateIndex(
                 name: "IX_planning_sessions_owner_account_id_opened_at",
                 table: "planning_sessions",
-                columns: new[] { "owner_account_id", "opened_at" });
+                columns: PlanningSessionOpenedIndexColumns);
 
             migrationBuilder.AddForeignKey(
                 name: "FK_agent_runs_planning_sessions_planning_session_id",

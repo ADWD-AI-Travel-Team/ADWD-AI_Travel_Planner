@@ -389,7 +389,7 @@ public sealed class McpToolService(
         }
     }
 
-    private IReadOnlyList<AliasContext> ResolveAliases(AgentRun run)
+    private static AliasContext[] ResolveAliases(AgentRun run)
         => run.PlanningSession.Members
             .OrderBy(member => member.TravelerAlias, StringComparer.Ordinal)
             .Select(member => new AliasContext(member.TravelerAlias, member.AccountId))
@@ -725,7 +725,7 @@ public sealed class McpToolService(
 
     private async Task ValidateRainAsync(
         IReadOnlyList<McpScheduleDay> days,
-        IReadOnlyDictionary<string, PlaceCatalogRecord> catalogByPlace,
+        Dictionary<string, PlaceCatalogRecord> catalogByPlace,
         List<McpViolation> violations,
         CancellationToken cancellationToken)
     {

@@ -15,6 +15,11 @@ namespace AITravelPlanner.ContractTests;
 public sealed class McpToolsHttpContractTests
 {
     private const string Secret = "test-mcp-secret";
+    private static readonly string[] SingleFromPlaceIds = new[] { "p001" };
+    private static readonly string[] SingleToPlaceIds = new[] { "p002" };
+    private static readonly string[] PairedFromPlaceIds = new[] { "p001", "p002" };
+    private static readonly string[] PairedToPlaceIds = new[] { "p002", "p003" };
+    private static readonly string[] UnequalToPlaceIds = new[] { "p002" };
 
     [Fact]
     public async Task Missing_secret_is_unauthenticated()
@@ -29,8 +34,8 @@ public sealed class McpToolsHttpContractTests
                 toolName = "get_travel_time",
                 arguments = new
                 {
-                    fromPlaceIds = new[] { "p001" },
-                    toPlaceIds = new[] { "p002" }
+                    fromPlaceIds = SingleFromPlaceIds,
+                    toPlaceIds = SingleToPlaceIds
                 }
             });
 
@@ -68,8 +73,8 @@ public sealed class McpToolsHttpContractTests
                 toolName = "get_travel_time",
                 arguments = new
                 {
-                    fromPlaceIds = new[] { "p001", "p002" },
-                    toPlaceIds = new[] { "p002", "p003" }
+                    fromPlaceIds = PairedFromPlaceIds,
+                    toPlaceIds = PairedToPlaceIds
                 }
             })
         };
@@ -99,8 +104,8 @@ public sealed class McpToolsHttpContractTests
                 toolName = "get_travel_time",
                 arguments = new
                 {
-                    fromPlaceIds = new[] { "p001", "p002" },
-                    toPlaceIds = new[] { "p002" }
+                    fromPlaceIds = PairedFromPlaceIds,
+                    toPlaceIds = UnequalToPlaceIds
                 }
             })
         };
@@ -230,8 +235,8 @@ public sealed class McpToolsHttpContractTests
                 toolName = "get_travel_time",
                 arguments = new
                 {
-                    fromPlaceIds = new[] { "p001" },
-                    toPlaceIds = new[] { "p002" }
+                    fromPlaceIds = SingleFromPlaceIds,
+                    toPlaceIds = SingleToPlaceIds
                 }
             })
         };

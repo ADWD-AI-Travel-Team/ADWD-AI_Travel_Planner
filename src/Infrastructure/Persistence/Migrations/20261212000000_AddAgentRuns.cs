@@ -13,6 +13,9 @@ namespace AITravelPlanner.Infrastructure.Persistence.Migrations
     [Migration("20261212000000_AddAgentRuns")]
     public partial class AddAgentRuns : Migration
     {
+        private static readonly string[] OwnerStartedAtIndexColumns =
+            new[] { "owner_account_id", "started_at" };
+
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.CreateTable(
@@ -49,7 +52,7 @@ namespace AITravelPlanner.Infrastructure.Persistence.Migrations
             migrationBuilder.CreateIndex(
                 name: "IX_agent_runs_owner_account_id_started_at",
                 table: "agent_runs",
-                columns: new[] { "owner_account_id", "started_at" });
+                columns: OwnerStartedAtIndexColumns);
         }
 
         protected override void Down(MigrationBuilder migrationBuilder)

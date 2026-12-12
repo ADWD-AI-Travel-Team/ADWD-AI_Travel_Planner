@@ -188,7 +188,7 @@ public sealed class McpToolsController(
             title,
             detail);
 
-    private IActionResult ProblemDetails(
+    private ObjectResult ProblemDetails(
         int status,
         string type,
         string title,
@@ -376,7 +376,7 @@ public sealed class McpToolsController(
         return true;
     }
 
-    private static IReadOnlyList<string>? ReadStringArray(JsonElement element)
+    private static List<string>? ReadStringArray(JsonElement element)
     {
         var result = new List<string>();
         foreach (var item in element.EnumerateArray())
