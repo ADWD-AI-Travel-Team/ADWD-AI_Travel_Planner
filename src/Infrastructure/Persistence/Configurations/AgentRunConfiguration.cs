@@ -13,6 +13,13 @@ public sealed class AgentRunConfiguration : IEntityTypeConfiguration<AgentRun>
         builder.Property(run => run.RunId).HasColumnName("run_id");
         builder.Property(run => run.PlanningSessionId).HasColumnName("planning_session_id");
         builder.Property(run => run.Status).HasColumnName("status").HasMaxLength(40);
+        builder.Property(run => run.CandidatePool)
+            .HasColumnName("candidate_pool")
+            .HasColumnType("jsonb")
+            .HasDefaultValueSql("'[]'::jsonb");
+        builder.Property(run => run.ConfirmedSelection)
+            .HasColumnName("confirmed_selection")
+            .HasColumnType("jsonb");
         builder.Property(run => run.ToolCallCount).HasColumnName("tool_call_count");
         builder.Property(run => run.RepairRoundCount).HasColumnName("repair_round_count");
         builder.Property(run => run.ActiveDurationMilliseconds).HasColumnName("active_duration_ms");

@@ -53,6 +53,17 @@ public sealed class Feature4PlanningContextPersistenceTests
             foreignKey => foreignKey.Properties.Single().Name == nameof(AgentRun.PlanningSessionId));
         Assert.Equal("planning_sessions", sessionForeignKey.PrincipalEntityType.GetTableName());
         Assert.True(Assert.Single(run.GetIndexes()).IsUnique);
+
+        var agentRunTable = StoreObjectIdentifier.Table("agent_runs", null);
+        var candidatePool = run.FindProperty(nameof(AgentRun.CandidatePool))!;
+        Assert.Equal("candidate_pool", candidatePool.GetColumnName(agentRunTable));
+        Assert.Equal("jsonb", candidatePool.GetColumnType());
+        Assert.False(candidatePool.IsNullable);
+
+        var confirmedSelection = run.FindProperty(nameof(AgentRun.ConfirmedSelection))!;
+        Assert.Equal("confirmed_selection", confirmedSelection.GetColumnName(agentRunTable));
+        Assert.Equal("jsonb", confirmedSelection.GetColumnType());
+        Assert.True(confirmedSelection.IsNullable);
     }
 
     private static AppDbContext CreateDbContext()

@@ -1,5 +1,151 @@
 # AI-LOG — Feature specifications
 
+## 2026-12-12 — Implement Feature 4 profile, search, and menu handlers
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Part of the work:** Feature 4 Core MCP implementation after the HTTP
+  contract-test phase.
+- **Task given:** Read the teammate's four existing MCP implementations and
+  implement `get_profile`, `search_places`, and `get_menu` in the same service
+  structure.
+- **Sources read:** `McpToolService`, the shared MCP contracts/controller,
+  Feature 4 tool contracts and implementation plan, planning entities and
+  migrations, `IPlaceCatalog`, and Feature 1's place eligibility logic.
+- **What the assistant produced:** Implemented the three methods and their
+  related helpers inside the existing `McpToolService.cs`. Extracted the
+  eligibility/menu/opening-hours rules into `PlacePlanningEligibility` so F1
+  and MCP use one definition.
+- **Changed:** `get_profile` reads only frozen profile snapshots; `search_places`
+  applies published filters, HCMC-local availability and the shared eligibility
+  policy, then stores returned IDs in `agent_runs.candidate_pool`; `get_menu`
+  reads a single confirmed place or the complete confirmed selection and fails
+  without a partial result. Added `CandidatePool` and `ConfirmedSelection` JSONB
+  mappings and the additive `AddMcpCandidatePool` migration. Updated schema and
+  implementation-plan documentation.
+- **Rejected:** No database migration was applied. No run-creation or
+  candidate-confirmation endpoint, PlannerAgent client, or data-handler
+  integration test against PostgreSQL was added.
+- **Validation:** Final focused eligibility tests passed (3/3), including the
+  latest supported date edge case. Repository tests passed: 210 contract tests
+  and 4 architecture tests. Format, types, and lint checks also passed;
+  frontend lint retains its existing Fast Refresh warning.
+- **Limitations:** Existing HTTP MCP tests use a fake service and do not execute
+  the new database-backed handlers. Run creation and confirmation are not
+  implemented, so profile snapshots and confirmed selections must currently be
+  populated by an external/approved workflow. The Feature 4 R5 price-visibility
+  rule conflicts with the MCP response contracts and remains to be resolved
+  before PlannerAgent integration.
+- **Evidence:** `src/Infrastructure/Mcp/McpToolService.cs`,
+  `src/Application/Places/PlacePlanningEligibility.cs`,
+  `src/Domain/Entities/AgentRun.cs`,
+  `src/Infrastructure/Persistence/Migrations/20261212135547_AddMcpCandidatePool.cs`,
+  `tests/AITravelPlanner.ContractTests/PlacePlanningEligibilityTests.cs`,
+  `docs/database/schema.md`, and
+  `docs/implementation/feature-4-mcp-tools-implementation-plan.md`.
+- **Suggested commits:** `feat(f4): add MCP candidate-pool persistence` and
+  `feat(f4): implement profile, search, and menu MCP tools`.
+- **Led to rules-file line:** none.
+
+## 2026-12-12 — Consolidate Feature 4 MCP contracts and service
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Part of the work:** Feature 4 MCP application structure cleanup after
+  introducing the Graph 1 HTTP contract seam.
+- **Task given:** Refactor the MCP files to avoid a separate Graph 1 service and
+  contract naming scheme, consolidating them with the existing MCP application
+  contracts.
+- **Sources read:** Existing `IMcpToolService`, `McpContracts`, the Graph 1
+  service/DTO files, MCP controller, infrastructure implementation, and both
+  MCP HTTP contract test files.
+- **What the assistant produced:** One shared `IMcpToolService` now declares all
+  seven tool operations and call registration. Graph 1 and Graph 2 request/result
+  records are consolidated into `McpToolContracts.cs`; controller and test
+  fakes use the same service boundary.
+- **Changed:** Removed the Graph1-specific application interface and DTO file,
+  renamed the shared DTO file to `McpToolContracts.cs`, updated controller and
+  test doubles, and added explicit `501 tool-not-implemented` service results
+  for the three Graph 1 operations until their data handlers are implemented.
+  Removed the empty, unused `IMcpRunContextReader.cs` placeholder. Updated the
+  implementation plan to reflect the consolidated structure.
+- **Rejected:** No `Graph1/` directory, separate public Graph1 service
+  abstraction, duplicate DTO file, catalog/profile/menu implementation,
+  migration application, commit, or push was added.
+- **How we found the problem:** MCP tools share one endpoint and run-scoped
+  accounting, but the prior test seam introduced a second interface and a
+  `Graph1`-named DTO file beside the shared MCP service/contracts. Consolidating
+  the boundary reduces naming and injection duplication while keeping the
+  current not-implemented behavior explicit.
+- **Validation:** Both MCP HTTP test classes passed (45/45 total). Repository
+  lint, format, and type checks passed; the full suite passed with 207 contract
+  tests and 4 architecture tests. Lint retains the existing
+  `PrototypeStateContext.tsx` Fast Refresh warning. No database or migration
+  operation was performed.
+- **Evidence:** `src/Application/Mcp/IMcpToolService.cs`,
+  `src/Application/Mcp/McpToolContracts.cs`,
+  `src/WebApi/Controllers/McpToolsController.cs`,
+  `src/Infrastructure/Mcp/McpToolService.cs`,
+  `tests/AITravelPlanner.ContractTests/Feature4McpToolsHttpContractTests.cs`,
+  and `docs/implementation/feature-4-mcp-tools-implementation-plan.md`.
+- **Suggested commit:** `refactor(f4): consolidate MCP tool contracts and service`.
+- **Led to rules-file line:** none.
+
+## 2026-12-12 — Add Feature 4 Graph 1 HTTP contract tests
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Part of the work:** Feature 4 Graph 1 `get_profile`, `search_places`, and
+  `get_menu` HTTP contract-test phase.
+- **Task given:** Continue from the approved Graph 1 implementation plan, write
+  the contract tests before implementing the three tools' data handlers, record
+  the work in this PA3 AI log, and suggest a commit message.
+- **Sources read:** The approved
+  `docs/implementation/feature-4-mcp-tools-implementation-plan.md`, the
+  shared MCP contract and the three individual Graph 1 tool contracts; the
+  merged `/mcp/tools` controller, four Graph 2 service methods, existing MCP
+  tests, planning entities, and contract-test host patterns.
+- **What the assistant produced:** Added an injectable Graph 1 application
+  service contract and DTOs, controller dispatch and closed-schema argument
+  parsing for the three Graph 1 tool requests, and isolated HTTP tests using
+  fake services. Added stable `code` properties to MCP Problem Details and
+  updated the implementation plan to distinguish the completed HTTP boundary
+  from the still-pending catalog/run-context handlers and to account for the
+  merged planning persistence.
+- **Changed:** Added contract coverage for secret-before-run lookup, run-not-found
+  privacy, profile group/alias shapes and identity omission, search filters and
+  invalid arguments, empty search results, single/bulk menu response shape,
+  confirmed-selection errors, stable Problem Details codes, no-store responses,
+  unknown tools, malformed-attempt accounting, and rejection of tool call 13.
+  The controller preserves an explicit `501` when no Graph 1 handler is
+  registered. The service contracts are test seams only; no Graph 1 catalog or
+  profile data handler was implemented.
+- **Rejected:** No database query/catalog eligibility implementation, F1
+  eligibility parity claim, run-creation endpoint, Python client, LangGraph
+  orchestration, real model call, migration application, deployment, commit, or
+  push was performed. No test was weakened. Existing untracked work was left
+  untouched.
+- **How we found the problem:** The merged baseline already had the shared MCP
+  controller and the four Graph 2 tools, while Graph 1 requests returned
+  `501` and the controller had no injectable Graph 1 service contract. An
+  initial full test run exposed existing assertions that expected this
+  unregistered-tool `501`; dispatch was adjusted to retain that behavior until
+  a handler is registered. Added the minimum application seam and HTTP dispatch
+  needed to exercise the wire contract without a database, catalog, model, or
+  network. A passing fake-handler test does not establish real eligibility or
+  persistence behavior.
+- **Validation:** Targeted Graph 1 HTTP contract tests passed (35/35).
+  `scripts/check-lint.sh`, `scripts/check-format.sh`, `scripts/check-types.sh`,
+  and `scripts/check-tests.sh` passed. The full suite reported 207 contract
+  tests and 4 architecture tests passing. Lint reports the existing
+  `PrototypeStateContext.tsx` Fast Refresh warning. Catalog eligibility,
+  F1-parity, persistence integration, and real Graph 1 handler tests remain
+  unverified.
+- **Evidence:** `tests/AITravelPlanner.ContractTests/Feature4McpToolsHttpContractTests.cs`,
+  `src/Application/Mcp/IMcpGraph1ToolService.cs`,
+  `src/Application/Mcp/McpGraph1Contracts.cs`,
+  `src/WebApi/Controllers/McpToolsController.cs`, and
+  `docs/implementation/feature-4-mcp-tools-implementation-plan.md`.
+- **Suggested commit:** `test(f4): add Graph 1 MCP HTTP contract coverage`.
+- **Led to rules-file line:** none.
+
 ## 2026-12-05 — Architecture document and requested specification removals
 
 - **Tool / model:** Copilot SDK / VS Code coding assistant.
@@ -1261,4 +1407,295 @@
   documentation-only work.
 - **Evidence:** `docs/contract/feature-4/post-mcp-tools.md` and
   `docs/Specs/feature-4-agent-through-seven-tools.md`.
+- **Led to rules-file line:** none.
+
+## 2026-12-12 — Split the three Graph 1 MCP tool contracts
+
+- **Tool / model:** Claude / Cursor Agent mode.
+- **Part of the work:** Feature 4 MCP tool contracts for the three Graph 1
+  candidate-discovery tools, extracted from the shared endpoint contract.
+- **Task given:** Write three separate contract files under
+  `docs/contract/feature-4` for `get_profile`, `search_places`, and `get_menu`
+  instead of editing `post-mcp-tools.md`; record the decisions and amendments at
+  the end of each file; add three Vietnamese translations under
+  `knowledge/contract/feature-4`; then record this log entry and name the
+  commit.
+- **Sources read:** `docs/contract/feature-4/post-mcp-tools.md`,
+  `docs/Specs/feature-4-agent-through-seven-tools.md`,
+  `docs/ai-travel-planner-langgraph-flow.md`,
+  `docs/contract/feature-1/get-place-detail-placeId.md` and `get-places.md`,
+  `docs/database/schema.md` (`planning_sessions`, `planning_members`,
+  `agent_runs`), `knowledge/travel-eval/eval.mjs` and its `README.md` (the
+  tool-log structure table and the 80% correct-structure target),
+  `atp-data-export/places.json`, and the existing entry format in this log.
+- **Human decision recorded:** Three decisions were settled before writing.
+  (1) Tool arguments adopt the evaluation's tool-log vocabulary — `place`,
+  `type`, `setting`, `date`, `time` — instead of the catalog vocabulary
+  `placeId`, `category`, `indoorOutdoor`, and `openDuring`. (2) Run identity is
+  resolved through the already designed chain `agent_runs.run_id ->
+  agent_runs.planning_session_id -> planning_sessions.planning_session_id ->
+  planning_sessions.owner_account_id`, so no new table is designed for run
+  ownership. (3) The candidate count stays 8–12 and menus are fetched in one
+  pooled call instead of one call per place.
+- **What the assistant produced:** Three normative per-tool contracts, each with
+  purpose, closed arguments, result schema, eligibility or completeness rules, a
+  full error table, list ordering, call accounting and log format, retries,
+  versions, and a dated decisions-and-amendments section.
+  `get_profile` takes a required `member` string where `"group"` returns the
+  whole frozen member set read from `planning_members.profile_snapshot`.
+  `search_places` accepts only `type`, `district`, `setting`, `priceLevel`,
+  `date`, and `time`, returns up to 50 eligible matches sorted by place ID, and
+  drops `openDuring`, `pageSize`, and `cursor`. `get_menu` takes `place`, accepts
+  the reserved value `"all"` to return the whole candidate pool in one call, and
+  always answers with a `places` array.
+- **Changed:** Added
+  `docs/contract/feature-4/post-mcp-tools-get-profile.md`,
+  `post-mcp-tools-search-places.md`, and `post-mcp-tools-get-menu.md`, plus the
+  Vietnamese mirrors `knowledge/contract/feature-4/post-mcp-tools-get-profile.vi.md`,
+  `post-mcp-tools-search-places.vi.md`, and `post-mcp-tools-get-menu.vi.md`. Added
+  a scope note at the top of section 3 in `post-mcp-tools.md` pointing those
+  three tools at their new files and marking the old subsections as history. The
+  four remaining tools in that document were not rewritten. Introduced one new
+  stable error code, `409 no-candidate-pool`, used only by `get_menu`.
+- **Rejected:** No catalog vocabulary was kept in the three argument schemas. No
+  pagination, page size, or cursor was retained for `search_places`. No
+  per-place `get_menu` call pattern was specified. No new persistence table was
+  designed for run ownership. No member name, email, account or group
+  identifier, price, or secret was placed in a model-visible surface or a log
+  example.
+- **Not changed:** No endpoint, MCP controller, EF entity, migration, planner
+  graph, Python client, or test was written. `PlanningSession`,
+  `PlanningMember`, and `AgentRun` remain unimplemented, so the `runId` ownership
+  check required by the contracts cannot run yet.
+- **Validation:** Checked that the three English contracts and three Vietnamese
+  mirrors exist, that the mirror section counts match their English sources, and
+  that every relative Markdown link in the six new files resolves to an existing
+  file. `grep` found no trailing whitespace in the six files and
+  `git diff --check` passed. Documentation only: no build, lint, test, migration,
+  or database operation was run.
+- **Evidence:** The three English contracts and three Vietnamese mirrors listed
+  above, `docs/contract/feature-4/post-mcp-tools.md` section 3, the tool-log
+  structure table in `knowledge/travel-eval/README.md`, and the F4 persistence
+  design in `docs/database/schema.md`.
+- **Led to rules-file line:** none.
+
+## 2026-12-12 — Implementation plan for the three Graph 1 MCP tools
+
+- **Tool / model:** Claude / Cursor Agent mode.
+- **Part of the work:** Implementation planning for the Feature 4 MCP tools
+  `get_profile`, `search_places`, and `get_menu`, written in the same style as
+  the Feature 1 and Feature 3 implementation plans.
+- **Task given:** Write an implementation plan for the three tools following
+  `docs/implementation/feature-3-groups-implementation-plan.md` and
+  `docs/implementation/feature-1-places-implementation-plan.md`, add a
+  Vietnamese version with tables under `knowledge`, record this log entry, and
+  wait for approval before writing code.
+- **Sources read:** The three F4 tool contracts and the shared
+  `post-mcp-tools.md`, the F4 specification, `docs/database/schema.md`,
+  `docs/implementation/feature-1-places-implementation-plan.md` and
+  `feature-3-groups-implementation-plan.md`, `src/Application/Places/ListPlaces.cs`,
+  `IPlaceCatalog.cs`, `src/Infrastructure/Places/EfPlaceCatalog.cs`,
+  `src/Domain/Entities/Place.cs`, `src/WebApi/Program.cs`,
+  `src/WebApi/Abstractions/ApiController.cs`, `src/WebApi/appsettings.json`,
+  `src/PlannerAgent/app/integrations/core_client.py`, the contract-test project
+  inventory, and the evaluation's `notCandidate` rule in
+  `knowledge/travel-eval/eval.mjs`.
+- **Human decision recorded:** None yet. The plan is submitted for review and
+  deliberately stops before implementation. Six decisions are listed as gates:
+  the `search_places` eligibility correction, where the candidate pool is
+  stored, migration approval, the run-creation boundary, the MCP secret's
+  lifecycle, and the tool-call counter lifetime.
+- **What the assistant produced:** Added
+  `docs/implementation/feature-4-mcp-tools-implementation-plan.md` with scope
+  and invariants, an observed-baseline table, six review gates, a seven-phase
+  delivery sequence with a gate per phase, suggested commit boundaries, a
+  completion checklist, and out-of-scope items. Added
+  `knowledge/implementation/feature-4-mcp-tools-implementation-plan.vi.md`,
+  a Vietnamese reading copy built around tables for scope, baseline, gates,
+  phases, commits, and checklist.
+- **Findings recorded in the plan:** (1) The `search_places` contract requires
+  only usable hours and one menu item for eligibility, but the evaluation's
+  `notCandidate` rule also requires a known ticket price, and the existing
+  Feature 1 policy already requires hours, ticket price, menu, and a known
+  indoor/outdoor classification; reusing Feature 1 is the only way to keep one
+  definition, so the contract needs a correction first. (2) `get_menu` with
+  `place: "all"` must return the last successful search's pool, but no schema
+  column or table stores it, so a decision is required before implementation.
+  (3) `PlanningSession`, `PlanningMember`, and `AgentRun` exist in the design
+  document but not in code, so the migration is a prerequisite. (4)
+  `POST /agent/runs` is unimplemented, so the tools can only run behind a fake
+  run context until run creation exists.
+- **Changed:** Added the English plan and the Vietnamese reading copy only.
+- **Rejected:** No controller, application handler, entity, migration,
+  configuration key, Python client, or test was written. No existing contract
+  was edited, including the eligibility paragraph that gate 1 asks to correct;
+  that change waits for approval. No migration was generated or applied, and no
+  secret value was added anywhere.
+- **Not changed:** The three F4 tool contracts, `post-mcp-tools.md`, the F4
+  specification, the database design documents, the Feature 1 implementation,
+  and the PlannerAgent placeholder remain as they were.
+- **Validation:** Checked that every relative Markdown link in the plan resolves
+  to an existing file, that no line in either new document has trailing
+  whitespace, and that both files are valid UTF-8. Documentation only: no build,
+  lint, test, migration, or database operation was run.
+- **Evidence:** `docs/implementation/feature-4-mcp-tools-implementation-plan.md`,
+  `knowledge/implementation/feature-4-mcp-tools-implementation-plan.vi.md`,
+  `src/Application/Places/ListPlaces.cs` for the existing eligibility policy,
+  `docs/database/schema.md` for the unimplemented planning tables, and
+  `knowledge/travel-eval/eval.mjs` for the `notCandidate` rule.
+- **Led to rules-file line:** none.
+
+## 2026-12-12 — Settle the six MCP tool decisions and align contracts with the plan
+
+- **Tool / model:** Claude / Cursor Agent mode.
+- **Part of the work:** Closing the six review gates of the three-tool MCP
+  implementation plan and applying the contract corrections they require.
+- **Task given:** Record the six settled decisions, re-check the contracts and
+  the implementation plan against them, update both, append this log entry, and
+  name the commit.
+- **Sources read:** The three F4 tool contracts, `post-mcp-tools.md`, the F4
+  specification, `docs/database/schema.md` for `agent_runs.candidates` and
+  `agent_runs.confirmed_selection`, the F4 implementation plan and its
+  Vietnamese copy, `src/Application/Places/ListPlaces.cs` for the existing
+  eligibility policy, and `knowledge/travel-eval/eval.mjs` for the
+  `notCandidate` rule.
+- **Human decision recorded:** Six decisions were settled.
+  1. Planning eligibility reuses the Feature 1 policy unchanged — usable hours,
+     known nonnegative ticket price, a valid menu with at least one item, a known
+     indoor/outdoor classification, and no planning restriction. No second
+     eligibility rule is created for F4.
+  2. `get_menu` reads the run's confirmed selection, not the search result and
+     not the catalog. The candidate pool and the selection are both recorded on
+     `agent_runs`, and an ineligible confirmed place returns an explicit error
+     instead of being dropped silently.
+  3. Create the required tables, review one additive migration, and do not apply
+     it without separate approval.
+  4. Scope stays at the three tools and `/mcp/tools`. `POST /agent/runs` and
+     LangGraph are not implemented, tests use a fake run context, and the plan
+     states that no real planning run can execute end to end yet.
+  5. Python sends `X-MCP-Secret-Key`; Core reads `Mcp:SecretKey` and Python reads
+     `MCP_SECRET_KEY`. The value stays outside source control, never reaches the
+     browser, and production fails closed when it is unset. The secret
+     authenticates the service only; Core still resolves the run and checks the
+     owner from stored data.
+  6. The 12-call counter lives in `agent_runs.tool_calls`, is shared by Graph 1
+     and Graph 2 for the whole run, counts every attempt including malformed
+     arguments, does not execute call 13, and never retries automatically.
+- **What the assistant produced:** Rewrote the `get_menu` contract around the
+  confirmed selection: `place` now accepts the reserved value
+  `"confirmed-selection"` instead of `"all"`, the scope is read from
+  `agent_runs.confirmed_selection`, a call before confirmation returns the new
+  stable code `409 no-confirmed-selection`, and a selected place that is no
+  longer plannable fails the whole call with `422` instead of being omitted.
+  Corrected `search_places` section 4 so eligibility requires a known ticket
+  price and the Feature 1 policy, and recorded the earlier eligibility decision
+  as superseded rather than deleting it. Updated both Vietnamese tool mirrors to
+  match. Replaced the plan's review-gate section with a settled-decisions table,
+  removed the proposed `search_place_ids` column because `agent_runs.candidates`
+  and `agent_runs.confirmed_selection` already exist, rewrote the `get_menu`
+  tests and the Phase 3 step, corrected the call budget to 2 calls in Graph 1 and
+  up to 9 in Graph 2, and updated the checklist. Regenerated the Vietnamese plan
+  copy with the decision table and the `get_menu` case table. Aligned the
+  three tool rows in the F4 specification table and added a note that the
+  contract files are normative where the summary table differs.
+- **Changed:** `docs/contract/feature-4/post-mcp-tools-get-menu.md`,
+  `docs/contract/feature-4/post-mcp-tools-search-places.md`,
+  `knowledge/contract/feature-4/post-mcp-tools-get-menu.vi.md`,
+  `knowledge/contract/feature-4/post-mcp-tools-search-places.vi.md`,
+  `docs/implementation/feature-4-mcp-tools-implementation-plan.md`,
+  `knowledge/implementation/feature-4-mcp-tools-implementation-plan.vi.md`,
+  `docs/Specs/feature-4-agent-through-seven-tools.md`, and
+  `knowledge/Specs/feature-4-agent-through-seven-tools.vi.md`.
+- **Rejected:** No new argument named `scope` was added, because an extra
+  argument lowers tool-structure score; the scope stays a reserved value of
+  `place`. No `"all"` scope remains in the contracts. No new `search_place_ids`
+  column was added once the existing `candidates` and `confirmed_selection`
+  columns were confirmed in the design document. No silent omission of an
+  ineligible confirmed place was kept. No `POST /agent/runs`, LangGraph node,
+  entity, migration, controller, secret value, or test was added.
+- **Not changed:** The `get_profile` contract was already consistent with the
+  decisions and was not edited. `post-mcp-tools.md` was not rewritten, and the
+  four remaining tools keep that document. No Feature 1 implementation was
+  touched, including the private eligibility methods the plan proposes to
+  extract later.
+- **Validation:** Checked that every relative Markdown link in the edited
+  contracts and plan resolves to an existing file, and searched the three
+  contracts and the plan for leftover `no-candidate-pool`, `"all"`, and
+  `search_place_ids` references; the only remaining matches are decision entries
+  that intentionally record the superseded design. Documentation only: no build,
+  lint, test, migration, or database operation was run.
+- **Evidence:** The two corrected contracts, the two Vietnamese mirrors, the
+  updated plan and its Vietnamese copy, the aligned F4 specification rows,
+  `docs/database/schema.md` for the two existing `agent_runs` columns, and
+  `knowledge/travel-eval/eval.mjs` for the `notCandidate` rule.
+- **Led to rules-file line:** none.
+
+## 2026-12-12 — Merge origin/main and review the four-tool MCP implementation
+
+- **Tool / model:** Claude / Cursor Agent mode.
+- **Part of the work:** Bringing the teammate's `get_travel_time`,
+  `get_weather`, `compute_cost`, and `validate_plan` implementation into the
+  three-tool branch so it can serve as the code template for the remaining
+  contracts.
+- **Task given:** Merge the branch that contains the four remaining tools into
+  `feature/f4-agent-tools-profile-search-menu`, then inspect it as a template
+  for later documentation and code changes.
+- **Sources read:** `origin/main` after PR #53
+  (`feat-4/weather_traveltime_computeCost_validatePlan`), the MCP controller
+  and service, the MCP application contracts and options, the three new
+  entities and their configurations, both migrations, the MCP HTTP contract
+  tests and the planning-context persistence test, `post-mcp-tools.md`, the F4
+  specification, and the F6 validator rule table.
+- **What the assistant produced:** Merged `origin/main` into the branch. The
+  merge auto-resolved; the only overlapping hunks were the three-tool rows and
+  the contract-file paragraph in the F4 specification, where the settled
+  decisions were kept, alongside the incoming `compute_cost` and `validate_plan`
+  rows and the MCP configuration paragraph. Removed one accidental
+  whitespace-only line that the incoming commit added inside the `schema.md`
+  ER diagram.
+- **Findings recorded for the follow-up doc/code pass:** (1) The endpoint
+  implements exactly the four incoming tools; `get_profile`, `search_places`,
+  and `get_menu` return `501 tool-not-implemented`, which matches the settled
+  three-tool scope. (2) Wire behavior matches `post-mcp-tools.md`: constant-time
+  secret comparison, closed envelope, `200 {toolName, result}`, RFC 9457
+  errors, `422` for a missing matrix pair, `429` at the call limit, `no-store`,
+  and a 256 KB body limit. (3) Attempt accounting increments
+  `agent_runs.tool_calls` through a conditional `ExecuteUpdateAsync` with
+  `tool_call_count < 12` before argument validation, so malformed attempts count
+  and the thirteenth attempt is rejected without executing. (4) V1–V5 codes and
+  the strictly-greater-than-60 outdoor rain rule match the F6 validator table,
+  and unknown weather coverage fails outdoor stops closed. (5) Three gaps:
+  the endpoint authenticates only the shared service secret and never proves the
+  run belongs to an authorized owner, although section 1 and section 4 of
+  `post-mcp-tools.md` require an owner check; `500 internal-error` is mapped but
+  no catch-all exists, so an unexpected exception escapes the problem+json
+  shape; and `AddAgentRuns` creates an `agent_runs` shape that
+  `AddPlanningBudgetContext` immediately renames and drops, so the history
+  describes a model that never existed. (6) Documentation that the incoming
+  branch leaves stale: section 7 of `post-mcp-tools.md` still lists the
+  `compute_cost` over-limit flags as an open decision; Phase 2 of the
+  implementation plan still says the planning entities and migration are
+  missing; and the plan's proposed Phase 1 test file name differs from the
+  incoming `McpToolsHttpContractTests.cs`.
+- **Changed:** The merge itself, `docs/database/schema.md` (one whitespace-only
+  line removed), this entry, and the root `AI-LOG.md` summary entry.
+- **Rejected:** No contract, plan, specification, or test was rewritten to make
+  the incoming code look correct; no migration was generated or applied; no
+  secret value was added, committed, or printed; the incoming test assertions
+  were left untouched.
+- **Validation:** `dotnet build` succeeded with 0 warnings and 0 errors;
+  `dotnet test --no-build` passed 176 tests (4 architecture, 172 contract);
+  `bash scripts/check-format.sh`, `bash scripts/check-types.sh`, and
+  `bash scripts/check-lint.sh` passed, with one pre-existing frontend
+  fast-refresh warning in `PrototypeStateContext.tsx` that this merge does not
+  touch. `git diff --cached --check` reports no whitespace errors after the
+  cleanup. No database was contacted.
+- **Evidence:** `src/WebApi/Controllers/McpToolsController.cs`,
+  `src/Infrastructure/Mcp/McpToolService.cs`, `src/Application/Mcp/`,
+  `src/Infrastructure/Persistence/Migrations/20261212000000_AddAgentRuns.cs`,
+  `src/Infrastructure/Persistence/Migrations/20261212082918_AddPlanningBudgetContext.cs`,
+  `tests/AITravelPlanner.ContractTests/McpToolsHttpContractTests.cs`,
+  `tests/AITravelPlanner.ContractTests/Feature4PlanningContextPersistenceTests.cs`,
+  `docs/contract/feature-4/post-mcp-tools.md`, and
+  `docs/Specs/feature-6-backend-validator.md`.
 - **Led to rules-file line:** none.

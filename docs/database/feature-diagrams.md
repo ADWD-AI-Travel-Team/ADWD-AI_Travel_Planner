@@ -272,7 +272,7 @@ erDiagram
 
 Focus: planning context and agent_runs; shared execution_steps/planning_events.
 
-Candidates/confirmation live in agent_runs JSON. Drafts use the same schedule identity as later features. Alias/source/counter validation is Application logic. External catalog/file/provider data is read through tools; JSON references are not new FKs.
+The search candidate pool, scored candidate proposal, and confirmation live in agent_runs JSON. Drafts use the same schedule identity as later features. Alias/source/counter validation is Application logic. External catalog/file/provider data is read through tools; JSON references are not new FKs.
 
 Copy the Mermaid block below; all source is embedded in this document.
 
@@ -325,6 +325,7 @@ erDiagram
         uuid run_id PK "required"
         uuid planning_session_id FK "required"
         text state "required"
+        jsonb candidate_pool "required"
         jsonb candidates "required"
         jsonb confirmed_selection "nullable"
         timestamptz confirmed_at "nullable"
@@ -460,6 +461,7 @@ erDiagram
         uuid run_id PK "required"
         uuid planning_session_id FK "required"
         text state "required"
+        jsonb candidate_pool "required"
         jsonb candidates "required"
         jsonb confirmed_selection "nullable"
         timestamptz confirmed_at "nullable"
@@ -585,6 +587,7 @@ erDiagram
         uuid run_id PK "required"
         uuid planning_session_id FK "required"
         text state "required"
+        jsonb candidate_pool "required"
         jsonb candidates "required"
         jsonb confirmed_selection "nullable"
         timestamptz confirmed_at "nullable"
@@ -1025,6 +1028,7 @@ erDiagram
         uuid run_id PK "required"
         uuid planning_session_id FK "required"
         text state "required"
+        jsonb candidate_pool "required"
         jsonb candidates "required"
         jsonb confirmed_selection "nullable"
         timestamptz confirmed_at "nullable"

@@ -119,13 +119,38 @@ public sealed class McpToolsController(
                         result = validationResult.Value;
                         break;
                     case "get_profile":
+                        if (!TryParseProfileArguments(arguments, out var member))
+                            return InvalidToolRequest("The get_profile arguments are invalid.");
+                        var profileResult = await toolService.GetProfileAsync(
+                            runId,
+                            member!,
+                            cancellationToken);
+                        if (!profileResult.IsSuccess)
+                            return HandleMcpFailure(profileResult);
+                        result = profileResult.Value;
+                        break;
                     case "search_places":
+                        if (!TryParsePlaceSearchArguments(arguments, out var searchRequest))
+                            return InvalidToolRequest("The search_places arguments are invalid.");
+                        var searchResult = await toolService.SearchPlacesAsync(
+                            runId,
+                            searchRequest!,
+                            cancellationToken);
+                        if (!searchResult.IsSuccess)
+                            return HandleMcpFailure(searchResult);
+                        result = searchResult.Value;
+                        break;
                     case "get_menu":
-                        return Problem(
-                            StatusCodes.Status501NotImplemented,
-                            "https://ai-travel.example/problems/not-implemented",
-                            "tool-not-implemented",
-                            $"The {toolName} tool is implemented by a separate team member.");
+                        if (!TryParseMenuArguments(arguments, out var place))
+                            return InvalidToolRequest("The get_menu arguments are invalid.");
+                        var menuResult = await toolService.GetMenuAsync(
+                            runId,
+                            place!,
+                            cancellationToken);
+                        if (!menuResult.IsSuccess)
+                            return HandleMcpFailure(menuResult);
+                        result = menuResult.Value;
+                        break;
                     default:
                         return InvalidToolRequest("Unsupported toolName.");
                 }
@@ -157,7 +182,10 @@ public sealed class McpToolsController(
     private IActionResult HandleMcpFailure(Result result)
     {
         Response.ContentType = "application/problem+json";
-        return HandleFailure(result, StatusCodeFor(result.Error.Code));
+        var failure = HandleFailure(result, StatusCodeFor(result.Error.Code));
+        if (failure is ObjectResult { Value: ProblemDetails problemDetails })
+            problemDetails.Extensions["code"] = result.Error.Title;
+        return failure;
     }
 
     private static Error CreateError(string code, string detail)
@@ -169,11 +197,13 @@ public sealed class McpToolsController(
             "https://ai-travel.example/problems/unauthenticated" => StatusCodes.Status401Unauthorized,
             "https://ai-travel.example/problems/run-not-found" => StatusCodes.Status404NotFound,
             "https://ai-travel.example/problems/planning-context-changed" => StatusCodes.Status409Conflict,
+            "https://ai-travel.example/problems/no-confirmed-selection" => StatusCodes.Status409Conflict,
             "https://ai-travel.example/problems/tool-data-not-found" => StatusCodes.Status422UnprocessableEntity,
             "https://ai-travel.example/problems/budget-not-configured" => StatusCodes.Status422UnprocessableEntity,
             "https://ai-travel.example/problems/tool-call-limit-reached" => StatusCodes.Status429TooManyRequests,
             "https://ai-travel.example/problems/tool-data-unavailable" => StatusCodes.Status503ServiceUnavailable,
             "https://ai-travel.example/problems/internal-error" => StatusCodes.Status500InternalServerError,
+            "https://ai-travel.example/problems/tool-not-implemented" => StatusCodes.Status501NotImplemented,
             _ => StatusCodes.Status400BadRequest
         };
 
@@ -193,14 +223,18 @@ public sealed class McpToolsController(
         string type,
         string title,
         string detail)
-        => StatusCode(status, new ProblemDetails
+    {
+        var problemDetails = new ProblemDetails
         {
             Type = type,
             Title = title,
             Status = status,
             Detail = detail,
             Instance = HttpContext.Request.Path
-        });
+        };
+        problemDetails.Extensions["code"] = type[(type.LastIndexOf('/') + 1)..];
+        return StatusCode(status, problemDetails);
+    }
 
     private static bool HasOnlyProperties(JsonElement element, IEnumerable<string> allowed)
     {
@@ -234,6 +268,129 @@ public sealed class McpToolsController(
         }
 
         request = new McpTravelRequest(from, to);
+        return true;
+    }
+
+    private static bool TryParseProfileArguments(
+        JsonElement arguments,
+        out string? member)
+    {
+        member = null;
+        if (!HasOnlyProperties(arguments, ["member"])
+            || !arguments.TryGetProperty("member", out var memberElement)
+            || memberElement.ValueKind != JsonValueKind.String
+            || string.IsNullOrWhiteSpace(memberElement.GetString()))
+        {
+            return false;
+        }
+
+        member = memberElement.GetString();
+        return true;
+    }
+
+    private static bool TryParsePlaceSearchArguments(
+        JsonElement arguments,
+        out McpPlaceSearchRequest? request)
+    {
+        request = null;
+        if (arguments.ValueKind != JsonValueKind.Object)
+            return false;
+
+        var allowed = new HashSet<string>(
+            ["type", "district", "setting", "priceLevel", "date", "time"],
+            StringComparer.Ordinal);
+        var properties = arguments.EnumerateObject().ToArray();
+        if (properties.Length != properties.Select(property => property.Name)
+                .Distinct(StringComparer.Ordinal).Count()
+            || properties.Any(property => !allowed.Contains(property.Name)))
+        {
+            return false;
+        }
+
+        if (!TryReadOptionalString(arguments, "type", out var type)
+            || !TryReadOptionalString(arguments, "district", out var district)
+            || !TryReadOptionalString(arguments, "setting", out var setting)
+            || !TryReadOptionalString(arguments, "date", out var date)
+            || !TryReadOptionalString(arguments, "time", out var time))
+        {
+            return false;
+        }
+
+        int? priceLevel = null;
+        if (arguments.TryGetProperty("priceLevel", out var priceElement))
+        {
+            if (priceElement.ValueKind != JsonValueKind.Number
+                || !priceElement.TryGetInt32(out var parsedPriceLevel)
+                || parsedPriceLevel is < 1 or > 4)
+            {
+                return false;
+            }
+
+            priceLevel = parsedPriceLevel;
+        }
+
+        if (setting is not null && setting is not ("indoor" or "outdoor"))
+            return false;
+
+        if (date is not null
+            && !DateOnly.TryParseExact(
+                date,
+                "yyyy-MM-dd",
+                CultureInfo.InvariantCulture,
+                DateTimeStyles.None,
+                out _))
+        {
+            return false;
+        }
+
+        if (time is not null
+            && time != "24:00"
+            && !TimeOnly.TryParseExact(
+                time,
+                "HH:mm",
+                CultureInfo.InvariantCulture,
+                DateTimeStyles.None,
+                out _))
+        {
+            return false;
+        }
+
+        if (time is not null && date is null)
+            return false;
+
+        request = new McpPlaceSearchRequest(type, district, setting, priceLevel, date, time);
+        return true;
+    }
+
+    private static bool TryParseMenuArguments(
+        JsonElement arguments,
+        out string? place)
+    {
+        place = null;
+        if (!HasOnlyProperties(arguments, ["place"])
+            || !arguments.TryGetProperty("place", out var placeElement)
+            || placeElement.ValueKind != JsonValueKind.String
+            || string.IsNullOrWhiteSpace(placeElement.GetString()))
+        {
+            return false;
+        }
+
+        place = placeElement.GetString();
+        return true;
+    }
+
+    private static bool TryReadOptionalString(
+        JsonElement arguments,
+        string propertyName,
+        out string? value)
+    {
+        value = null;
+        if (!arguments.TryGetProperty(propertyName, out var element))
+            return true;
+        if (element.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(element.GetString()))
+            return false;
+
+        value = element.GetString();
         return true;
     }
 
