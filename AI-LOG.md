@@ -136,3 +136,22 @@ recorded in the append-only [PA#3 activity log](docs/AI_LOG/AI_LOG_PA3.md).
   [F4 spec](docs/Specs/feature-4-agent-through-seven-tools.md),
   [LangGraph flow](docs/ai-travel-planner-langgraph-flow.md),
   and [README.md](README.md).
+
+## 2026-12-12 — Merge the four-tool MCP implementation into the three-tool branch
+
+- **Tool / model:** Claude / Cursor Agent mode.
+- **Parts assisted:** Merged `origin/main` after PR #53 so the branch holds both
+  the three settled tool contracts and the incoming `get_travel_time`,
+  `get_weather`, `compute_cost`, and `validate_plan` implementation, and then
+  reviewed that code as the template for the remaining work.
+- **Changed through human review:** The user asked for the merge so the incoming
+  code could serve as a template for later documentation and code changes.
+- **Rejected through human review:** No contract, plan, specification, or test
+  was rewritten to excuse the incoming code; no migration was generated or
+  applied; no secret value was added.
+- **Evidence:** Detailed entry in
+  [docs/AI_LOG/AI_LOG_PA3.md](docs/AI_LOG/AI_LOG_PA3.md);
+  [MCP controller](src/WebApi/Controllers/McpToolsController.cs),
+  [MCP service](src/Infrastructure/Mcp/McpToolService.cs),
+  [MCP HTTP contract tests](tests/AITravelPlanner.ContractTests/McpToolsHttpContractTests.cs),
+  and [MCP contract](docs/contract/feature-4/post-mcp-tools.md).

@@ -82,6 +82,7 @@ export function PlaceDetailPage() {
           </div>
         ) : (
           <article className="place-detail">
+            <div className="place-detail-sheet">
             <section className="detail-hero" aria-labelledby="detail-place-title">
               <PhotoGallery photos={place.photos} placeName={place.name} />
               <div className="detail-hero-shade" />
@@ -289,6 +290,7 @@ export function PlaceDetailPage() {
                   )}
                 </section>
               </aside>
+            </div>
             </div>
           </article>
         )}

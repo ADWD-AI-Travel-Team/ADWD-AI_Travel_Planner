@@ -20,7 +20,7 @@ function App() {
       <AuthProvider>
         <PrototypeStateProvider>
           <Routes>
-            <Route path="/" element={<Navigate to="/profile" replace />} />
+            <Route path="/" element={<Navigate to="/places" replace />} />
             <Route path="/places" element={<PlacesPage />} />
             <Route path="/places/:placeId" element={<PlaceDetailPage />} />
             <Route path="/group-invitations" element={<GroupInvitationPage />} />

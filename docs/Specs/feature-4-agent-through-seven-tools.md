@@ -214,16 +214,18 @@ Run status values are `collecting_candidates`, `awaiting_candidate_confirmation`
 
 Every tool is a backend JSON function with its own closed input schema. `runId` and the authenticated context are attached by the orchestrator and are not model-supplied arguments.
 
-The draft HTTP adapter exposing `get_travel_time`, `get_weather`,
-`compute_cost`, and `validate_plan` through one `POST /mcp/tools` endpoint is
-specified in
-[`docs/contract/feature-4/post-mcp-tools.md`](../contract/feature-4/post-mcp-tools.md).
+All seven tools and their shared `POST /mcp/tools` envelope are specified in
+the single normative
+[`post-mcp-tools.md`](../contract/feature-4/post-mcp-tools.md) contract. The
+table below summarizes those contracts; the shared contract is the source of
+truth for each tool's exact arguments, results, errors, ordering, and call
+accounting.
 
 | Tool | Model-supplied arguments | Result and rules |
 | --- | --- | --- |
-| `get_profile` | `{}` | Returns each current member's run-scoped alias, interests, and visited place identifiers. Never returns account IDs, names, email addresses, or unrelated profile fields. |
-| `search_places` | Optional category, district, price-level, indoor/outdoor, and `openDuring` filters; bounded page size/cursor. | Returns only checked, active HCMC places eligible for planning, with verified hours, required menu/ticket data, and known indoor/outdoor classification. `indoorOutdoor` accepts only `"indoor"` or `"outdoor"` and applies an exact classification filter. `openDuring` matches any positive overlap with the requested window; final scheduled stops must still be continuously covered by opening hours and are revalidated by F6. Filters use the catalog's published category, district, price-level, and indoor/outdoor values. At most 50 results per call. |
-| `get_menu` | `placeId` | Returns the supplied checked menu items or tickets for that place, each with item ID, display name, and integer VND unit price. The PO supplies 3–8 items for restaurants/cafes/bars/malls; attractions may have only one valid item, including free entry at 0 VND. Planning requires at least one valid linked item, not a universal minimum of three. Do not invent, pad or truncate items to meet a count. Unknown/ineligible place returns a tool error. |
+| `get_profile` | `member` | Returns each current member's run-scoped alias, interests, and visited place identifiers, read from the session's frozen member snapshot. `"group"` returns every member; a traveler alias returns that member. Never returns account IDs, names, email addresses, or unrelated profile fields. |
+| `search_places` | Optional `type`, `district`, `setting`, `priceLevel`, `date`, and `time`. | Returns only checked, active HCMC places eligible for planning, using the same eligibility policy as the F1 places endpoint: usable hours, known ticket price, a valid menu with at least one item, and a known indoor/outdoor classification. `setting` accepts only `"indoor"` or `"outdoor"` and applies an exact filter. `date` plus `time` matches "open at that local instant"; final scheduled stops are still revalidated by F6. At most 50 results per call, ordered by place ID. |
+| `get_menu` | `place` | Returns the supplied checked menu items or tickets for that place, each with item ID, display name, and integer VND unit price. `place` is a place ID or the reserved value `"confirmed-selection"`, which returns every place in the run's confirmed selection in one call. The PO supplies 3–8 items for restaurants/cafes/bars/malls; attractions may have only one valid item, including free entry at 0 VND. Planning requires at least one valid linked item, not a universal minimum of three. Do not invent, pad or truncate items to meet a count. Unknown, ineligible, or stale selected places return a tool error. |
 | `get_travel_time` | `fromPlaceIds`, `toPlaceIds` | Returns precomputed motorbike travel durations for equal-length, index-paired origin/destination arrays. It does not call a live routing service or estimate a missing matrix value. |
 | `get_weather` | `startDate`, `endDate` (maximum 7 consecutive local dates) | Returns one ordered day entry per requested date, each with exactly 24 rain probabilities for local hours 00:00–23:00, plus public-holiday information from the configured weather/holiday source. |
 | `compute_cost` | Schedule days/stops and item selections by run-scoped traveler alias, item ID, and quantity. No costs, prices, user IDs, group IDs, or budgets. | Deterministic backend code looks up prices from the catalog and the planning session's total budget and member caps from trusted planning context, then returns member and group totals only. V4 budget-limit violations are reported by `validate_plan`. It does not call a model. |

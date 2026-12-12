@@ -10,14 +10,17 @@ public sealed class ListPlaces(IPlaceCatalog catalog)
     {
         var records = await GetPublicRecordsAsync(cancellationToken);
         var filtered = records
-            .Select(record => (Record: record, Eligibility: GetEligibility(record)))
+            .Select(record => (Record: record, Eligibility: PlacePlanningEligibility.GetEligibility(record)))
             .Where(item =>
                 (query.Category is null || item.Record.Category == query.Category)
                 && (query.District is null || item.Record.District == query.District)
                 && (query.PriceLevel is null || item.Record.PriceLevel == query.PriceLevel)
                 && (!query.PlanningEligible || item.Eligibility.Eligible)
                 && (query.VisitStart is null
-                    || IsAvailableDuring(item.Record, query.VisitStart.Value, query.VisitEnd!.Value)))
+                    || PlacePlanningEligibility.IsAvailableDuring(
+                        item.Record,
+                        query.VisitStart.Value,
+                        query.VisitEnd!.Value)))
             .OrderBy(item => item.Record.SourcePlaceId, StringComparer.Ordinal)
             .ToArray();
 
@@ -63,14 +66,14 @@ public sealed class ListPlaces(IPlaceCatalog catalog)
     {
         var record = (await GetPublicRecordsAsync(cancellationToken))
             .SingleOrDefault(item => item.SourcePlaceId == sourcePlaceId);
-        return record is null ? null : ToDetail(record, GetEligibility(record));
+        return record is null ? null : ToDetail(record, PlacePlanningEligibility.GetEligibility(record));
     }
 
     private async Task<PlaceCatalogRecord[]> GetPublicRecordsAsync(CancellationToken cancellationToken)
     {
         var snapshot = await catalog.ReadAsync(cancellationToken);
         var records = snapshot
-            .Where(IsPublic)
+            .Where(PlacePlanningEligibility.IsPublic)
             .ToArray();
 
         if (records.Select(record => record.SourcePlaceId).Distinct(StringComparer.Ordinal).Count()
@@ -81,162 +84,13 @@ public sealed class ListPlaces(IPlaceCatalog catalog)
 
         foreach (var record in records)
         {
-            EnsurePublicDataIsValid(record);
+            if (!PlacePlanningEligibility.HasValidPublicData(record))
+            {
+                throw new InvalidOperationException("Invalid required public place data.");
+            }
         }
 
         return records;
-    }
-
-    private static bool IsPublic(PlaceCatalogRecord record)
-        => record.IsHcmc
-            && !record.IsDeleted
-            && string.Equals(record.PublicationState, "published", StringComparison.Ordinal);
-
-    private static void EnsurePublicDataIsValid(PlaceCatalogRecord record)
-    {
-        if (string.IsNullOrEmpty(record.SourcePlaceId)
-            || string.IsNullOrWhiteSpace(record.Name)
-            || string.IsNullOrWhiteSpace(record.Category)
-            || string.IsNullOrWhiteSpace(record.CategoryLabel)
-            || string.IsNullOrWhiteSpace(record.District)
-            || string.IsNullOrWhiteSpace(record.Address)
-            || string.IsNullOrWhiteSpace(record.Description)
-            || record.Latitude is < -90 or > 90
-            || record.Longitude is < -180 or > 180
-            || record.CoordinatePrecision is not ("poi" or "street"))
-        {
-            throw new InvalidOperationException("Invalid required public place data.");
-        }
-    }
-
-    private static PlanningEligibilityResponse GetEligibility(PlaceCatalogRecord record)
-    {
-        var reasons = new List<string>();
-        if (record.OpeningHoursState == CatalogDataState.Missing)
-        {
-            reasons.Add("missing-opening-hours");
-        }
-        else if (record.OpeningHoursState == CatalogDataState.Invalid
-            || record.OpeningHours is null
-            || !IsValidOpeningHours(record.OpeningHours))
-        {
-            reasons.Add("invalid-opening-hours");
-        }
-
-        if (record.TicketPriceVnd is null)
-        {
-            reasons.Add("missing-ticket-price");
-        }
-        else if (record.TicketPriceVnd < 0)
-        {
-            reasons.Add("invalid-ticket-price");
-        }
-
-        if (record.IndoorOutdoor is not ("indoor" or "outdoor"))
-        {
-            reasons.Add("missing-required-data");
-        }
-
-        var menuState = GetMenuState(record);
-        if (menuState == CatalogDataState.Missing)
-        {
-            reasons.Add("missing-menu");
-        }
-        else if (menuState == CatalogDataState.Invalid)
-        {
-            reasons.Add("invalid-menu");
-        }
-
-        if (record.PlanningRestricted)
-        {
-            reasons.Add("planning-restricted");
-        }
-
-        return new PlanningEligibilityResponse(reasons.Count == 0, reasons);
-    }
-
-    private static CatalogDataState GetMenuState(PlaceCatalogRecord record)
-    {
-        if (record.MenuState != CatalogDataState.Valid || record.MenuItems.Count == 0)
-        {
-            return record.MenuState == CatalogDataState.Invalid
-                ? CatalogDataState.Invalid
-                : CatalogDataState.Missing;
-        }
-
-        var itemIds = new HashSet<string>(StringComparer.Ordinal);
-        return record.MenuItems.All(item =>
-            !string.IsNullOrWhiteSpace(item.SourceItemId)
-            && itemIds.Add(item.SourceItemId)
-            && !string.IsNullOrWhiteSpace(item.Name)
-            && item.Kind is "ticket" or "food" or "drink" or "service"
-            && item.PriceVnd >= 0)
-            ? CatalogDataState.Valid
-            : CatalogDataState.Invalid;
-    }
-
-    private static bool IsValidOpeningHours(WeeklyOpeningHours hours)
-    {
-        if (hours.Days.Count != 7
-            || Enum.GetValues<DayOfWeek>().Any(day => !hours.Days.ContainsKey(day)))
-        {
-            return false;
-        }
-
-        return hours.Days.Values.All(periods =>
-        {
-            var ordered = periods.OrderBy(period => period.OpensAtMinutes).ToArray();
-            for (var index = 0; index < ordered.Length; index++)
-            {
-                var period = ordered[index];
-                if (period.OpensAtMinutes is < 0 or > 1439
-                    || period.ClosesAtMinutes <= period.OpensAtMinutes
-                    || period.ClosesAtMinutes > 1560
-                    || (index > 0 && ordered[index - 1].ClosesAtMinutes > period.OpensAtMinutes))
-                {
-                    return false;
-                }
-            }
-
-            return true;
-        });
-    }
-
-    private static bool IsAvailableDuring(
-        PlaceCatalogRecord record,
-        DateTimeOffset visitStart,
-        DateTimeOffset visitEnd)
-    {
-        if (record.OpeningHoursState != CatalogDataState.Valid
-            || record.OpeningHours is null
-            || !IsValidOpeningHours(record.OpeningHours)
-            || visitEnd <= visitStart)
-        {
-            return false;
-        }
-
-        if (visitEnd - visitStart >= TimeSpan.FromDays(7))
-        {
-            return record.OpeningHours.Days.Values.Any(periods => periods.Count > 0);
-        }
-
-        var firstDate = DateOnly.FromDateTime(visitStart.DateTime).AddDays(-1);
-        var lastDate = DateOnly.FromDateTime(visitEnd.DateTime);
-        for (var date = firstDate; date <= lastDate; date = date.AddDays(1))
-        {
-            var day = date.ToDateTime(TimeOnly.MinValue);
-            foreach (var period in record.OpeningHours.Days[date.DayOfWeek])
-            {
-                var opensAt = new DateTimeOffset(day.AddMinutes(period.OpensAtMinutes), visitStart.Offset);
-                var closesAt = new DateTimeOffset(day.AddMinutes(period.ClosesAtMinutes), visitStart.Offset);
-                if (opensAt < visitEnd && closesAt > visitStart)
-                {
-                    return true;
-                }
-            }
-        }
-
-        return false;
     }
 
     private static PlaceSummaryResponse ToSummary(
@@ -263,7 +117,7 @@ public sealed class ListPlaces(IPlaceCatalog catalog)
         PlanningEligibilityResponse eligibility)
     {
         var summary = ToSummary(record, eligibility);
-        var menuItems = GetMenuState(record) == CatalogDataState.Valid
+        var menuItems = PlacePlanningEligibility.GetMenuState(record) == CatalogDataState.Valid
             ? record.MenuItems
                 .OrderBy(item => item.SourceItemId, StringComparer.Ordinal)
                 .Select(item => new MenuItemResponse(item.SourceItemId, item.Name, item.Kind, item.PriceVnd))
@@ -271,7 +125,7 @@ public sealed class ListPlaces(IPlaceCatalog catalog)
             : [];
         var hours = record.OpeningHoursState == CatalogDataState.Valid
             && record.OpeningHours is not null
-            && IsValidOpeningHours(record.OpeningHours)
+            && PlacePlanningEligibility.IsValidOpeningHours(record.OpeningHours)
             ? ToOpeningHoursResponse(record.OpeningHours)
             : null;
         var sources = record.Sources

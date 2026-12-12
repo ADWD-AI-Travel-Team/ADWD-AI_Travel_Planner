@@ -173,20 +173,23 @@ public sealed class McpToolsHttpContractTests
     }
 
     [Theory]
-    [InlineData("get_profile")]
-    [InlineData("search_places")]
-    [InlineData("get_menu")]
-    public async Task Friend_owned_tools_are_not_implemented_by_this_service(string toolName)
+    [InlineData("get_profile", """{"member":"group"}""")]
+    [InlineData("search_places", """{"type":"museum"}""")]
+    [InlineData("get_menu", """{"place":"confirmed-selection"}""")]
+    public async Task Profile_search_and_menu_tools_are_unavailable_until_implemented(
+        string toolName,
+        string argumentsJson)
     {
         await using var host = new McpTestHost();
         using var client = host.CreateHttpsClient();
+        var arguments = JsonSerializer.Deserialize<JsonElement>(argumentsJson);
         using var request = new HttpRequestMessage(HttpMethod.Post, "/mcp/tools")
         {
             Content = JsonContent.Create(new
             {
                 runId = "11111111-1111-1111-1111-111111111111",
                 toolName,
-                arguments = new { }
+                arguments
             })
         };
         request.Headers.Add("X-MCP-Secret-Key", Secret);
@@ -289,6 +292,24 @@ public sealed class McpToolsHttpContractTests
             return Task.FromResult(Result.Success());
         }
 
+        public Task<Result<McpProfileResult>> GetProfileAsync(
+            Guid runId,
+            string member,
+            CancellationToken cancellationToken)
+            => Task.FromResult(NotImplemented<McpProfileResult>());
+
+        public Task<Result<McpPlaceSearchResult>> SearchPlacesAsync(
+            Guid runId,
+            McpPlaceSearchRequest request,
+            CancellationToken cancellationToken)
+            => Task.FromResult(NotImplemented<McpPlaceSearchResult>());
+
+        public Task<Result<McpMenuResult>> GetMenuAsync(
+            Guid runId,
+            string place,
+            CancellationToken cancellationToken)
+            => Task.FromResult(NotImplemented<McpMenuResult>());
+
         public Task<Result<McpTravelResult>> GetTravelTimeAsync(
             Guid runId,
             McpTravelRequest request,
@@ -330,5 +351,11 @@ public sealed class McpToolsHttpContractTests
             IReadOnlyList<McpScheduleDay> days,
             CancellationToken cancellationToken)
             => Task.FromResult(Result.Success(new McpValidationResult(true, [])));
+
+        private static Result<T> NotImplemented<T>()
+            => Result.Failure<T>(new Error(
+                "https://ai-travel.example/problems/tool-not-implemented",
+                "The tool is not implemented.",
+                "tool-not-implemented"));
     }
 }

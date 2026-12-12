@@ -190,6 +190,7 @@ export function PlacesPage() {
       <main className="catalog-main">
         <section className="catalog-hero" aria-labelledby="catalog-page-title">
           <div className="catalog-hero-inner">
+            <p className="catalog-hero-eyebrow">Ho Chi Minh City · Public catalog</p>
             <h1 id="catalog-page-title">Explore places in Ho Chi Minh City</h1>
             <p>
               Browse public landmarks, markets, museums, and dining spots. Venues with
@@ -199,6 +200,10 @@ export function PlacesPage() {
         </section>
 
         <div className="catalog-content">
+          <div className="places-page-heading">
+            <h1>Search &amp; filter places</h1>
+            <p>Filter the public catalog by category, district, price level and availability window.</p>
+          </div>
           <div className="mobile-filter-toggle-wrap">
             <button
               className="mobile-filter-toggle"
