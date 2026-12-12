@@ -18,6 +18,9 @@ namespace AITravelPlanner.Infrastructure.Persistence.Migrations
         private static readonly string[] PlanningSessionOpenedIndexColumns =
             new[] { "owner_account_id", "opened_at" };
 
+        private static readonly string[] AgentRunOwnerStartedAtIndexColumns =
+            new[] { "owner_account_id", "started_at" };
+
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
@@ -192,7 +195,7 @@ namespace AITravelPlanner.Infrastructure.Persistence.Migrations
             migrationBuilder.CreateIndex(
                 name: "IX_agent_runs_owner_account_id_started_at",
                 table: "agent_runs",
-                columns: new[] { "owner_account_id", "started_at" });
+                columns: AgentRunOwnerStartedAtIndexColumns);
 
             migrationBuilder.AddForeignKey(
                 name: "FK_agent_runs_AspNetUsers_owner_account_id",

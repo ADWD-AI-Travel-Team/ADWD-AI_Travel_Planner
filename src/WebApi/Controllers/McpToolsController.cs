@@ -147,7 +147,7 @@ public sealed class McpToolsController(
             && CryptographicOperations.FixedTimeEquals(leftBytes, rightBytes);
     }
 
-    private IActionResult InvalidToolRequest(string detail)
+    private ObjectResult InvalidToolRequest(string detail)
         => Problem(
             StatusCodes.Status400BadRequest,
             "https://ai-travel.example/problems/invalid-tool-request",
@@ -177,7 +177,7 @@ public sealed class McpToolsController(
             _ => StatusCodes.Status400BadRequest
         };
 
-    private IActionResult Problem(
+    private ObjectResult Problem(
         int status,
         string type,
         string title,
