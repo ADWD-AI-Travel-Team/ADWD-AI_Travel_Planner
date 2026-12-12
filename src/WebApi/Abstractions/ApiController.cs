@@ -16,7 +16,7 @@ public abstract class ApiController : ControllerBase
         _sender = sender;
     }
 
-    protected IActionResult HandleFailure(Result result) =>
+    protected IActionResult HandleFailure(Result result, int? statusCode = null) =>
         result switch
         {
             { IsSuccess: true } => throw new InvalidOperationException(),
@@ -24,14 +24,14 @@ public abstract class ApiController : ControllerBase
                 CreateProblemDetails(
                     new CustomProblemDetails(
                         result.Error.Title,
-                        StatusCodes.Status422UnprocessableEntity,
+                        statusCode ?? StatusCodes.Status422UnprocessableEntity,
                         result.Error,
                         validationResult.Errors)),
             _ =>
                 CreateProblemDetails(
                     new CustomProblemDetails(
                         result.Error.Title,
-                        StatusCodes.Status400BadRequest,
+                        statusCode ?? StatusCodes.Status400BadRequest,
                         result.Error))
         };
 

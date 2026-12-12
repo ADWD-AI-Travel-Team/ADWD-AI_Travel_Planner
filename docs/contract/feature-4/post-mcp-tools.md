@@ -385,22 +385,19 @@ Result:
 ```json
 {
   "groupTotalVnd": 120000,
-  "groupOverBudget": false,
   "members": [
     {
       "travelerAlias": "traveler-1",
-      "totalVnd": 120000,
-      "memberOverBudget": false,
-      "lowestGroupCapExceeded": false
+      "totalVnd": 120000
     }
   ]
 }
 ```
 
-The server calculates amounts from current trusted catalog prices and the
-run-bound group's current member caps and group total. No model-supplied
-monetary values are used. The result exposes computed totals and over-limit
-indicators, not internal member identifiers.
+The server calculates amounts from trusted catalog prices. No model-supplied
+monetary values are used. The result exposes only computed totals, not internal
+member identifiers or budget-limit flags. `validate_plan` reports budget-limit
+violations through V4.
 
 ### `validate_plan`
 
@@ -470,6 +467,12 @@ The MCP secret should be compared in constant time. It must not be treated as
 valid by string logging, URL matching, query parameters, or prompt content.
 Secret rotation must deploy the new value to both Core and PlannerAgent without
 publishing it to a client or retaining it in run logs.
+
+Core reads `MCP__SecretKey` from secret configuration. Matrix and frozen weather
+file paths can be overridden with `MCP__TravelTimeMatrixPath` and
+`MCP__WeatherDataPath`; when unset, the Web API uses the bundled files under
+`atp-data-export`. The bundled weather fixture is explicitly frozen and is not
+a live forecast.
 
 The orchestration layer must also enforce R4 across this endpoint and model
 calls:

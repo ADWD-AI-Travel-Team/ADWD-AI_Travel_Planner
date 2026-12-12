@@ -199,6 +199,7 @@ erDiagram
         text creation_fingerprint "required"
         text comparison_request_key "nullable"
         timestamptz opened_at "required"
+        
         timestamptz first_saved_at "nullable"
     }
     planning_members {
@@ -625,10 +626,14 @@ retargets an already-created planning context.
 | comparison_request_key | text?; authorized experiment label, not client duration |
 | opened_at | timestamptz; original server receipt |
 | first_saved_at | timestamptz?; write once at first Save |
+| total_budget_vnd | bigint?; authoritative total budget for MCP cost calculation and V4 |
 
 Every planning session is bound to one authorized group; a group may be reused
 across multiple sessions. A one-member group supports a solo trip. The group
 must have a configured total and a cap for each member before planning starts.
+The session's total budget is stored on the planning session and each member's
+cap is stored on its planning-member row; `compute_cost` and V4 use those
+planning-context values rather than reading budgets from the group tables.
 Context stays bound across active-group changes. Same creation key/body returns
 the same session; a changed body conflicts. Waiting, refresh and failed Save do
 not reset wall time. No Save means incomplete, not zero.
@@ -641,7 +646,7 @@ not reset wall time. No Save means incomplete, not zero.
 | account_id | uuid FK AspNetUsers.id; private mapping |
 | traveler_alias | text; UQ(session,alias), e.g. traveler-1 |
 | profile_snapshot | jsonb; sanitized interests/visited IDs |
-| initial_cap_vnd | bigint?; planning evidence, not final Save authority |
+| cap_vnd | bigint?; authoritative per-member cap for MCP cost calculation and V4 |
 
 PK(session,account). The owner and every current member of the bound group
 are captured from trusted membership; a one-member session has only the owner.

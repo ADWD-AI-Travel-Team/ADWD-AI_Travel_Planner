@@ -33,6 +33,9 @@ public class AppDbContext : IdentityDbContext<User, IdentityRole<Guid>, Guid>
     public DbSet<GroupMembership> GroupMemberships { get; set; } = null!;
     public DbSet<GroupInvitation> GroupInvitations { get; set; } = null!;
     public DbSet<GroupMutationReceipt> GroupMutationReceipts { get; set; } = null!;
+    public DbSet<PlanningSession> PlanningSessions { get; set; } = null!;
+    public DbSet<PlanningMember> PlanningMembers { get; set; } = null!;
+    public DbSet<AgentRun> AgentRuns { get; set; } = null!;
 
     protected override void OnModelCreating(ModelBuilder builder)
     {

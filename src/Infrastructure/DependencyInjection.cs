@@ -16,6 +16,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Quartz;
+using AITravelPlanner.Application.Mcp;
+using AITravelPlanner.Infrastructure.Mcp;
 
 namespace Infrastructure;
 
@@ -43,6 +45,7 @@ public static class DependencyInjection
         services.AddScoped<IPlaceCatalog, EfPlaceCatalog>();
         services.AddScoped<IPlaceDatasetImporter, PlaceDatasetImporter>();
         services.AddScoped<IGroupService, GroupService>();
+        services.AddScoped<IMcpToolService, McpToolService>();
         services.AddOptions<RabbitMqOptions>().BindConfiguration("RabbitMQ");
         services.AddSingleton<IEventBus, RabbitMqEventBus>();
         services.AddQuartz(quartz =>

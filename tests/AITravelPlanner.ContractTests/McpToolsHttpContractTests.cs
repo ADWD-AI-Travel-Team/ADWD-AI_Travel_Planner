@@ -1,0 +1,329 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text;
+using System.Text.Json;
+using AITravelPlanner.Application.Mcp;
+using Domain.Shared;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Options;
+
+namespace AITravelPlanner.ContractTests;
+
+public sealed class McpToolsHttpContractTests
+{
+    private const string Secret = "test-mcp-secret";
+
+    [Fact]
+    public async Task Missing_secret_is_unauthenticated()
+    {
+        await using var host = new McpTestHost();
+        using var client = host.CreateHttpsClient();
+        using var response = await client.PostAsJsonAsync(
+            "/mcp/tools",
+            new
+            {
+                runId = "11111111-1111-1111-1111-111111111111",
+                toolName = "get_travel_time",
+                arguments = new
+                {
+                    fromPlaceIds = new[] { "p001" },
+                    toPlaceIds = new[] { "p002" }
+                }
+            });
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        var toolService = (FakeMcpToolService)host.Services.GetRequiredService<IMcpToolService>();
+        Assert.Equal(0, toolService.AttemptCount);
+    }
+
+    [Fact]
+    public async Task Authentication_precedes_content_type_validation()
+    {
+        await using var host = new McpTestHost();
+        using var client = host.CreateHttpsClient();
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/mcp/tools")
+        {
+            Content = new StringContent("{", Encoding.UTF8, "text/plain")
+        };
+
+        using var response = await client.SendAsync(request);
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        var toolService = (FakeMcpToolService)host.Services.GetRequiredService<IMcpToolService>();
+        Assert.Equal(0, toolService.AttemptCount);
+    }
+
+    [Fact]
+    public async Task Travel_time_arrays_are_index_paired()
+    {
+        await using var host = new McpTestHost();
+        using var client = host.CreateHttpsClient();
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/mcp/tools")
+        {
+            Content = JsonContent.Create(new
+            {
+                runId = "11111111-1111-1111-1111-111111111111",
+                toolName = "get_travel_time",
+                arguments = new
+                {
+                    fromPlaceIds = new[] { "p001", "p002" },
+                    toPlaceIds = new[] { "p002", "p003" }
+                }
+            })
+        };
+        request.Headers.Add("X-MCP-Secret-Key", Secret);
+
+        using var response = await client.SendAsync(request);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var durations = document.RootElement
+            .GetProperty("result")
+            .GetProperty("durations");
+        Assert.Equal(2, durations.GetArrayLength());
+        Assert.Equal("p001", durations[0].GetProperty("fromPlaceId").GetString());
+        Assert.Equal("p003", durations[1].GetProperty("toPlaceId").GetString());
+    }
+
+    [Fact]
+    public async Task Unequal_travel_arrays_are_rejected()
+    {
+        await using var host = new McpTestHost();
+        using var client = host.CreateHttpsClient();
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/mcp/tools")
+        {
+            Content = JsonContent.Create(new
+            {
+                runId = "11111111-1111-1111-1111-111111111111",
+                toolName = "get_travel_time",
+                arguments = new
+                {
+                    fromPlaceIds = new[] { "p001", "p002" },
+                    toPlaceIds = new[] { "p002" }
+                }
+            })
+        };
+        request.Headers.Add("X-MCP-Secret-Key", Secret);
+
+        using var response = await client.SendAsync(request);
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var toolService = (FakeMcpToolService)host.Services.GetRequiredService<IMcpToolService>();
+        Assert.Equal(1, toolService.AttemptCount);
+    }
+
+    [Fact]
+    public async Task Cost_response_contains_totals_without_budget_flags()
+    {
+        await using var host = new McpTestHost();
+        using var client = host.CreateHttpsClient();
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/mcp/tools")
+        {
+            Content = JsonContent.Create(new
+            {
+                runId = "11111111-1111-1111-1111-111111111111",
+                toolName = "compute_cost",
+                arguments = new
+                {
+                    days = new[]
+                    {
+                        new
+                        {
+                            date = "2026-12-14",
+                            stops = new[]
+                            {
+                                new
+                                {
+                                    placeId = "p001",
+                                    startTime = "12:00",
+                                    endTime = "13:00",
+                                    items = new[]
+                                    {
+                                        new
+                                        {
+                                            travelerAlias = "traveler-1",
+                                            itemId = "p001-m1",
+                                            quantity = 1
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            })
+        };
+        request.Headers.Add("X-MCP-Secret-Key", Secret);
+
+        using var response = await client.SendAsync(request);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var result = document.RootElement.GetProperty("result");
+        Assert.True(result.TryGetProperty("groupTotalVnd", out _));
+        Assert.False(result.TryGetProperty("groupOverBudget", out _));
+        var member = Assert.Single(result.GetProperty("members").EnumerateArray());
+        Assert.True(member.TryGetProperty("totalVnd", out _));
+        Assert.False(member.TryGetProperty("memberOverBudget", out _));
+        Assert.False(member.TryGetProperty("lowestGroupCapExceeded", out _));
+    }
+
+    [Theory]
+    [InlineData("get_profile")]
+    [InlineData("search_places")]
+    [InlineData("get_menu")]
+    public async Task Friend_owned_tools_are_not_implemented_by_this_service(string toolName)
+    {
+        await using var host = new McpTestHost();
+        using var client = host.CreateHttpsClient();
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/mcp/tools")
+        {
+            Content = JsonContent.Create(new
+            {
+                runId = "11111111-1111-1111-1111-111111111111",
+                toolName,
+                arguments = new { }
+            })
+        };
+        request.Headers.Add("X-MCP-Secret-Key", Secret);
+
+        using var response = await client.SendAsync(request);
+        Assert.Equal(HttpStatusCode.NotImplemented, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Unsupported_tool_is_rejected()
+    {
+        await using var host = new McpTestHost();
+        using var client = host.CreateHttpsClient();
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/mcp/tools")
+        {
+            Content = JsonContent.Create(new
+            {
+                runId = "11111111-1111-1111-1111-111111111111",
+                toolName = "arbitrary_database_query",
+                arguments = new { }
+            })
+        };
+        request.Headers.Add("X-MCP-Secret-Key", Secret);
+
+        using var response = await client.SendAsync(request);
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var toolService = (FakeMcpToolService)host.Services.GetRequiredService<IMcpToolService>();
+        Assert.Equal(1, toolService.AttemptCount);
+    }
+
+    [Fact]
+    public async Task Service_result_failure_uses_shared_api_controller_mapping()
+    {
+        await using var host = new McpTestHost();
+        var toolService = (FakeMcpToolService)host.Services.GetRequiredService<IMcpToolService>();
+        toolService.TravelFailure = new Error(
+            "https://ai-travel.example/problems/tool-data-unavailable",
+            "The authoritative travel matrix is unavailable.",
+            "tool-data-unavailable");
+        using var client = host.CreateHttpsClient();
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/mcp/tools")
+        {
+            Content = JsonContent.Create(new
+            {
+                runId = "11111111-1111-1111-1111-111111111111",
+                toolName = "get_travel_time",
+                arguments = new
+                {
+                    fromPlaceIds = new[] { "p001" },
+                    toPlaceIds = new[] { "p002" }
+                }
+            })
+        };
+        request.Headers.Add("X-MCP-Secret-Key", Secret);
+
+        using var response = await client.SendAsync(request);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+        Assert.Equal(1, toolService.TravelCallCount);
+    }
+
+    private sealed class McpTestHost : WebApplicationFactory<Program>
+    {
+        protected override void ConfigureWebHost(IWebHostBuilder builder)
+        {
+            builder.UseEnvironment("Testing");
+            builder.ConfigureServices(services =>
+            {
+                services.RemoveAll<IMcpToolService>();
+                services.AddSingleton<IMcpToolService, FakeMcpToolService>();
+                services.RemoveAll<IOptions<McpToolOptions>>();
+                services.AddSingleton<IOptions<McpToolOptions>>(
+                    Options.Create(new McpToolOptions
+                    {
+                        SecretKey = Secret
+                    }));
+            });
+        }
+
+        public HttpClient CreateHttpsClient() => CreateClient(
+            new WebApplicationFactoryClientOptions
+            {
+                BaseAddress = new Uri("https://localhost"),
+                AllowAutoRedirect = false
+            });
+    }
+
+    private sealed class FakeMcpToolService : IMcpToolService
+    {
+        private int attemptCount;
+        private int travelCallCount;
+
+        public int AttemptCount => Volatile.Read(ref attemptCount);
+        public int TravelCallCount => Volatile.Read(ref travelCallCount);
+        public Error? TravelFailure { get; set; }
+
+        public Task<Result> RegisterAttemptAsync(Guid runId, CancellationToken cancellationToken)
+        {
+            Interlocked.Increment(ref attemptCount);
+            return Task.FromResult(Result.Success());
+        }
+
+        public Task<Result<McpTravelResult>> GetTravelTimeAsync(
+            Guid runId,
+            McpTravelRequest request,
+            CancellationToken cancellationToken)
+        {
+            Interlocked.Increment(ref travelCallCount);
+            if (TravelFailure is { } failure)
+            {
+                return Task.FromResult(Result.Failure<McpTravelResult>(failure));
+            }
+
+            var durations = request.FromPlaceIds
+                .Zip(request.ToPlaceIds, (from, to) =>
+                    new McpTravelDuration(from, to, 25))
+                .ToArray();
+            return Task.FromResult(Result.Success(new McpTravelResult(durations)));
+        }
+
+        public Task<Result<McpWeatherResult>> GetWeatherAsync(
+            Guid runId,
+            McpWeatherRequest request,
+            CancellationToken cancellationToken)
+            => Task.FromResult(Result.Success(new McpWeatherResult(
+                [new McpWeatherDay(
+                    request.StartDate,
+                    Enumerable.Repeat(0, 24).ToArray())],
+                [])));
+
+        public Task<Result<McpCostResult>> ComputeCostAsync(
+            Guid runId,
+            IReadOnlyList<McpScheduleDay> days,
+            CancellationToken cancellationToken)
+            => Task.FromResult(Result.Success(new McpCostResult(
+                0,
+                [new McpMemberCost("traveler-1", 0)])));
+
+        public Task<Result<McpValidationResult>> ValidatePlanAsync(
+            Guid runId,
+            IReadOnlyList<McpScheduleDay> days,
+            CancellationToken cancellationToken)
+            => Task.FromResult(Result.Success(new McpValidationResult(true, [])));
+    }
+}

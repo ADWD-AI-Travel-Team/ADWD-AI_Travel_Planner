@@ -1,5 +1,87 @@
 # AI-LOG — Feature specifications
 
+## 2026-12-12 — Persist planning-session budgets for MCP validation
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Part of the work:** Feature 4 trusted planning context for `compute_cost` and `validate_plan`.
+- **Task given:** Add `planning_sessions` and `planning_members` so total budget and each member's cap come from the planning context; the user clarified not to add `schedules` yet.
+- **What the assistant produced:** Added EF entities, configurations, context sets, and a migration source. `AgentRun` now binds to a planning session. Cost and V4 validation read the session total and member caps from those records, while membership changes remain a planning-context conflict.
+- **Changed:** Updated the database schema documentation with `total_budget_vnd` and `cap_vnd`. No `schedules` table was created.
+- **Validation:** Type, format, architecture, and contract checks passed. The migration was generated but not applied to a database.
+- **Evidence:** `src/Domain/Entities/PlanningSession.cs`, `src/Domain/Entities/PlanningMember.cs`, `src/Infrastructure/Persistence/Configurations/PlanningSessionConfiguration.cs`, `src/Infrastructure/Persistence/Configurations/PlanningMemberConfiguration.cs`, `src/Infrastructure/Mcp/McpToolService.cs`, `src/Infrastructure/Persistence/Migrations/20261212082918_AddPlanningBudgetContext.cs`, `docs/database/schema.md`, and `tests/AITravelPlanner.ContractTests/Feature4PlanningContextPersistenceTests.cs`.
+- **Led to rules-file line:** none.
+
+## 2026-12-12 — Return totals only from `compute_cost`
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Part of the work:** Feature 4 MCP cost response contract.
+- **Task given:** Remove `groupOverBudget`, `memberOverBudget`, and `lowestGroupCapExceeded` from `post-mcp-tools`, related specifications, and the implementation.
+- **What the assistant produced:** Reduced the public cost result to group and per-member totals. Updated the MCP contract and F4 tool table; added an HTTP contract test asserting that the removed fields are absent. Budget-limit violations remain part of `validate_plan` V4.
+- **Validation:** The contract test project passed 172/172 tests, including the response-shape assertion; the repository format check passed.
+- **Evidence:** `src/Application/Mcp/McpContracts.cs`, `src/Infrastructure/Mcp/McpToolService.cs`, `docs/contract/feature-4/post-mcp-tools.md`, `docs/Specs/feature-4-agent-through-seven-tools.md`, and `tests/AITravelPlanner.ContractTests/McpToolsHttpContractTests.cs`.
+- **Led to rules-file line:** none.
+
+## 2026-12-12 — Keep cost calculation separate from budget validation
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Part of the work:** Separate monetary calculation from V4 budget checks.
+- **Task given:** Remove over-budget boolean fields from `CostCalculation`; let its dependent validation perform the exceeded-budget checks.
+- **What the assistant produced:** Changed `CalculateCostAsync` to calculate totals without evaluating budget limits. `ValidateCostAsync` now checks the planning-session total and member caps and adds V4 violations. An over-budget schedule can still receive a cost result; `validate_plan` reports the violations.
+- **Validation:** The contract test project passed 172/172 tests, and the repository format check passed.
+- **Evidence:** `src/Infrastructure/Mcp/McpToolService.cs` and `src/Application/Mcp/McpContracts.cs`.
+- **Led to rules-file line:** none.
+
+## 2026-12-12 — Name the outdoor rain-risk threshold
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Part of the work:** Make the outdoor rain-risk boundary explicit in V5 validation.
+- **Task given:** Add a constant for the `rain[hour] > 60` threshold.
+- **What the assistant produced:** Added `OutdoorRainRiskThresholdPercent` and used it both in the V5 comparison and its message.
+- **Validation:** The Web API build passed with 0 warnings/errors, and the repository format check passed.
+- **Evidence:** `src/Infrastructure/Mcp/McpToolService.cs`.
+- **Led to rules-file line:** none.
+
+## 2026-12-12 — Hide attempt registration from the concrete MCP service API
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Part of the work:** Keep tool-call accounting separate from the concrete MCP tool class's public surface.
+- **Task given:** Make `RegisterAttemptAsync` not public on `McpToolService`.
+- **What the assistant produced:** Changed it to an explicit `IMcpToolService` implementation. The controller still invokes it through the interface; no separate HTTP endpoint was added.
+- **Validation:** The contract test project passed 171/171 tests at the time of this change.
+- **Evidence:** `src/Infrastructure/Mcp/McpToolService.cs`, `src/Application/Mcp/IMcpToolService.cs`, and `src/WebApi/Controllers/McpToolsController.cs`.
+- **Led to rules-file line:** none.
+
+## 2026-12-12 — Explain MCP cost, travel, weather, and validation flows
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Part of the work:** Code walkthroughs for Feature 4 MCP service behavior and wire formats.
+- **Task given:** Explain selected methods, loops, helper arguments, and JSON response shapes, including travel-time matrix lookup, weather days, cost totals, V1–V5 validation, and available travel gaps.
+- **What the assistant produced:** Described how schedules and aliases are traversed, how trusted catalog and matrix data are checked, how string dates/times become `DateTimeOffset`, and how validation violations are returned. Clarified that matrix `duration` is required travel time while `available` is the schedule gap, both in minutes.
+- **Changed:** No code or contract changes were made for the explanation-only requests.
+- **Evidence:** `src/Infrastructure/Mcp/McpToolService.cs`, `src/Application/Mcp/McpContracts.cs`, and `src/Domain/Places/PlaceCatalogRecord.cs`.
+- **Led to rules-file line:** none.
+
+## 2026-12-12 — Align MCP with Result and ApiController patterns
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Part of the work:** Adapt Feature 4 MCP service results and HTTP failure handling to the repository's configured patterns.
+- **Task given:** Use the configured Result Pattern in `IMcpToolService` and make `McpToolsController` use the project's `ApiController`.
+- **What the assistant produced:** Changed all `IMcpToolService` operations to return `Domain.Shared.Result`/`Result<T>`, kept implementation-specific tool errors internal, and routed service failures through `ApiController.HandleFailure` with MCP HTTP status mapping. `McpToolsController` now derives from the shared controller base; `ApiController.HandleFailure` accepts a status override while preserving its prior default behavior.
+- **Validation:** Focused `McpToolsHttpContractTests` passed 9/9, including Result-failure status and `application/problem+json` response handling. The full solution suite passed 174/174, and `scripts/check-format.sh` passed using Git Bash.
+- **Evidence:** `src/Application/Mcp/IMcpToolService.cs`, `src/Infrastructure/Mcp/McpToolService.cs`, `src/WebApi/Abstractions/ApiController.cs`, `src/WebApi/Controllers/McpToolsController.cs`, and `tests/AITravelPlanner.ContractTests/McpToolsHttpContractTests.cs`.
+- **Led to rules-file line:** none.
+
+## 2026-12-12 — Implement four Feature 4 MCP tools
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Part of the work:** Core MCP support for `get_travel_time`, `get_weather`, `compute_cost`, and `validate_plan`; the user reserved `get_profile`, `search_places`, and `get_menu` for another contributor.
+- **Task given:** Continue implementing the four remaining MCP tools according to the Feature 4 contract.
+- **What the assistant produced:** Added the `POST /mcp/tools` endpoint with constant-time `X-MCP-Secret-Key` verification, strict JSON envelope/tool schemas, explicit 501 responses for the three reserved tools, matrix-backed batched durations, the supplied frozen 9-day hourly rain fixture, backend item-price/member/group budget calculations, V1–V5 checks, and persistent run records plus a migration source. Invalid arguments and unsupported tools count as attempts; the 12-call counter uses an atomic database update.
+- **Validation:** `dotnet build --no-restore` passed with 0 warnings/errors. The focused `McpToolsHttpContractTests` passed 8/8, and the full solution test suite passed 173/173. `scripts/check-format.sh` passed using Git Bash. EF metadata discovery listed `20261212000000_AddAgentRuns` without connecting to a database. The weather fixture was checked for 9 dates with exactly 24 probabilities each in [0,100], and its build output copy was confirmed.
+- **Not completed / deployment requirements:** The migration was not applied to any database. Runs must be created with a valid owner, group, and alias snapshot before calls work; run creation and per-user caller identity binding are not part of this implementation. The endpoint currently authenticates the trusted Python service with the shared secret and checks that the snapshot still matches current group membership, but does not independently bind a caller's end-user identity. Detailed per-call outcome/duration logs and the Python orchestration's 2-repair and 90-second active-time handling also remain outside this four-tool endpoint.
+- **Evidence:** `src/WebApi/Controllers/McpToolsController.cs`, `src/Infrastructure/Mcp/McpToolService.cs`, `src/Domain/Entities/AgentRun.cs`, `src/Infrastructure/Persistence/Migrations/20261212000000_AddAgentRuns.cs`, `atp-data-export/weather_forecast.json`, and `tests/AITravelPlanner.ContractTests/McpToolsHttpContractTests.cs`.
+- **Led to rules-file line:** none.
+
 ## 2026-12-12 — MCP endpoint secret-key protection
 
 - **Tool / model:** Copilot SDK / VS Code coding assistant.

@@ -12,6 +12,7 @@ Bộ dữ liệu dùng chung cho các team (lớp 2609-AWAD-23KTPM1), do nhóm p
 | `places.json` | 150 địa điểm: loại, quận, địa chỉ, toạ độ, mô tả, giờ mở cửa từng ngày, giá vé, trong nhà/ngoài trời, mức giá, sở thích, nguồn | `search_places` |
 | `menu_items.json` | 602 món hoặc loại vé, giá là số nguyên VND, nối với địa điểm qua `place_id` | `get_menu`, `compute_cost` |
 | `travel_time_matrix.json` | Thời gian đi xe máy (phút) và quãng đường (mét) giữa mọi cặp địa điểm | `get_travel_time` |
+| `weather_forecast.json` | Dự báo mưa theo giờ cho 14–22/12/2026 và thông tin ngày lễ, đóng băng từ Open-Meteo ngày 09/12/2026 | `get_weather`, V5 |
 
 Tất cả là JSON, mã hoá UTF-8.
 
@@ -165,4 +166,4 @@ Mỗi địa điểm được tra cứu trên web ngày 24/11/2026: ưu tiên we
 ## Ghi nguồn trong sản phẩm
 
 - Dữ liệu bản đồ và đường đi: © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, giấy phép ODbL. Định tuyến: [OSRM](https://project-osrm.org/).
-- Thời tiết (nếu team dùng `get_weather`, không có trong thư mục này): [Open-Meteo](https://open-meteo.com/), CC BY 4.0.
+- Thời tiết: [Open-Meteo](https://open-meteo.com/), CC BY 4.0. `weather_forecast.json` là bản dự báo đóng băng, không phải dữ liệu thời tiết trực tiếp.
