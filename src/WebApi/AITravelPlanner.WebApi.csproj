@@ -21,4 +21,15 @@
     <ProjectReference Include="..\Infrastructure\AITravelPlanner.Infrastructure.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Content Include="..\..\atp-data-export\travel_time_matrix.json" Link="atp-data-export\travel_time_matrix.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </Content>
+    <Content Include="..\..\atp-data-export\weather_forecast.json" Link="atp-data-export\weather_forecast.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </Content>
+  </ItemGroup>
+
 </Project>
