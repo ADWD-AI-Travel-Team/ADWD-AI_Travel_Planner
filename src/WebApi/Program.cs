@@ -13,6 +13,7 @@ using AITravelPlanner.WebApi.Shared;
 using Domain.Shared;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.DataProtection;
+using AITravelPlanner.Application.Mcp;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -160,6 +161,8 @@ builder.Services.AddApplicationDependencies();
 builder.Services.AddInfrastructureDependencies();
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddSingleton<IAuthAttemptLimiter, AuthAttemptLimiter>();
+builder.Services.Configure<McpToolOptions>(
+    builder.Configuration.GetSection(McpToolOptions.SectionName));
 builder.Services.ConfigureHttpJsonOptions(options =>
 {
     options.SerializerOptions.PropertyNameCaseInsensitive = false;

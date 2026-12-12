@@ -1483,3 +1483,73 @@
   `docs/database/schema.md` for the two existing `agent_runs` columns, and
   `knowledge/travel-eval/eval.mjs` for the `notCandidate` rule.
 - **Led to rules-file line:** none.
+
+## 2026-12-12 — Merge origin/main and review the four-tool MCP implementation
+
+- **Tool / model:** Claude / Cursor Agent mode.
+- **Part of the work:** Bringing the teammate's `get_travel_time`,
+  `get_weather`, `compute_cost`, and `validate_plan` implementation into the
+  three-tool branch so it can serve as the code template for the remaining
+  contracts.
+- **Task given:** Merge the branch that contains the four remaining tools into
+  `feature/f4-agent-tools-profile-search-menu`, then inspect it as a template
+  for later documentation and code changes.
+- **Sources read:** `origin/main` after PR #53
+  (`feat-4/weather_traveltime_computeCost_validatePlan`), the MCP controller
+  and service, the MCP application contracts and options, the three new
+  entities and their configurations, both migrations, the MCP HTTP contract
+  tests and the planning-context persistence test, `post-mcp-tools.md`, the F4
+  specification, and the F6 validator rule table.
+- **What the assistant produced:** Merged `origin/main` into the branch. The
+  merge auto-resolved; the only overlapping hunks were the three-tool rows and
+  the contract-file paragraph in the F4 specification, where the settled
+  decisions were kept, alongside the incoming `compute_cost` and `validate_plan`
+  rows and the MCP configuration paragraph. Removed one accidental
+  whitespace-only line that the incoming commit added inside the `schema.md`
+  ER diagram.
+- **Findings recorded for the follow-up doc/code pass:** (1) The endpoint
+  implements exactly the four incoming tools; `get_profile`, `search_places`,
+  and `get_menu` return `501 tool-not-implemented`, which matches the settled
+  three-tool scope. (2) Wire behavior matches `post-mcp-tools.md`: constant-time
+  secret comparison, closed envelope, `200 {toolName, result}`, RFC 9457
+  errors, `422` for a missing matrix pair, `429` at the call limit, `no-store`,
+  and a 256 KB body limit. (3) Attempt accounting increments
+  `agent_runs.tool_calls` through a conditional `ExecuteUpdateAsync` with
+  `tool_call_count < 12` before argument validation, so malformed attempts count
+  and the thirteenth attempt is rejected without executing. (4) V1–V5 codes and
+  the strictly-greater-than-60 outdoor rain rule match the F6 validator table,
+  and unknown weather coverage fails outdoor stops closed. (5) Three gaps:
+  the endpoint authenticates only the shared service secret and never proves the
+  run belongs to an authorized owner, although section 1 and section 4 of
+  `post-mcp-tools.md` require an owner check; `500 internal-error` is mapped but
+  no catch-all exists, so an unexpected exception escapes the problem+json
+  shape; and `AddAgentRuns` creates an `agent_runs` shape that
+  `AddPlanningBudgetContext` immediately renames and drops, so the history
+  describes a model that never existed. (6) Documentation that the incoming
+  branch leaves stale: section 7 of `post-mcp-tools.md` still lists the
+  `compute_cost` over-limit flags as an open decision; Phase 2 of the
+  implementation plan still says the planning entities and migration are
+  missing; and the plan's proposed Phase 1 test file name differs from the
+  incoming `McpToolsHttpContractTests.cs`.
+- **Changed:** The merge itself, `docs/database/schema.md` (one whitespace-only
+  line removed), this entry, and the root `AI-LOG.md` summary entry.
+- **Rejected:** No contract, plan, specification, or test was rewritten to make
+  the incoming code look correct; no migration was generated or applied; no
+  secret value was added, committed, or printed; the incoming test assertions
+  were left untouched.
+- **Validation:** `dotnet build` succeeded with 0 warnings and 0 errors;
+  `dotnet test --no-build` passed 176 tests (4 architecture, 172 contract);
+  `bash scripts/check-format.sh`, `bash scripts/check-types.sh`, and
+  `bash scripts/check-lint.sh` passed, with one pre-existing frontend
+  fast-refresh warning in `PrototypeStateContext.tsx` that this merge does not
+  touch. `git diff --cached --check` reports no whitespace errors after the
+  cleanup. No database was contacted.
+- **Evidence:** `src/WebApi/Controllers/McpToolsController.cs`,
+  `src/Infrastructure/Mcp/McpToolService.cs`, `src/Application/Mcp/`,
+  `src/Infrastructure/Persistence/Migrations/20261212000000_AddAgentRuns.cs`,
+  `src/Infrastructure/Persistence/Migrations/20261212082918_AddPlanningBudgetContext.cs`,
+  `tests/AITravelPlanner.ContractTests/McpToolsHttpContractTests.cs`,
+  `tests/AITravelPlanner.ContractTests/Feature4PlanningContextPersistenceTests.cs`,
+  `docs/contract/feature-4/post-mcp-tools.md`, and
+  `docs/Specs/feature-6-backend-validator.md`.
+- **Led to rules-file line:** none.
