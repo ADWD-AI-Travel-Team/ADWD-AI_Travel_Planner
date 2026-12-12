@@ -33,13 +33,24 @@ authenticated owner; a run identifier is not an authorization credential.
 `runId` is orchestration metadata, not a tool argument. The orchestrator adds
 it, and it must never be supplied by the model as part of `arguments`.
 
-The HTTP authentication mechanism for a separate Python-to-Core deployment
-remains to be decided before implementation. This draft does not define or
-authorize a service credential.
+Calls from a browser, an end user, or any other client are forbidden. The
+Python PlannerAgent is the only intended caller. Python authenticates to Core
+by sending a server-only `X-MCP-Secret-Key` header. The header value is the
+shared MCP service secret from backend environment/secret configuration.
+
+The MCP secret is transport authentication for the trusted Python service. It
+does not itself select a user or group and does not replace run authorization.
+Core must still verify that `runId` belongs to the authorized planning run and
+its server-resolved owner/context before every tool call.
 
 ### Wire conventions
 
 - Request and response bodies use UTF-8 JSON.
+- Server-to-server requests must include `X-MCP-Secret-Key`.
+- The secret header must not be sent by the browser, written into JavaScript,
+  placed in prompt text/log output, or included in query parameters or bodies.
+- The deployment must serve `/mcp/tools` only through TLS and must not expose
+  it as a public anonymous endpoint.
 - Property names and tool names are case-sensitive.
 - Success uses `application/json`; errors use `application/problem+json`.
 - Responses use `Cache-Control: no-store`.
@@ -426,10 +437,13 @@ not save or share a draft.
 
 - Method: `POST`
 - Path: `/mcp/tools`
-- Authentication: valid authenticated orchestration context required; the
-  caller must own the `runId`.
+- Authentication:
+  - `X-MCP-Secret-Key: <server-only shared secret>` is required.
+  - The request must also carry the trusted orchestration context for the run.
+  - The caller must own the run, or Core must verify the run through the
+    authenticated internal orchestration context.
 - Headers: `Content-Type: application/json`; `Accept: application/json`
-  recommended.
+  recommended. Do not add cookies or browser session headers.
 - Query: none.
 - Body: one request envelope from section 2; `toolName` selects exactly one
   tool and `arguments` must match that tool's closed schema in section 3.
@@ -441,6 +455,21 @@ envelope and selected tool arguments, resolve trusted owner/group/member/budget
 context from the run, then invoke exactly one allowlisted tool. Do not accept
 identity or trusted reference data from the model. Record the actual validated
 tool call, outcome, sequence, and duration against the run.
+
+Authentication precedence:
+
+1. Reject requests with a missing, malformed, unknown, or mismatched
+   `X-MCP-Secret-Key` as `401 unauthenticated`.
+2. Reject any request that supplies browser/session/user/group identity fields
+   instead of using the trusted run context as `400 invalid-tool-request`.
+3. Validate `runId` ownership/context before inspecting tool arguments or reading
+   planning data.
+4. Verify the tool arguments and execute exactly one allowlisted tool.
+
+The MCP secret should be compared in constant time. It must not be treated as
+valid by string logging, URL matching, query parameters, or prompt content.
+Secret rotation must deploy the new value to both Core and PlannerAgent without
+publishing it to a client or retaining it in run logs.
 
 The orchestration layer must also enforce R4 across this endpoint and model
 calls:
@@ -486,7 +515,7 @@ identifiers. The `status` property matches the HTTP status.
 | Status | Code | Condition |
 | ---: | --- | --- |
 | `400` | `invalid-tool-request` | Malformed envelope, unsupported `toolName`, unknown field, or invalid argument shape/value. |
-| `401` | `unauthenticated` | Missing or expired authenticated orchestration context. |
+| `401` | `unauthenticated` | Missing, malformed, expired, unknown, or mismatched `X-MCP-Secret-Key`, or no valid trusted orchestration context. |
 | `404` | `run-not-found` | Run is absent or not owned by the authenticated caller; do not disclose which case occurred. |
 | `409` | `planning-context-changed` | The run's bound membership context is no longer valid. |
 | `422` | `tool-data-not-found` | A required referenced record, eligible menu, or exact matrix pair is missing; return no fabricated result. |
@@ -539,6 +568,10 @@ be agreed before implementation if callers need safe automatic retries.
 - R4: 12 calls, 2 repairs, and 90 seconds are backend-owned limits.
 - R5: no key, secret, session, account, group, name, or email is model-visible
   or written into sanitized tool logs.
+- `/mcp/tools` requires `X-MCP-Secret-Key`; only the backend Python
+  PlannerAgent and approved backend operations tooling may hold it. Browser
+  JavaScript, public configuration, prompts, traces, and tool logs must never
+  contain or reveal it.
 - Item allocations are member-specific. Backend cost and V4 validation must
   sum each member's selected item quantities at their authoritative unit
   prices; the model must not assume that all members share one item choice.
@@ -571,7 +604,8 @@ or changing ordering semantics requires a separately reviewed new version.
   before mapping them to the proposed result schema.
 - Review the proposed `compute_cost` result property names and over-limit flags
   against the final F4 UI/repair contract.
-- Define the separately configured authentication mechanism for a Python Agent
-  to Core, while preserving R5: it must carry trusted owner/run context, must
-  not accept identities in tool arguments, and must not place provider
-  credentials in browser or tool-log content.
+- Configure Core with `Mcp__SecretKey` and PlannerAgent with `MCP_SECRET_KEY`,
+  using separately managed but identical secret values. Store both in backend
+  secret configuration, not in source control or `.env` files committed to the
+  repository. Confirm TLS and network isolation so only the PlannerAgent service
+  can reach `/mcp/tools`; document the secret rotation procedure.

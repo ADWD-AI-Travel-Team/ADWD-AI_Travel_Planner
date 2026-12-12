@@ -572,6 +572,12 @@ All tools use closed schemas, reject unknown or invalid arguments, and return ex
 
 The Python service is a RabbitMQ worker, not a public HTTP API. ASP.NET remains responsible for authentication, authorization, run ownership, and persistence of run metadata and confirmation state. ASP.NET publishes commands to the worker; the worker returns a correlated reply so the 8.2 endpoints can return their documented response shapes.
 
+When Graph execution calls `POST /mcp/tools`, PlannerAgent sends the
+server-only `X-MCP-Secret-Key` header. The Core API compares that header with
+`Mcp__SecretKey` from backend secret configuration. The Python process stores
+the matching value as `MCP_SECRET_KEY`; neither value is browser-visible.
+Core still resolves and authorizes the `runId` and trusted planning context.
+
 | Python function | Responsibility |
 |---|---|
 | `run_worker()` | Connect to RabbitMQ, declare or verify the command queue, set consumer prefetch, and start consuming messages. |

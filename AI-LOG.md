@@ -120,3 +120,19 @@ recorded in the append-only [PA#3 activity log](docs/AI_LOG/AI_LOG_PA3.md).
   [MCP contract](docs/contract/feature-4/post-mcp-tools.md),
   [F4 spec](docs/Specs/feature-4-agent-through-seven-tools.md),
   and [LangGraph flow](docs/ai-travel-planner-langgraph-flow.md).
+
+## 2026-12-12 — MCP endpoint secret-key protection
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Parts assisted:** Added server-to-server authentication requirements for
+  `POST /mcp/tools` so only the Python PlannerAgent can invoke Core tools.
+- **Changed through human review:** The user requested an MCP secret key
+  protecting the endpoint.
+- **Rejected through human review:** No secret value, browser credential,
+  public fallback, or run-authorization bypass was added.
+- **Evidence:** Detailed entry in
+  [docs/AI_LOG/AI_LOG_Specs.md](docs/AI_LOG/AI_LOG_Specs.md);
+  [MCP contract](docs/contract/feature-4/post-mcp-tools.md),
+  [F4 spec](docs/Specs/feature-4-agent-through-seven-tools.md),
+  [LangGraph flow](docs/ai-travel-planner-langgraph-flow.md),
+  and [README.md](README.md).

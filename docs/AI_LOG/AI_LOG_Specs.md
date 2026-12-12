@@ -1,5 +1,18 @@
 # AI-LOG — Feature specifications
 
+## 2026-12-12 — MCP endpoint secret-key protection
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Part of the work:** Feature 4 MCP server-to-server authentication specification.
+- **Task given:** Protect `POST /mcp/tools` so only the Python PlannerAgent server can call it.
+- **Sources read:** `docs/contract/feature-4/post-mcp-tools.md`, `docs/Specs/feature-4-agent-through-seven-tools.md`, `docs/ai-travel-planner-langgraph-flow.md`, `README.md`, and the existing backend/PlannerAgent secret configuration conventions.
+- **What the assistant produced:** Added a required `X-MCP-Secret-Key` header, a constant-time secret comparison requirement, missing/invalid secret `401` behavior, TLS/network-isolation and secret-rotation guidance, Core/Python environment names (`Mcp__SecretKey` and `MCP_SECRET_KEY`), and explicit browser/log restrictions. Also clarified that the service secret authenticates the Python service but does not replace server-resolved run ownership and context checks.
+- **Changed:** The MCP contract is now normative that the endpoint is server-to-server only. It forbids browser calls and identity fields supplied by the model or browser.
+- **Rejected:** No provider key, MCP secret, sample secret value, browser credential, or public API fallback was added to source or documentation. No implementation or executable authentication test was performed.
+- **How we found the problem:** The contract previously treated authentication as open and did not define a Python-to-Core credential. The update separates MCP service authentication from run authorization and preserves R5 secret boundaries.
+- **Evidence:** `docs/contract/feature-4/post-mcp-tools.md`, `docs/Specs/feature-4-agent-through-seven-tools.md`, `docs/ai-travel-planner-langgraph-flow.md`, and `README.md`.
+- **Led to rules-file line:** none.
+
 ## 2026-12-12 — Day-based weather rain arrays
 
 - **Tool / model:** Copilot SDK / VS Code coding assistant.

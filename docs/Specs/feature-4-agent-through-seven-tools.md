@@ -93,6 +93,12 @@ The implementation may use the model provider's native function calling, or the 
 - The model and tool schemas never receive `accountId`, `groupId`, email, display name, session cookie, access token, or API key. Group members are represented to the model using run-scoped aliases such as `traveler-1`.
 - The model-visible prompt contains only the user's trip request, checked place summaries/tool results needed to score or frame places, and member interests. It does not contain account/group IDs, names, emails, account member IDs, budgets, catalog/menu prices, raw profiles, or secrets. Prices, budgets, travel times, opening data, weather, holidays, cost summaries, and validation results are consumed or applied by backend code and are not copied into model prompt text as a substitute for the tools.
 - The provider/model is called only from the backend. Credentials are read from backend secret configuration and are never returned to the browser or written to prompts, tool logs, or traces.
+- The `/mcp/tools` endpoint requires `X-MCP-Secret-Key` from the Python
+  PlannerAgent. The browser must never receive or send this secret, and its
+  value must not appear in frontend configuration, prompts, traces, or logs.
+- Core validates both the MCP service secret and the server-resolved run
+  owner/context. Possession of a run ID alone or a secret header alone is not
+  authorization to read or execute planning data.
 - Tool argument objects use closed JSON schemas (`additionalProperties: false`). Every argument is validated before execution. Identity and group context are injected as trusted server-side context, never accepted as tool arguments.
 - Tool-call results and run logs contain no secrets or direct account identifiers. Access to run details and logs is restricted to the run owner and authorized operations staff.
 
