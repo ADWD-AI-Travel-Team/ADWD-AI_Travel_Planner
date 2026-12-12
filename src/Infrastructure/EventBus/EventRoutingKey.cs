@@ -8,9 +8,7 @@ public static class EventRoutingKey
     {
         ArgumentNullException.ThrowIfNull(eventType);
 
-        var routingKey = (eventType.FullName ?? eventType.Name)
-            .Replace('+', '.')
-            .ToLowerInvariant();
+        var routingKey = eventType.Name;
 
         if (routingKey.Length == 0 || Encoding.UTF8.GetByteCount(routingKey) > 255)
         {

@@ -1,20 +1,17 @@
 using AITravelPlanner.Infrastructure.EventBus;
+using eShop.EventBus.Events;
 
 namespace AITravelPlanner.ContractTests;
 
 public sealed class EventRoutingKeyTests
 {
     [Fact]
-    public void FromTypeUsesLowercaseFullTypeNameAsRoutingKey()
+    public void FromTypeUsesTypeNameAsRoutingKey()
     {
         var routingKey = EventRoutingKey.FromType(typeof(SampleEvent));
 
-        Assert.Equal(
-            "aitravelplanner.contracttests.eventroutingkeytests.sampleevent",
-            routingKey);
+        Assert.Equal("SampleEvent", routingKey);
     }
 
-    private sealed class SampleEvent
-    {
-    }
+    private sealed record SampleEvent : IntegrationEvent;
 }

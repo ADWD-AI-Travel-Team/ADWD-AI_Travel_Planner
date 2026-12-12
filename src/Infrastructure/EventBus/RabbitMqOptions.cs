@@ -13,4 +13,6 @@ public sealed class RabbitMqOptions
     public string VirtualHost { get; set; } = "/";
 
     public string ExchangeName { get; set; } = "ai-travel-events";
+
+    public string QueueName { get; set; } = "ai-travel-planner.integration-events";
 }
