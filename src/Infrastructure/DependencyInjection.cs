@@ -9,6 +9,7 @@ using AITravelPlanner.Application.Groups;
 using AITravelPlanner.Infrastructure.Groups;
 using AITravelPlanner.Infrastructure.Places;
 using AITravelPlanner.Infrastructure.EventBus;
+using eShop.EventBus.Abstractions;
 using Infrastructure.BackgroundJobs;
 using Application.Abstractions.Messaging;
 using Microsoft.AspNetCore.Identity;
@@ -48,6 +49,8 @@ public static class DependencyInjection
         services.AddScoped<IMcpToolService, McpToolService>();
         services.AddOptions<RabbitMqOptions>().BindConfiguration("RabbitMQ");
         services.AddSingleton<IEventBus, RabbitMqEventBus>();
+        services.AddScoped<IIntegrationEventPublisher, IntegrationEventPublisher>();
+        services.AddHostedService<RabbitMqIntegrationEventConsumer>();
         services.AddQuartz(quartz =>
         {
             var jobKey = new JobKey(nameof(OutboxProcessingBackgroundService));
