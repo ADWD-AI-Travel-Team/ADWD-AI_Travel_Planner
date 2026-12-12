@@ -1,6 +1,6 @@
 from functools import lru_cache
 
-from pydantic import AnyHttpUrl, Field, SecretStr
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -13,12 +13,11 @@ class Settings(BaseSettings):
 
     app_name: str = "PlannerAgent"
     environment: str = "development"
-    core_api_base_url: AnyHttpUrl = "http://localhost:5000"
     rabbitmq_url: SecretStr = Field(
         default=SecretStr("amqp://guest:guest@localhost:5672/"),
         repr=False,
     )
-    rabbitmq_exchange: str = "travel.events"
+    rabbitmq_exchange: str = "ai-travel-events"
     rabbitmq_queue: str = "planner-agent.events"
     rabbitmq_dead_letter_queue: str = "planner-agent.dead"
     rabbitmq_dead_letter_routing_key: str = "planner-agent.dead"

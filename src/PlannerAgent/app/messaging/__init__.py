@@ -1,1 +1,1 @@
-"""RabbitMQ transport infrastructure."""
+"""RabbitMQ transport and integration event infrastructure."""

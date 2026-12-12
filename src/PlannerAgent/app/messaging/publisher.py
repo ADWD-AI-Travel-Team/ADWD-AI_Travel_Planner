@@ -1,5 +1,6 @@
 import json
 from collections.abc import Mapping
+from typing import Protocol
 
 import aio_pika
 from pydantic import BaseModel
@@ -9,7 +10,18 @@ from app.messaging.events import EventRoutingKey
 from app.observability.metrics import MessagingMetrics
 
 
-class RabbitMQPublisher:
+class MessagePublisher(Protocol):
+    async def publish(
+        self,
+        routing_key: EventRoutingKey | str,
+        payload: BaseModel | Mapping[str, object] | bytes,
+        *,
+        message_id: str | None = None,
+        correlation_id: str | None = None,
+    ) -> None: ...
+
+
+class RabbitMQPublisher(MessagePublisher):
     def __init__(
         self,
         connection: RabbitMQConnection,

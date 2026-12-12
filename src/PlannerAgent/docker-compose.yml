@@ -24,9 +24,8 @@ services:
     environment:
       APP_NAME: PlannerAgent
       ENVIRONMENT: ${ENVIRONMENT:-development}
-      CORE_API_BASE_URL: ${CORE_API_BASE_URL:-http://host.docker.internal:5000}
       RABBITMQ_URL: amqp://${RABBITMQ_DEFAULT_USER:?Set RabbitMQ credentials}:${RABBITMQ_DEFAULT_PASS:?Set RabbitMQ credentials}@rabbitmq:5672/
-      RABBITMQ_EXCHANGE: travel.events
+      RABBITMQ_EXCHANGE: ai-travel-events
       LLM_PROVIDER_API_KEY: ${LLM_PROVIDER_API_KEY:-}
       LLM_MODEL_NAME: ${LLM_MODEL_NAME:-placeholder-model}
       OTEL_SERVICE_NAME: ${OTEL_SERVICE_NAME:-planner-agent}
