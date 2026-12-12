@@ -83,6 +83,13 @@ tracked configuration or commit a local `.env` file.
 The model API key must only be configured on the backend.
 It must never be exposed to the frontend or browser bundle.
 
+The MCP service endpoint `POST /mcp/tools` requires the server-only shared
+`X-MCP-Secret-Key` header. Configure the same secret as
+`Mcp__SecretKey` in ASP.NET Core and `MCP_SECRET_KEY` in the Python
+PlannerAgent. Use backend secret configuration or secret environment variables;
+never place this value in `VITE_*` variables, React code, prompts, tool logs,
+run logs, source control, or a committed `.env` file.
+
 ## RabbitMQ event bus
 
 The Web API has an `IEventBus` RabbitMQ publisher configured for one durable

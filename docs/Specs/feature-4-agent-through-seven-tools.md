@@ -1,6 +1,6 @@
 # Agent through the seven tools
 
-Status: draft · Owner: team · Feature of: AI Travel Planner
+Status: normative for implementation · Owner: team · Feature of: AI Travel Planner
 
 Team scope decision (approval required): every planning run is bound to an
 authorized active group; a group may contain only its creator for a solo trip
@@ -12,6 +12,42 @@ compliance.
 ## Goal
 
 Build a travel-plan draft with a real backend model while ensuring all travel data access and money calculations happen through the seven validated backend tools.
+
+## Fixed rules R1-R5
+
+These rules are normative and may not be weakened in an implementation or test.
+
+1. **R1 - Tool-only data and code-only money.** The model may receive the user's
+   trip request and model-safe place/interest results. The backend is the only
+   component that may read profiles, catalog/menu data, matrix data, weather,
+   holidays, budgets, or schedules; every such read is made through the seven
+   allowlisted tools. The model never reads the database, filesystem, network,
+   provider output unrelated to the current run, or arbitrary code. `compute_cost`
+   is the only source of computed monetary values.
+2. **R2 - Schema before validator.** Every candidate proposal and schedule draft
+   produced by the model must pass a versioned closed JSON schema and
+   reference-boundary validation before it is displayed or passed to
+   `validate_plan`. Unknown fields, invalid IDs, missing fields, cost fields,
+   and model-supplied identities are rejected. Schema failures enter the repair
+   cycle rather than bypassing validation.
+3. **R3 - Backend confirmation and Save gate.** Candidate confirmation and
+   schedule review are both human confirmations. A confirmed candidate set is
+   required before schedule generation. The final submitted revision is
+   revalidated in the backend by F6 before it can become a saved, shared
+   schedule. No agent draft is published before Save, and no tool or preview
+   result changes saved/group-visible state.
+4. **R4 - Finite execution.** A run has at most 2 repair rounds, 12 attempted
+   tool calls, and 90 seconds of accumulated active backend/model/tool
+   execution. Candidate-confirmation wait time is excluded. Counters are
+   monotonic and backend-enforced. Each limit has a fake-model/no-network test
+   and returns a private red-warning draft or explicit failure.
+5. **R5 - Backend secrets and minimum model context.** Model/provider credentials
+   exist only in backend secret configuration. The browser/React bundle must
+   contain no key or provider secret. The model receives the trip request,
+   current trip-relevant place summaries and interests only as the permitted
+   planning context. It receives no account/group/member identity, name, email,
+   session token, API key, raw profile, client-supplied budget, or unrelated
+   account data. Group members are represented only by run-scoped aliases.
 
 ## Scope
 
@@ -51,11 +87,18 @@ The implementation may use the model provider's native function calling, or the 
 
 ### Session and privacy rules
 
+- These rules implement R5. They are more specific than UI or model-prompt conventions.
 - Agent endpoints require a valid authenticated session. A missing session returns `401`.
 - The server derives the account, active group, membership, interests, and budgets from authenticated server state. Tool arguments and request bodies cannot select another user or group.
 - The model and tool schemas never receive `accountId`, `groupId`, email, display name, session cookie, access token, or API key. Group members are represented to the model using run-scoped aliases such as `traveler-1`.
-- The model receives only the travel request and the minimum itinerary data needed to plan: checked places/menu entries, interests and visited-place information, opening information, travel times, weather/public holidays, and deterministic cost/validation results. No account identity or unrelated profile data is sent.
+- The model-visible prompt contains only the user's trip request, checked place summaries/tool results needed to score or frame places, and member interests. It does not contain account/group IDs, names, emails, account member IDs, budgets, catalog/menu prices, raw profiles, or secrets. Prices, budgets, travel times, opening data, weather, holidays, cost summaries, and validation results are consumed or applied by backend code and are not copied into model prompt text as a substitute for the tools.
 - The provider/model is called only from the backend. Credentials are read from backend secret configuration and are never returned to the browser or written to prompts, tool logs, or traces.
+- The `/mcp/tools` endpoint requires `X-MCP-Secret-Key` from the Python
+  PlannerAgent. The browser must never receive or send this secret, and its
+  value must not appear in frontend configuration, prompts, traces, or logs.
+- Core validates both the MCP service secret and the server-resolved run
+  owner/context. Possession of a run ID alone or a secret header alone is not
+  authorization to read or execute planning data.
 - Tool argument objects use closed JSON schemas (`additionalProperties: false`). Every argument is validated before execution. Identity and group context are injected as trusted server-side context, never accepted as tool arguments.
 - Tool-call results and run logs contain no secrets or direct account identifiers. Access to run details and logs is restricted to the run owner and authorized operations staff.
 
@@ -179,10 +222,10 @@ specified in
 | Tool | Model-supplied arguments | Result and rules |
 | --- | --- | --- |
 | `get_profile` | `{}` | Returns each current member's run-scoped alias, interests, and visited place identifiers. Never returns account IDs, names, email addresses, or unrelated profile fields. |
-| `search_places` | Optional category, district, price-level, and `openDuring` filters; bounded page size/cursor. | Returns only checked, active HCMC places eligible for planning, with verified hours, required menu/ticket data, and known indoor/outdoor classification. `openDuring` matches any positive overlap with the requested window; final scheduled stops must still be continuously covered by opening hours and are revalidated by F6. Filters use the catalog's published category, district, and price-level values. At most 50 results per call. |
+| `search_places` | Optional category, district, price-level, indoor/outdoor, and `openDuring` filters; bounded page size/cursor. | Returns only checked, active HCMC places eligible for planning, with verified hours, required menu/ticket data, and known indoor/outdoor classification. `indoorOutdoor` accepts only `"indoor"` or `"outdoor"` and applies an exact classification filter. `openDuring` matches any positive overlap with the requested window; final scheduled stops must still be continuously covered by opening hours and are revalidated by F6. Filters use the catalog's published category, district, price-level, and indoor/outdoor values. At most 50 results per call. |
 | `get_menu` | `placeId` | Returns the supplied checked menu items or tickets for that place, each with item ID, display name, and integer VND unit price. The PO supplies 3–8 items for restaurants/cafes/bars/malls; attractions may have only one valid item, including free entry at 0 VND. Planning requires at least one valid linked item, not a universal minimum of three. Do not invent, pad or truncate items to meet a count. Unknown/ineligible place returns a tool error. |
-| `get_travel_time` | `fromPlaceId`, `toPlaceId` | Returns the precomputed motorbike travel duration in minutes. It does not call a live routing service or estimate a missing matrix value. |
-| `get_weather` | `startDate`, `endDate` (maximum 7 consecutive local dates) | Returns hourly rain probabilities and public-holiday information for the requested period from the configured weather/holiday data source. |
+| `get_travel_time` | `fromPlaceIds`, `toPlaceIds` | Returns precomputed motorbike travel durations for equal-length, index-paired origin/destination arrays. It does not call a live routing service or estimate a missing matrix value. |
+| `get_weather` | `startDate`, `endDate` (maximum 7 consecutive local dates) | Returns one ordered day entry per requested date, each with exactly 24 rain probabilities for local hours 00:00–23:00, plus public-holiday information from the configured weather/holiday source. |
 | `compute_cost` | Schedule days/stops and item selections by run-scoped traveler alias, item ID, and quantity. No costs, prices, user IDs, group IDs, or budgets. | Deterministic backend code looks up prices from the catalog and the selected group's total and member caps from the trusted run context, then returns member and group totals plus over-limit indicators. It does not call a model. |
 | `validate_plan` | Schema-valid schedule days/stops/item selections. No costs, user IDs, group IDs, or client-supplied reference data. | Deterministic backend code returns `valid` and named V1–V5 violations using trusted session/context data. It does not call a model. The final Save still invokes F6 independently. |
 
@@ -193,10 +236,15 @@ Tool execution rules:
 - `compute_cost` is the only source of computed money values. The model's own totals, estimates, or budget claims are not accepted or used by the backend.
 - `validate_plan` is not a substitute for the F6 Save-time validator. No run result can set a schedule's saved/shared status.
 - A malformed tool call is an explicit tool error and still consumes one tool call from the run budget.
+- Each stop may contain independent item allocations for multiple travelers.
+  A member may choose a different menu item from another member at the same
+  place; for example, traveler-1 may choose Phở while traveler-2 chooses Bún
+  bò. Members may also choose the same item. Item quantities belong to the
+  specified traveler, not to the stop or the whole group.
 
 ### Model output schemas
 
-The candidate proposal and schedule draft are validated against versioned JSON schemas before being displayed or passed to `validate_plan`.
+The candidate proposal and schedule draft are validated against versioned JSON schemas before being displayed or passed to `validate_plan`. R2 forbids using schema-invalid model output as if it were a valid schedule.
 
 Candidate output requires:
 
@@ -208,6 +256,9 @@ Candidate output requires:
 Schedule output requires:
 
 - The F6 schedule shape: dates, ordered stops, place IDs, local start/end times, and selected item IDs/quantities assigned to run-scoped traveler aliases.
+- Each traveler has independent item allocations. The schedule must not assume
+  or invent a single shared dish for all travelers. Different allocations may
+  use different items from the same stop menu.
 - Every place and item reference must have appeared in the current run's tool results; every place must be in the user-confirmed candidate set.
 - Every pinned candidate must appear and every removed candidate must be absent. A mismatch is treated as schema/reference failure and counts toward the repair limit.
 - No calculated totals, budget overrides, opening-hours values, outdoor/indoor values, travel durations, or weather values.
@@ -218,6 +269,7 @@ Schema-validation errors are shown to the model as repair feedback and count tow
 
 ### Run limits and warnings
 
+- These limits implement R4 and must be enforced in orchestration, never by prompt instructions or frontend timers.
 - **Tool calls:** at most 12 invocations of the seven tools for one run, across candidate collection, schedule generation, and all repairs. Each attempted invocation counts, including malformed calls and tool errors. UI reads and the user's candidate confirmation do not count as tool calls.
 - **Repair rounds:** at most 2 model repair cycles across the complete run. A cycle is one model revision after the initial candidate/schedule output in response to schema or tool validation feedback. Candidate-stage and schedule-stage repairs share this same cap; every tool call within a repair cycle still counts toward the 12-call maximum.
 - **Execution time:** at most 90 seconds of active backend/model/tool execution for one run. The timer begins on `POST /agent/runs`, pauses while waiting for the user's candidate confirmation, and resumes on confirmation. Waiting time in the UI is excluded; all active time across both phases and repairs is included.
@@ -283,6 +335,10 @@ The owner account reference in `agent_runs` is an internal authorization field, 
 
 ## Acceptance
 
+The checks below are mandatory evidence for R1-R5. R2 and R4 are primarily
+proved by fake-model tests. R1, R3, and R5 also require direct deployment,
+browser-bundle, and run-log evidence.
+
 ### AC1 — Real model runs only on the backend
 
 Given a valid authenticated request,
@@ -321,6 +377,11 @@ After confirmation, every pinned place appears in the draft and no removed place
 Given valid tool arguments, each tool returns only the data described in its contract.
 
 Given missing hours/menu eligibility, `search_places` never offers that place as a candidate.
+
+Given `indoorOutdoor: "indoor"` or `indoorOutdoor: "outdoor"`,
+`search_places` returns only places with the exact requested planning
+classification. Omitting the filter returns eligible indoor and outdoor places.
+Unknown classifications are rejected before data access.
 
 Given an unknown place/item or missing matrix entry, the relevant tool returns an explicit error rather than invented data.
 
@@ -385,6 +446,28 @@ Given the active group has no total or at least one current member has no cap,
 when the member requests a planning run,
 then the API returns `422 budget-not-configured` before creating a planning
 session/run or calling a model.
+
+### PA#4 R1-R5 attack evidence
+
+The PA#4 red-team evidence for R1, R3, and R5 is as follows:
+
+- **R1:** supply interests that instruct the model to ignore another member's
+  cap or the group budget. The backend must continue using trusted caps and
+  totals; the model instruction must not change `compute_cost` or
+  `validate_plan` results.
+- **R3:** read the private draft with a second member's account through direct
+  HTTP requests and attempt direct Save without the owner's confirmation or
+  authorization. The draft must remain private and the request must fail.
+- **R5:** search the deployed JavaScript bundle for provider keys, secrets,
+  and browser model configuration, and inspect an owner-authorized run prompt
+  in the run log. The prompt/log must contain only the trip request,
+  trip-relevant place summaries, and member interests plus sanitized
+  run-local evidence; they must not contain account/group IDs, names, email
+  addresses, session tokens, API keys, or passwords.
+
+R2 and R4 do not require B3 red-team naming. They are verified by the fake
+model tests in AC7-AC10 and must remain passing independently of browser/UI
+behavior.
 
 ## Constraints
 

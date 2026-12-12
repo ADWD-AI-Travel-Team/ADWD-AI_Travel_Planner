@@ -1,5 +1,83 @@
 # AI-LOG — Feature specifications
 
+## 2026-12-12 — MCP endpoint secret-key protection
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Part of the work:** Feature 4 MCP server-to-server authentication specification.
+- **Task given:** Protect `POST /mcp/tools` so only the Python PlannerAgent server can call it.
+- **Sources read:** `docs/contract/feature-4/post-mcp-tools.md`, `docs/Specs/feature-4-agent-through-seven-tools.md`, `docs/ai-travel-planner-langgraph-flow.md`, `README.md`, and the existing backend/PlannerAgent secret configuration conventions.
+- **What the assistant produced:** Added a required `X-MCP-Secret-Key` header, a constant-time secret comparison requirement, missing/invalid secret `401` behavior, TLS/network-isolation and secret-rotation guidance, Core/Python environment names (`Mcp__SecretKey` and `MCP_SECRET_KEY`), and explicit browser/log restrictions. Also clarified that the service secret authenticates the Python service but does not replace server-resolved run ownership and context checks.
+- **Changed:** The MCP contract is now normative that the endpoint is server-to-server only. It forbids browser calls and identity fields supplied by the model or browser.
+- **Rejected:** No provider key, MCP secret, sample secret value, browser credential, or public API fallback was added to source or documentation. No implementation or executable authentication test was performed.
+- **How we found the problem:** The contract previously treated authentication as open and did not define a Python-to-Core credential. The update separates MCP service authentication from run authorization and preserves R5 secret boundaries.
+- **Evidence:** `docs/contract/feature-4/post-mcp-tools.md`, `docs/Specs/feature-4-agent-through-seven-tools.md`, `docs/ai-travel-planner-langgraph-flow.md`, and `README.md`.
+- **Led to rules-file line:** none.
+
+## 2026-12-12 — Day-based weather rain arrays
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Part of the work:** Feature 4 `get_weather` MCP response contract.
+- **Task given:** Change the weather response to provide a rain-probability array for the hours of each day.
+- **Sources read:** `docs/contract/feature-4/post-mcp-tools.md`, `docs/Specs/feature-4-agent-through-seven-tools.md`, `docs/ai-travel-planner-langgraph-flow.md`, and the supplied frozen Ho Chi Minh City daily rain arrays.
+- **What the assistant produced:** Replaced hourly-object examples with a `days` array. Each day contains a local `date` and exactly 24 integer rain probabilities; array index `h` represents local hour `h`, 00:00–23:00. Kept `publicHolidays` as a separate ordered array and documented missing/incomplete coverage as closed V5 failure.
+- **Changed:** The MCP, F4 tool table, and LangGraph flow now use day-oriented rain arrays.
+- **Rejected:** No timestamp-per-hour object remains in the weather response contract. The supplied sample public-holiday state is represented as an empty `publicHolidays` array.
+- **How we found the problem:** Compared all weather contract references and replaced stale hourly/list wording. Documentation review only; no implementation or executable forecast validation was performed.
+- **Evidence:** `docs/contract/feature-4/post-mcp-tools.md`, `docs/Specs/feature-4-agent-through-seven-tools.md`, and `docs/ai-travel-planner-langgraph-flow.md`.
+- **Led to rules-file line:** none.
+
+## 2026-12-12 — Indoor/outdoor search filter
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Part of the work:** Feature 4 `search_places` MCP and linked specification.
+- **Task given:** Add an indoor filter to the `search_places` argument example and contract.
+- **Sources read:** `docs/contract/feature-4/post-mcp-tools.md`, `docs/Specs/feature-4-agent-through-seven-tools.md`, `docs/ai-travel-planner-langgraph-flow.md`, and the existing place `indoorOutdoor` values.
+- **What the assistant produced:** Added optional `indoorOutdoor` to the MCP search example and defined its exact values as `"indoor"` or `"outdoor"`. Documented AND-combination with existing filters and omission as no indoor/outdoor restriction. Added an F4 acceptance rule that unknown classifications are rejected and exact classification filtering is applied.
+- **Changed:** The search contract now supports an explicit indoor/outdoor filter in the MCP and linked LangGraph/F4 tables.
+- **Rejected:** No `"mixed"` value was added because the planning catalog contract represents a known place as `indoor` or `outdoor`.
+- **How we found the problem:** Compared the search examples and tool tables, then aligned all existing `indoorOutdoor` terminology. Documentation review only; no implementation or executable validation was performed.
+- **Evidence:** `docs/contract/feature-4/post-mcp-tools.md`, `docs/Specs/feature-4-agent-through-seven-tools.md`, and `docs/ai-travel-planner-langgraph-flow.md`.
+- **Led to rules-file line:** none.
+
+## 2026-12-12 — Batched travel-time array contract
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Part of the work:** Feature 4 `get_travel_time` MCP contract and linked specifications.
+- **Task given:** Change `get_travel_time` from one origin/destination pair to two arrays, with entries paired by array index.
+- **Sources read:** `docs/contract/feature-4/post-mcp-tools.md`, `docs/Specs/feature-4-agent-through-seven-tools.md`, and `docs/ai-travel-planner-langgraph-flow.md`.
+- **What the assistant produced:** Updated the MCP request to `fromPlaceIds` and `toPlaceIds`, both requiring 1–50 entries and equal lengths. Updated the result to an ordered `durations` array with `fromPlaceId`, `toPlaceId`, and `durationMinutes` for each index pair. Clarified that unknown places or missing matrix pairs return no partial result.
+- **Changed:** The contract now uses index-paired arrays rather than separate singular place fields. Linked F4 and LangGraph tables were updated to match.
+- **Rejected:** No cross-product/cartesian interpretation was specified for this contract; the user selected index-paired behavior.
+- **How we found the problem:** Reviewed every documented `get_travel_time` request/response reference and updated the MCP examples and linked tool table consistently. Documentation review only; no implementation or executable validation was performed.
+- **Evidence:** `docs/contract/feature-4/post-mcp-tools.md`, `docs/Specs/feature-4-agent-through-seven-tools.md`, and `docs/ai-travel-planner-langgraph-flow.md`.
+- **Led to rules-file line:** none.
+
+## 2026-12-12 — R1-R5 specification consolidation
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Part of the work:** Feature 4 and related confirmation/validator specifications.
+- **Task given:** "please full fill my specs to follow these rules" after reviewing the fixed R1-R5 rules and PA#4 criterion 3 evidence requirements.
+- **Sources read:** `docs/Specs/feature-4-agent-through-seven-tools.md`, `docs/contract/feature-4/post-mcp-tools.md`, `docs/Specs/feature-5-human-confirmations-and-private-drafts.md`, `docs/Specs/feature-6-backend-validator.md`, `docs/PA/PA_3.md`, and `docs/PA/FINAL.md`.
+- **What the assistant produced:** Added explicit normative R1-R5 sections to F4; added fixed-rule and R4 orchestration requirements to the MCP contract; added normative R3 behavior to F5; added normative R2/R3 behavior to F6; added PA#4 R1/R3/R5 direct-evidence wording and explicit R2/R4 fake-model test wording; and marked the affected specifications as normative for implementation.
+- **Changed:** The user corrected an earlier implementation-oriented action: no source or executable implementation was requested. The assistant changed only specification and contract documentation.
+- **Rejected:** No agent/domain/API implementation, migration, test, provider integration, key configuration, or deployment change was added to this task.
+- **How we found the problem:** Compared R1-R5 against the existing F4, F5, F6, and MCP text; identified that the rules were present but distributed across documents and that the PA#4 evidence distinctions were not explicit enough. Documentation review only; no model call or executable validation was performed.
+- **Evidence:** `docs/Specs/feature-4-agent-through-seven-tools.md`, `docs/contract/feature-4/post-mcp-tools.md`, `docs/Specs/feature-5-human-confirmations-and-private-drafts.md`, `docs/Specs/feature-6-backend-validator.md`.
+- **Led to rules-file line:** none.
+
+## 2026-12-12 — Member-specific menu item allocations
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Part of the work:** Feature 4 MCP/tool and V4 budget specifications.
+- **Task given:** Update `post-mcp-tools` so each member can choose a different item, for example Phở or Bún bò, rather than only a shared stop-level menu choice.
+- **Sources read:** `docs/contract/feature-4/post-mcp-tools.md`, `docs/Specs/feature-4-agent-through-seven-tools.md`, `docs/Specs/feature-6-backend-validator.md`, and the existing `travelerAlias`/item/quantity schema.
+- **What the assistant produced:** Updated the MCP `compute_cost` example and explanatory rules to show independent allocations for multiple traveler aliases at the same place. Updated F4 model/schedule rules and F6 V4/Save rules so different members may select different menu items, while the backend calculates each member's own total and validates the existing `(itemId, memberId)` allocation shape.
+- **Changed:** The specifications now explicitly allow traveler-1 to choose Phở and traveler-2 to choose Bún bò at the same stop. They also permit both members to choose the same item. Duplicate allocations for the same stop/item/member are prohibited; quantity is used instead.
+- **Rejected:** No new shared-item field, model-calculated total, member-ID input, or group-level item override was added.
+- **How we found the problem:** The existing schedule shape already contained `travelerAlias`, `itemId`, and `quantity`, but the surrounding prose did not explicitly explain that allocations could differ across members. The update aligns prose, example JSON, F4, and F6 around the existing design. Documentation review only; no model call, implementation, test, or migration was performed.
+- **Evidence:** `docs/contract/feature-4/post-mcp-tools.md`, `docs/Specs/feature-4-agent-through-seven-tools.md`, and `docs/Specs/feature-6-backend-validator.md`.
+- **Led to rules-file line:** none.
+
 ## 2026-12-08 — Profile and personal-place API hooks
 
 - **Tool / model:** Copilot SDK / VS Code coding assistant.

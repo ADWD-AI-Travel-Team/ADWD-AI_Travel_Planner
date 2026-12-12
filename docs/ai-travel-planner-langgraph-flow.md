@@ -550,10 +550,10 @@ For every tool call, the orchestrator supplies the trusted `runId` and server-si
 | Function | Description | Request | Response |
 |---|---|---|---|
 | `get_profile` | Gets the planning-relevant profile data for current members of this run's group. | `{}`. Run context is attached by the backend. | `{ members: [{ travelerAlias, interests, visitedPlaceIds }] }`. No names, emails, account IDs, or unrelated profile fields. |
-| `search_places` | Finds verified, active places eligible for this trip. | Optional `category`, `district`, `priceLevel`, `openDuring`, bounded `pageSize`, and `cursor`. | `{ places: [{ placeId, name, category, district, priceLevel, openingHours, indoorOutdoor }], nextCursor }`. At most 50 checked results; no invented places. |
+| `search_places` | Finds verified, active places eligible for this trip. | Optional `category`, `district`, `priceLevel`, `indoorOutdoor`, `openDuring`, bounded `pageSize`, and `cursor`. `indoorOutdoor` accepts only `"indoor"` or `"outdoor"`. | `{ places: [{ placeId, name, category, district, priceLevel, openingHours, indoorOutdoor }], nextCursor }`. At most 50 checked results; no invented places. |
 | `get_menu` | Gets checked purchasable items for a place. | `{ placeId }`, which must come from this run's place results. | `{ placeId, items: [{ itemId, displayName, unitPriceVnd }] }`. Returns the authoritative available items; it does not fabricate or pad menus. |
-| `get_travel_time` | Gets a precomputed motorbike travel duration. | `{ fromPlaceId, toPlaceId }`, using known place identifiers. | `{ fromPlaceId, toPlaceId, durationMinutes }`. Missing matrix data is an explicit tool error, not an estimate. |
-| `get_weather` | Gets weather and public-holiday information for the trip period. | `{ startDate, endDate }`, for at most seven consecutive HCMC local dates. | `{ dates: [{ date, hourlyRainProbabilities }], publicHolidays }`. An unavailable authoritative data source is an explicit error. |
+| `get_travel_time` | Gets precomputed motorbike travel durations. | `{ fromPlaceIds, toPlaceIds }`, using equal-length arrays of known place identifiers and pairing entries by index. | `{ durations: [{ fromPlaceId, toPlaceId, durationMinutes }] }`. Missing matrix data is an explicit tool error, not an estimate. |
+| `get_weather` | Gets weather and public-holiday information for the trip period. | `{ startDate, endDate }`, for at most seven consecutive HCMC local dates. | `{ days: [{ date, rainProbabilityPercent: [24 hourly values] }], publicHolidays }`. Array index is the local hour 00:00–23:00; an unavailable authoritative data source is an explicit error. |
 | `compute_cost` | Deterministically calculates per-member and group spending from authoritative prices and the run's budgets. | Schedule days/stops and item selections using `travelerAlias`, `itemId`, and quantity. No prices, totals, budgets, or identity fields. | `{ groupTotalVnd, members: [{ travelerAlias, totalVnd, overLimit }], groupOverLimit }`. This is backend code, not an LLM calculation. |
 | `validate_plan` | Deterministically checks a schema-valid schedule against trusted planning context and returns named violations. | Schedule days/stops and item selections. No user/group IDs or client-supplied reference data. | `{ valid, violations: [{ code, message }] }`. Does not save or share the schedule and does not replace Save-time validation. |
 
@@ -571,6 +571,12 @@ All tools use closed schemas, reject unknown or invalid arguments, and return ex
 ### 8.3 Python LangGraph worker functions
 
 The Python service is a RabbitMQ worker, not a public HTTP API. ASP.NET remains responsible for authentication, authorization, run ownership, and persistence of run metadata and confirmation state. ASP.NET publishes commands to the worker; the worker returns a correlated reply so the 8.2 endpoints can return their documented response shapes.
+
+When Graph execution calls `POST /mcp/tools`, PlannerAgent sends the
+server-only `X-MCP-Secret-Key` header. The Core API compares that header with
+`Mcp__SecretKey` from backend secret configuration. The Python process stores
+the matching value as `MCP_SECRET_KEY`; neither value is browser-visible.
+Core still resolves and authorizes the `runId` and trusted planning context.
 
 | Python function | Responsibility |
 |---|---|
