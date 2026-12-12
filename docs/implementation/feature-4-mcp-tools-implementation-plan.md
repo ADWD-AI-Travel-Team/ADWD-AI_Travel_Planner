@@ -1,9 +1,11 @@
-# Feature 4 — Graph 1 MCP Tools Implementation Plan
+# Feature 4 — MCP Tools Implementation Plan
 
-Status: approved; implementation not started | Contract target: the three
-Graph 1 tool contracts | Decisions settled on 2026-12-12; no migration applied.
+Status: HTTP contract seam and tests for the profile, place-search, and menu
+tools implemented; data handlers pending | Contract target: the three MCP tool
+contracts | Decisions settled
+on 2026-12-12; migration application status unverified.
 
-This plan implements exactly three tools behind `POST /mcp/tools`:
+This plan implements exactly three Feature 4 tools behind `POST /mcp/tools`:
 `get_profile`, `search_places`, and `get_menu`. The other four MCP tools and the
 LangGraph agent itself are out of scope.
 
@@ -65,13 +67,13 @@ Keep these invariants:
 
 | Area | Observed state | Implementation consequence |
 | --- | --- | --- |
-| MCP endpoint | No `get_profile`, `search_places`, or `get_menu` symbol exists under `src/`. No `/mcp` route, controller, dispatcher, or secret check. | Everything in this plan is new code. |
-| Planning persistence | `AppDbContext` has no `planning_sessions`, `planning_members`, or `agent_runs` DbSet, and `Domain/Entities` has no matching entity. Migrations stop at `Feature3GroupsInvitationsBudgets`. `docs/database/schema.md` already defines all three tables, including `agent_runs.tool_calls`, `repair_rounds`, `active_ms`, and `active_started_at`. | Add entities, configurations, and one additive migration. Budget counters live in PostgreSQL, so a retry cannot reset them. |
+| MCP endpoint | The shared `/mcp/tools` controller and all seven tool dispatch cases are present. One `IMcpToolService` and `McpToolContracts` define the application boundary; the current infrastructure methods for the three profile, search, and menu tools return explicit `501` responses until their data handlers are implemented. | The HTTP boundary is covered through the shared service with fake implementations. Implement the data handlers in Phase 3. |
+| Planning persistence | `PlanningSession`, `PlanningMember`, and `AgentRun`, their EF configurations, and migrations are now present from the merged baseline. Whether either migration has been applied is not verified. | Reuse the merged entities and verify migration contents/application status before relying on a database. Counters remain persisted per run. |
 | Catalog read | `IPlaceCatalog.ReadAsync` returns every non-deleted place with menus and photos as `PlaceCatalogRecord`; `EfPlaceCatalog` uses a `RepeatableRead` transaction and `AsSplitQuery`. | `search_places` and `get_menu` can read through this existing boundary. The published catalog is 150 places, so in-memory filtering is deliberate and measurable, not a shortcut that hides a scale problem. |
 | Planning eligibility | `ListPlaces.GetEligibility` is a private method that produces reason codes for missing/invalid hours, missing/invalid ticket price, unknown indoor/outdoor, missing/invalid menu, and planning restriction. `ListPlaces.IsValidOpeningHours` and `IsAvailableDuring` are private too. | Eligibility must be extracted and shared. Copying it into the MCP tool would let the two features disagree about which places are candidates. |
 | Transport authentication | Users authenticate with a session cookie through `IAuthService`. There is no service-to-service credential, and `appsettings.json` has no `Mcp` section. | Add `Mcp:SecretKey`, a constant-time comparison, and a fail-closed production check. |
 | Error handling | `ApiExceptionHandler` maps unexpected failures to a safe `500`. Controllers derive from `ApiController` and use `HandleFailure(Result)` with `CustomProblemDetails`. JSON rejects unmapped members globally. | Reuse these. Map the MCP error table to explicit results rather than broad catches. |
-| Tests | `AITravelPlanner.ContractTests` uses `WebApplicationFactory`. `PlacesTestHost` replaces the catalog. Auth tests replace `IAuthService` with a fake. No database integration test project exists. | Add MCP HTTP contract tests with a fake run context and a fake catalog, following the existing hosts. |
+| Tests | `AITravelPlanner.ContractTests` uses `WebApplicationFactory`; the existing MCP tests cover the other four tools. Feature 4 profile, search, and menu tools have isolated HTTP tests using fake call accounting and fake handlers. | Keep these HTTP tests independent of database, catalog, model, and network. Catalog eligibility/parity and persistence behavior still need application-level tests with the real handlers and fake catalog. |
 | PlannerAgent | `CoreClient` is a configuration-only placeholder with no HTTP call and no tool-log writer. | The Core tools can be built and tested without it. Calling them from Python and writing the evaluation-format log is Phase 5. |
 
 Primary references:
@@ -95,23 +97,25 @@ required are already applied.
 | 3 | Create the required tables and review one additive migration. Do not apply it without separate approval. | none | Phase 2, gate before Phase 3. |
 | 4 | Scope stays at the three tools and `/mcp/tools`. `POST /agent/runs` and LangGraph are not implemented. Tests use a fake run context. | none | A real planning run remains impossible end-to-end until run creation exists; this is stated, not worked around. |
 | 5 | Python sends `X-MCP-Secret-Key`; Core reads `Mcp:SecretKey`, Python reads `MCP_SECRET_KEY`. Stored outside source control, never in the browser, fail closed in production. The secret authenticates the service only; Core still resolves the run and checks the owner from stored data. | none | Phase 4 filter plus a production configuration check. |
-| 6 | The counter lives in `agent_runs.tool_calls`, shared by Graph 1 and Graph 2 for the whole run. Every attempt counts, including malformed arguments. Call 13 does not execute. No automatic retry. | none | Phase 3 atomic increment before execution. |
+| 6 | The counter lives in `agent_runs.tool_calls` and is shared by all MCP tools for the whole run. Every attempt counts, including malformed arguments. Call 13 does not execute. No automatic retry. | none | Phase 3 atomic increment before execution. |
 
 Two consequences worth stating plainly:
 
 - The bulk menu call now happens **after** candidate confirmation, at the start of
-  schedule generation. Graph 1 itself is `get_profile` plus `search_places` only,
-  because the candidate proposal carries scores and a time of day, not menu items.
-  The budget therefore reads 2 calls in Graph 1 and up to 9 in Graph 2, which is
-  11 of 12.
+  schedule generation. Candidate discovery uses `get_profile` and `search_places`
+  only, because the candidate proposal carries scores and a time of day, not menu
+  items. The budget therefore reads 2 calls during candidate discovery and up to 9
+  during schedule generation, which is 11 of 12.
 - "Confirmed selection" is a reserved value of `place` rather than a new `scope`
   argument, because an extra argument costs tool-structure score. The scope stays
   explicit in the value and in the log.
 
-Still needed before Phase 2 runs:
+Still needed before Phase 2 is considered reviewed:
 
-1. Approval to generate the migration. Generating it is part of the plan;
-   applying it to any database is not.
+1. Review the planning entities, configurations, model snapshot, and migrations
+   already present in the merged baseline against the schema documents. Do not
+   generate a duplicate migration. Applying any migration still needs separate
+   explicit approval.
 2. Confirmation of the development source for `Mcp:SecretKey` (user-secrets or
    environment) so no value is written to `appsettings.json`.
 
@@ -140,15 +144,20 @@ tests, then the implementation.
    `docs/database/schema.md` side by side. Do not infer database state from the
    entity properties.
 
-**Gate:** Gates 1–6 are answered; no migration generated or applied yet.
+**Gate:** Decisions 1–6 are settled. Migrations exist in the merged baseline;
+their database application status is unverified.
 
-### Phase 1 — Write the HTTP contract tests first
+### Phase 1 — HTTP contract tests and dispatch seam
 
-Add `tests/AITravelPlanner.ContractTests/Feature4McpToolsHttpContractTests.cs`
-using the existing `WebApplicationFactory` pattern, with a fake run-context
-reader and the fake catalog. No network, no database, no model.
+The HTTP boundary tests are in
+`tests/AITravelPlanner.ContractTests/Feature4McpToolsHttpContractTests.cs`.
+They use `WebApplicationFactory`, fake call accounting, and fake MCP tool
+handlers; they require no network, database, or model.
 
-Cover:
+The full target coverage below remains the contract checklist. The tests
+currently cover the HTTP boundary; catalog eligibility, exact snapshot reads,
+and persistence semantics remain unverified until real application handlers
+exist.
 
 1. **Transport and authorization precedence**
    - Missing, malformed, and mismatched `X-MCP-Secret-Key` return `401` before
@@ -160,7 +169,6 @@ Cover:
      `userId`) are rejected as `400`, not used.
 2. **Envelope and dispatch**
    - Unknown `toolName` returns `400 invalid-tool-request`.
-   - The four unimplemented tool names return `400`, never a partial success.
    - Malformed JSON, duplicate properties, and unknown envelope properties
      return `400`.
    - Every response is `application/json` or `application/problem+json` with
@@ -202,35 +210,28 @@ Cover:
    - A malformed attempt still consumes a call.
    - The counter is read from `agent_runs`, so a second request cannot reset it.
 
-**Gate:** The new tests fail against the missing implementation for the expected
-`404` reasons, not for compilation. No test asserts a behavior the contracts do
-not define.
+**Gate:** The Feature 4 HTTP contract tests compile and pass through the controller
+using fake services; they cover transport ordering, envelope/argument validation,
+wire shapes, error mapping, and call accounting. They do not prove catalog
+eligibility, run persistence, or F1 eligibility parity; those require the real
+application handlers and remain a Phase 3 verification gate.
 
-### Phase 2 — Planning session and run persistence
+### Phase 2 — Reconcile merged planning persistence
 
-1. Add `PlanningSession`, `PlanningMember`, and `AgentRun` entities following the
-   `BaseEntity` and existing EF conventions, with the columns from
-   `docs/database/schema.md`: session owner, group, `dates`, `daily_start`,
-   `daily_end`, `starting_place_id`; member alias, `profile_snapshot`,
-   `initial_cap_vnd`; run state, `candidates`, `confirmed_selection`,
-   `tool_calls`, `repair_rounds`, `active_ms`, `active_started_at`, and the other
-   documented fields.
-2. Add EF configurations: composite keys, restrictive foreign keys to the owner
-   account and group, JSONB mappings for snapshot/candidate/selection columns,
-   and check constraints for nonnegative counters.
-3. No new column is needed for the menu scope. `agent_runs.candidates` holds the
-   candidate pool written by `search_places`, and `agent_runs.confirmed_selection`
-   holds the human-approved set read by `get_menu`. Both already exist in the
-   design document, so the tables are the only addition.
-4. Generate one additive migration and review it against
-   `docs/database/schema.md` and `docs/database/feature-diagrams.md`. Confirm it
-   contains no `DROP`, `UPDATE`, or `DELETE`.
-5. Add a model test alongside
-   `Feature3PersistenceModelTests` asserting the composite keys, foreign keys,
-   and counter constraints.
+1. Review the merged `PlanningSession`, `PlanningMember`, and `AgentRun` entities
+   and EF configurations against `docs/database/schema.md`, including owner/group
+   foreign keys, `profile_snapshot`, `candidates`, `confirmed_selection`, and
+   persisted call counters.
+2. Review the merged migrations and model snapshot against
+   `docs/database/feature-diagrams.md`. Do not create a duplicate migration.
+3. Keep migration application status explicitly unverified until checked with
+   the approved database workflow; do not apply migrations without separate
+   approval.
+4. Reuse the existing planning-context model tests and add only focused
+   assertions for schema differences found during review.
 
-**Gate:** Entity tests pass, the snapshot matches the design document, and the
-migration is reviewed but **not applied** to any database.
+**Gate:** The merged model and migrations are reviewed against the design and
+model tests pass. No claim is made that any migration has been applied.
 
 ### Phase 3 — Application layer
 
@@ -322,7 +323,7 @@ rather than passed.
 
 ## 5. Suggested commit boundaries
 
-1. `test(f4): add MCP tool contract coverage for Graph 1` — HTTP contract tests
+1. `test(f4): add Feature 4 MCP tool contract coverage` — HTTP contract tests
    with fake run context and catalog; expected red until implementation.
 2. `feat(f4): add planning session and run persistence` — entities, EF
    configuration, model tests, and one reviewed migration that is not applied.

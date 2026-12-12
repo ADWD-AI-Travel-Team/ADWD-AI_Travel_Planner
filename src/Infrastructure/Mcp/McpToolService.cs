@@ -38,6 +38,24 @@ public sealed class McpToolService(
         }
     }
 
+    public Task<Result<McpProfileResult>> GetProfileAsync(
+        Guid runId,
+        string member,
+        CancellationToken cancellationToken)
+        => Task.FromResult(NotImplemented<McpProfileResult>("get_profile"));
+
+    public Task<Result<McpPlaceSearchResult>> SearchPlacesAsync(
+        Guid runId,
+        McpPlaceSearchRequest request,
+        CancellationToken cancellationToken)
+        => Task.FromResult(NotImplemented<McpPlaceSearchResult>("search_places"));
+
+    public Task<Result<McpMenuResult>> GetMenuAsync(
+        Guid runId,
+        string place,
+        CancellationToken cancellationToken)
+        => Task.FromResult(NotImplemented<McpMenuResult>("get_menu"));
+
     private async Task RegisterAttemptCoreAsync(Guid runId, CancellationToken cancellationToken)
     {
         var updated = await dbContext.AgentRuns
@@ -879,6 +897,12 @@ public sealed class McpToolService(
             $"https://ai-travel.example/problems/{error.Code}",
             error.Detail,
             error.Code);
+
+    private static Result<T> NotImplemented<T>(string toolName)
+        => Result.Failure<T>(new Error(
+            "https://ai-travel.example/problems/tool-not-implemented",
+            $"The {toolName} tool is not implemented.",
+            "tool-not-implemented"));
 
     private sealed record AliasContext(string Alias, Guid AccountId);
     private sealed record TravelMatrix(

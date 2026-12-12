@@ -1,5 +1,105 @@
 # AI-LOG — Feature specifications
 
+## 2026-12-12 — Consolidate Feature 4 MCP contracts and service
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Part of the work:** Feature 4 MCP application structure cleanup after
+  introducing the Graph 1 HTTP contract seam.
+- **Task given:** Refactor the MCP files to avoid a separate Graph 1 service and
+  contract naming scheme, consolidating them with the existing MCP application
+  contracts.
+- **Sources read:** Existing `IMcpToolService`, `McpContracts`, the Graph 1
+  service/DTO files, MCP controller, infrastructure implementation, and both
+  MCP HTTP contract test files.
+- **What the assistant produced:** One shared `IMcpToolService` now declares all
+  seven tool operations and call registration. Graph 1 and Graph 2 request/result
+  records are consolidated into `McpToolContracts.cs`; controller and test
+  fakes use the same service boundary.
+- **Changed:** Removed the Graph1-specific application interface and DTO file,
+  renamed the shared DTO file to `McpToolContracts.cs`, updated controller and
+  test doubles, and added explicit `501 tool-not-implemented` service results
+  for the three Graph 1 operations until their data handlers are implemented.
+  Removed the empty, unused `IMcpRunContextReader.cs` placeholder. Updated the
+  implementation plan to reflect the consolidated structure.
+- **Rejected:** No `Graph1/` directory, separate public Graph1 service
+  abstraction, duplicate DTO file, catalog/profile/menu implementation,
+  migration application, commit, or push was added.
+- **How we found the problem:** MCP tools share one endpoint and run-scoped
+  accounting, but the prior test seam introduced a second interface and a
+  `Graph1`-named DTO file beside the shared MCP service/contracts. Consolidating
+  the boundary reduces naming and injection duplication while keeping the
+  current not-implemented behavior explicit.
+- **Validation:** Both MCP HTTP test classes passed (45/45 total). Repository
+  lint, format, and type checks passed; the full suite passed with 207 contract
+  tests and 4 architecture tests. Lint retains the existing
+  `PrototypeStateContext.tsx` Fast Refresh warning. No database or migration
+  operation was performed.
+- **Evidence:** `src/Application/Mcp/IMcpToolService.cs`,
+  `src/Application/Mcp/McpToolContracts.cs`,
+  `src/WebApi/Controllers/McpToolsController.cs`,
+  `src/Infrastructure/Mcp/McpToolService.cs`,
+  `tests/AITravelPlanner.ContractTests/Feature4McpToolsHttpContractTests.cs`,
+  and `docs/implementation/feature-4-mcp-tools-implementation-plan.md`.
+- **Suggested commit:** `refactor(f4): consolidate MCP tool contracts and service`.
+- **Led to rules-file line:** none.
+
+## 2026-12-12 — Add Feature 4 Graph 1 HTTP contract tests
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Part of the work:** Feature 4 Graph 1 `get_profile`, `search_places`, and
+  `get_menu` HTTP contract-test phase.
+- **Task given:** Continue from the approved Graph 1 implementation plan, write
+  the contract tests before implementing the three tools' data handlers, record
+  the work in this PA3 AI log, and suggest a commit message.
+- **Sources read:** The approved
+  `docs/implementation/feature-4-mcp-tools-implementation-plan.md`, the
+  shared MCP contract and the three individual Graph 1 tool contracts; the
+  merged `/mcp/tools` controller, four Graph 2 service methods, existing MCP
+  tests, planning entities, and contract-test host patterns.
+- **What the assistant produced:** Added an injectable Graph 1 application
+  service contract and DTOs, controller dispatch and closed-schema argument
+  parsing for the three Graph 1 tool requests, and isolated HTTP tests using
+  fake services. Added stable `code` properties to MCP Problem Details and
+  updated the implementation plan to distinguish the completed HTTP boundary
+  from the still-pending catalog/run-context handlers and to account for the
+  merged planning persistence.
+- **Changed:** Added contract coverage for secret-before-run lookup, run-not-found
+  privacy, profile group/alias shapes and identity omission, search filters and
+  invalid arguments, empty search results, single/bulk menu response shape,
+  confirmed-selection errors, stable Problem Details codes, no-store responses,
+  unknown tools, malformed-attempt accounting, and rejection of tool call 13.
+  The controller preserves an explicit `501` when no Graph 1 handler is
+  registered. The service contracts are test seams only; no Graph 1 catalog or
+  profile data handler was implemented.
+- **Rejected:** No database query/catalog eligibility implementation, F1
+  eligibility parity claim, run-creation endpoint, Python client, LangGraph
+  orchestration, real model call, migration application, deployment, commit, or
+  push was performed. No test was weakened. Existing untracked work was left
+  untouched.
+- **How we found the problem:** The merged baseline already had the shared MCP
+  controller and the four Graph 2 tools, while Graph 1 requests returned
+  `501` and the controller had no injectable Graph 1 service contract. An
+  initial full test run exposed existing assertions that expected this
+  unregistered-tool `501`; dispatch was adjusted to retain that behavior until
+  a handler is registered. Added the minimum application seam and HTTP dispatch
+  needed to exercise the wire contract without a database, catalog, model, or
+  network. A passing fake-handler test does not establish real eligibility or
+  persistence behavior.
+- **Validation:** Targeted Graph 1 HTTP contract tests passed (35/35).
+  `scripts/check-lint.sh`, `scripts/check-format.sh`, `scripts/check-types.sh`,
+  and `scripts/check-tests.sh` passed. The full suite reported 207 contract
+  tests and 4 architecture tests passing. Lint reports the existing
+  `PrototypeStateContext.tsx` Fast Refresh warning. Catalog eligibility,
+  F1-parity, persistence integration, and real Graph 1 handler tests remain
+  unverified.
+- **Evidence:** `tests/AITravelPlanner.ContractTests/Feature4McpToolsHttpContractTests.cs`,
+  `src/Application/Mcp/IMcpGraph1ToolService.cs`,
+  `src/Application/Mcp/McpGraph1Contracts.cs`,
+  `src/WebApi/Controllers/McpToolsController.cs`, and
+  `docs/implementation/feature-4-mcp-tools-implementation-plan.md`.
+- **Suggested commit:** `test(f4): add Graph 1 MCP HTTP contract coverage`.
+- **Led to rules-file line:** none.
+
 ## 2026-12-05 — Architecture document and requested specification removals
 
 - **Tool / model:** Copilot SDK / VS Code coding assistant.
@@ -1360,11 +1460,11 @@
   stored, migration approval, the run-creation boundary, the MCP secret's
   lifecycle, and the tool-call counter lifetime.
 - **What the assistant produced:** Added
-  `docs/implementation/feature-4-graph1-tools-implementation-plan.md` with scope
+  `docs/implementation/feature-4-mcp-tools-implementation-plan.md` with scope
   and invariants, an observed-baseline table, six review gates, a seven-phase
   delivery sequence with a gate per phase, suggested commit boundaries, a
   completion checklist, and out-of-scope items. Added
-  `knowledge/implementation/feature-4-graph1-tools-implementation-plan.vi.md`,
+  `knowledge/implementation/feature-4-mcp-tools-implementation-plan.vi.md`,
   a Vietnamese reading copy built around tables for scope, baseline, gates,
   phases, commits, and checklist.
 - **Findings recorded in the plan:** (1) The `search_places` contract requires
@@ -1392,8 +1492,8 @@
   to an existing file, that no line in either new document has trailing
   whitespace, and that both files are valid UTF-8. Documentation only: no build,
   lint, test, migration, or database operation was run.
-- **Evidence:** `docs/implementation/feature-4-graph1-tools-implementation-plan.md`,
-  `knowledge/implementation/feature-4-graph1-tools-implementation-plan.vi.md`,
+- **Evidence:** `docs/implementation/feature-4-mcp-tools-implementation-plan.md`,
+  `knowledge/implementation/feature-4-mcp-tools-implementation-plan.vi.md`,
   `src/Application/Places/ListPlaces.cs` for the existing eligibility policy,
   `docs/database/schema.md` for the unimplemented planning tables, and
   `knowledge/travel-eval/eval.mjs` for the `notCandidate` rule.
@@ -1456,8 +1556,8 @@
   `docs/contract/feature-4/post-mcp-tools-search-places.md`,
   `knowledge/contract/feature-4/post-mcp-tools-get-menu.vi.md`,
   `knowledge/contract/feature-4/post-mcp-tools-search-places.vi.md`,
-  `docs/implementation/feature-4-graph1-tools-implementation-plan.md`,
-  `knowledge/implementation/feature-4-graph1-tools-implementation-plan.vi.md`,
+  `docs/implementation/feature-4-mcp-tools-implementation-plan.md`,
+  `knowledge/implementation/feature-4-mcp-tools-implementation-plan.vi.md`,
   `docs/Specs/feature-4-agent-through-seven-tools.md`, and
   `knowledge/Specs/feature-4-agent-through-seven-tools.vi.md`.
 - **Rejected:** No new argument named `scope` was added, because an extra
