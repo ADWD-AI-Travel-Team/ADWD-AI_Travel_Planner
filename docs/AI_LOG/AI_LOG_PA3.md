@@ -1409,6 +1409,34 @@
   `docs/Specs/feature-4-agent-through-seven-tools.md`.
 - **Led to rules-file line:** none.
 
+## 2026-12-12 - PlannerAgent event dispatcher replacement
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Part of the work:** Python PlannerAgent RabbitMQ integration-event handling.
+- **Task given:** The user requested removing Diator and the custom mediator in
+  favor of an `EventDispatcher` that registers an event name, Pydantic event
+  model, and handler class, then validates and dispatches the message body.
+- **Human decisions recorded:** Keep three concrete planning event routes and
+  use the requested class-based dispatcher. The completed-event handler's
+  email/notification actions remain sample `print` callbacks, not real
+  integrations.
+- **What the assistant produced:** Added `EventDispatcher`; converted the
+  planning events to Pydantic models validated from the RabbitMQ body; wired
+  three route/model/handler registrations in FastAPI startup; removed Diator
+  and the custom mediator; retained the sample completed-event handler.
+- **Changed:** `src/PlannerAgent/app/messaging/event_dispatcher.py`,
+  `events.py`, `integration_event_handlers.py`, `main.py`,
+  `pyproject.toml`, `tests/test_events.py`,
+  `tests/test_integration_events.py`, and `README.md`. The related Python
+  messaging/configuration changes in this worktree are included in the same
+  implementation scope.
+- **Not changed:** No real email or notification provider, confirmed
+  event-specific business payload contract, database write, or database
+  migration was added. The live RabbitMQ integration test was not run.
+- **Validation:** PlannerAgent tests passed (11 passed, 1 skipped); Ruff check,
+  Ruff format check, and `git diff --check` passed.
+- **Evidence:** The listed PlannerAgent dispatcher, event, handler, startup,
+  test, and README files.
 ## 2026-12-12 — Split the three Graph 1 MCP tool contracts
 
 - **Tool / model:** Claude / Cursor Agent mode.

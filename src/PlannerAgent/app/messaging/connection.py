@@ -9,6 +9,7 @@ from aio_pika.abc import (
 )
 
 from app.config import Settings
+from app.messaging.events import EventRoutingKey
 
 
 class RabbitMQConnection:
@@ -61,7 +62,7 @@ class RabbitMQConnection:
 
         self._exchange = await self._channel.declare_exchange(
             name=self._settings.rabbitmq_exchange,
-            type=aio_pika.ExchangeType.TOPIC,
+            type=aio_pika.ExchangeType.DIRECT,
             durable=True,
         )
         self._dead_letter_queue = await self._channel.declare_queue(
@@ -81,10 +82,8 @@ class RabbitMQConnection:
                 "x-dead-letter-routing-key": self._settings.rabbitmq_dead_letter_routing_key,
             },
         )
-        await self._queue.bind(
-            self._exchange,
-            routing_key="planning.*",
-        )
+        for routing_key in EventRoutingKey:
+            await self._queue.bind(self._exchange, routing_key=routing_key.value)
 
     async def declare_queue(
         self,

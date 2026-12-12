@@ -11,7 +11,7 @@ app/
   api/health.py                 Liveness and RabbitMQ readiness endpoints
   agent/                        Typed state and placeholder LangGraph
   integrations/core_client.py   Configuration-only Core API placeholder
-  messaging/                    aio-pika connection, publisher, consumer, routes
+  messaging/                    aio-pika connection, publisher protocol/implementation, consumer, routes
   observability/                Logging, OpenTelemetry metrics and tracing
   config.py                     Pydantic Settings
   main.py                       FastAPI app and lifecycle management
@@ -35,23 +35,25 @@ Copy-Item .env.example .env
 ```
 
 The Compose file supplies RabbitMQ's container DNS name (`rabbitmq`) to the
-Agent. `CORE_API_BASE_URL` is only configuration; the Core client makes no
-requests until the actual API contract is reviewed. `LLM_PROVIDER_API_KEY` and
-`LLM_MODEL_NAME` are reserved configuration only; no LLM client is initialized.
-The OTLP exporter is disabled unless `OTEL_EXPORTER_OTLP_ENDPOINT` is set.
+Agent. `LLM_PROVIDER_API_KEY` and `LLM_MODEL_NAME` are reserved configuration
+only; no LLM client is initialized. The OTLP exporter is disabled unless
+`OTEL_EXPORTER_OTLP_ENDPOINT` is set.
 
 | Variable | Purpose |
 | --- | --- |
 | `RABBITMQ_DEFAULT_USER`, `RABBITMQ_DEFAULT_PASS` | Local RabbitMQ credentials |
 | `RABBITMQ_URL` | AMQP URL; Compose overrides it to use `rabbitmq` service DNS |
-| `CORE_API_BASE_URL` | Future ASP.NET Core API base URL |
+| `RABBITMQ_EXCHANGE` | Direct exchange shared with Core API; defaults to `ai-travel-events` |
 | `LLM_PROVIDER_API_KEY`, `LLM_MODEL_NAME` | Reserved for a future model integration |
 | `OTEL_SERVICE_NAME`, `OTEL_EXPORTER_OTLP_ENDPOINT` | OpenTelemetry resource and optional OTLP endpoint |
 
-Placeholder routing keys are `planning.requested`, `planning.completed`, and
-`planning.failed`. The corresponding Pydantic schemas intentionally accept
-arbitrary fields and are not event contracts. The `travel.events` topic
-exchange has a durable `planner-agent.events` queue and a durable
+The `ai-travel-events` direct exchange matches the Core API publisher.
+The durable `planner-agent.events` queue binds to the
+`PlanningRequestedIntegrationEvent`,
+`PlanningChangedToAwaitingConfirmationIntegrationEvent`, and
+`PlanningCompletedIntegrationEvent` routing keys. Routing keys must match the
+.NET event type names. The Python event classes keep business fields in an open
+payload until the Core event contracts are confirmed. The exchange has a durable
 `planner-agent.dead` dead-letter queue. The consumer manually
 acknowledges handled messages, retries handler failures with bounded exponential
 delay, and rejects exhausted deliveries so RabbitMQ routes them to the
@@ -124,8 +126,22 @@ the `test` job.
 
 ## Current lifecycle
 
-FastAPI startup opens a robust aio-pika connection, declares the topic exchange,
-durable work queue, dead-letter queue, and bindings, then exposes publisher and
-consumer abstractions on application state. Shutdown closes the RabbitMQ
-connection and OpenTelemetry providers. No consumer handler is started until
-the future Core event contract and application behavior are defined.
+FastAPI startup opens a robust aio-pika connection, declares the direct
+exchange, durable work queue, dead-letter queue, and bindings, then starts the
+consumer in a background task. The consumer decodes the .NET `IntegrationEvent`
+base fields into one of three concrete planning event types and dispatches each
+event through `EventDispatcher`. Event names are mapped to Pydantic event models
+and handler classes during startup. The completed-event handler invokes sample
+email and notification functions that print messages; they do not send real
+email or notifications. Shutdown cancels the consumer task and closes the
+RabbitMQ connection and OpenTelemetry providers.
+
+Example registration:
+
+```python
+dispatcher.register(
+    "PlanningCompletedIntegrationEvent",
+    PlanningCompletedIntegrationEvent,
+    PlanningCompletedIntegrationEventHandler,
+)
+```
