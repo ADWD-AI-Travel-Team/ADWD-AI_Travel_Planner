@@ -132,14 +132,18 @@ A place is returned only when all of these hold:
 - It is currently active, published, in Ho Chi Minh City, not deleted, and not
   planning-restricted.
 - Its weekly opening hours are known and usable.
+- Its ticket price is known and nonnegative.
 - It has at least one valid linked menu or ticket item.
+- Its indoor/outdoor planning classification is known.
 
-This is the same candidate rule the evaluation applies: a place needs usable
-hours and at least one menu item, where a ticket is one of those items.
+This is exactly the Feature 1 planning-eligibility policy. There is one
+definition in the codebase and this tool reuses it; the tool must never carry a
+second, slightly different eligibility rule. The evaluation's candidate rule
+agrees on hours, ticket price, and menu, and the published dataset classifies all
+150 places, so the classification condition excludes nothing today.
 
-An unknown `indoorOutdoor` value does not make a place ineligible, but such a
-place is never returned when the `setting` filter is present. The current
-published dataset classifies all 150 places, so this case is defensive only.
+Because `indoorOutdoor` is required for eligibility, the `setting` filter narrows
+an already-classified set rather than removing unclassified places.
 
 `planningEligibility.eligible` is descriptive. A client must never treat an
 earlier `true` as authorization for a later schedule or Save.
@@ -233,6 +237,32 @@ eligibility. The evaluation treats a place as a candidate when it has usable
 hours and at least one menu item. Requiring more would hide places the
 evaluation still considers candidates and could push a run below 8 candidates.
 `setting` is therefore a filter only, not an eligibility gate.
+
+**Superseded by the 2026-12-12 correction below.** This entry is kept as history
+and no longer describes the tool.
+
+### 2026-12-12 — Correction: eligibility requires a known ticket price and one shared policy
+
+The entry above was wrong on two counts, and this correction replaces it.
+
+First, the evaluation's candidate rule has three conditions, not two. In
+`eval.mjs`, a place is marked not-a-candidate when `openHours` is unknown, when
+`ticketPrice === null`, or when its menu is empty. The earlier draft dropped the
+ticket-price condition, which would have let the tool offer places the evaluation
+refuses as scheduled stops.
+
+Second, the Feature 1 places endpoint already implements the reviewed policy:
+usable hours, a nonnegative ticket price, a complete valid menu with at least one
+item, a known indoor/outdoor classification, and no planning restriction.
+Keeping a slightly different rule in this tool would give the project two
+answers to "which places may be planned", which is worse than the extra
+condition it adds.
+
+The decision is therefore to reuse the Feature 1 policy unchanged, including its
+indoor/outdoor requirement, and to extract it into one shared type rather than
+duplicating it. The `setting` filter still applies on top of that set. On the
+published dataset all 150 places are classified, so the requirement removes
+nothing in practice.
 
 ### 2026-12-12 — Unpublished filter values return `400`
 
