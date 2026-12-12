@@ -1,5 +1,51 @@
 # AI-LOG — Feature specifications
 
+## 2026-12-12 — Implement Feature 4 profile, search, and menu handlers
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Part of the work:** Feature 4 Core MCP implementation after the HTTP
+  contract-test phase.
+- **Task given:** Read the teammate's four existing MCP implementations and
+  implement `get_profile`, `search_places`, and `get_menu` in the same service
+  structure.
+- **Sources read:** `McpToolService`, the shared MCP contracts/controller,
+  Feature 4 tool contracts and implementation plan, planning entities and
+  migrations, `IPlaceCatalog`, and Feature 1's place eligibility logic.
+- **What the assistant produced:** Implemented the three methods and their
+  related helpers inside the existing `McpToolService.cs`. Extracted the
+  eligibility/menu/opening-hours rules into `PlacePlanningEligibility` so F1
+  and MCP use one definition.
+- **Changed:** `get_profile` reads only frozen profile snapshots; `search_places`
+  applies published filters, HCMC-local availability and the shared eligibility
+  policy, then stores returned IDs in `agent_runs.candidate_pool`; `get_menu`
+  reads a single confirmed place or the complete confirmed selection and fails
+  without a partial result. Added `CandidatePool` and `ConfirmedSelection` JSONB
+  mappings and the additive `AddMcpCandidatePool` migration. Updated schema and
+  implementation-plan documentation.
+- **Rejected:** No database migration was applied. No run-creation or
+  candidate-confirmation endpoint, PlannerAgent client, or data-handler
+  integration test against PostgreSQL was added.
+- **Validation:** Final focused eligibility tests passed (3/3), including the
+  latest supported date edge case. Repository tests passed: 210 contract tests
+  and 4 architecture tests. Format, types, and lint checks also passed;
+  frontend lint retains its existing Fast Refresh warning.
+- **Limitations:** Existing HTTP MCP tests use a fake service and do not execute
+  the new database-backed handlers. Run creation and confirmation are not
+  implemented, so profile snapshots and confirmed selections must currently be
+  populated by an external/approved workflow. The Feature 4 R5 price-visibility
+  rule conflicts with the MCP response contracts and remains to be resolved
+  before PlannerAgent integration.
+- **Evidence:** `src/Infrastructure/Mcp/McpToolService.cs`,
+  `src/Application/Places/PlacePlanningEligibility.cs`,
+  `src/Domain/Entities/AgentRun.cs`,
+  `src/Infrastructure/Persistence/Migrations/20261212135547_AddMcpCandidatePool.cs`,
+  `tests/AITravelPlanner.ContractTests/PlacePlanningEligibilityTests.cs`,
+  `docs/database/schema.md`, and
+  `docs/implementation/feature-4-mcp-tools-implementation-plan.md`.
+- **Suggested commits:** `feat(f4): add MCP candidate-pool persistence` and
+  `feat(f4): implement profile, search, and menu MCP tools`.
+- **Led to rules-file line:** none.
+
 ## 2026-12-12 — Consolidate Feature 4 MCP contracts and service
 
 - **Tool / model:** Copilot SDK / VS Code coding assistant.

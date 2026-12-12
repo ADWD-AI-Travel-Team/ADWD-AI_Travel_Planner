@@ -660,8 +660,9 @@ reconciliation policy, not invented scores for later joiners.
 | run_id | uuid PK |
 | planning_session_id | uuid UQ FK planning_sessions; manual has none |
 | state | text; existing F4 lifecycle states |
-| candidates | jsonb; bounded IDs, alias scores/reasons/time frames |
-| confirmed_selection | jsonb?; selected/pinned sets, accepted once |
+| candidate_pool | jsonb; place IDs returned by the latest successful `search_places` call |
+| candidates | jsonb; bounded candidate proposal with alias scores/reasons/time frames |
+| confirmed_selection | jsonb?; `selectedPlaceIds` and `pinnedPlaceIds`, accepted once |
 | confirmed_at | timestamptz?; paired with accepted selection |
 | tool_calls / repair_rounds | smallint; 0..12 / 0..2 |
 | active_ms | bigint >=0; accumulated measured active time |

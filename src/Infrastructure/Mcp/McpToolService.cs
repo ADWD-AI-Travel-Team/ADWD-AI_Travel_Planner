@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.Text.Json;
 using System.Globalization;
 using AITravelPlanner.Application.Mcp;
@@ -42,19 +43,19 @@ public sealed class McpToolService(
         Guid runId,
         string member,
         CancellationToken cancellationToken)
-        => Task.FromResult(NotImplemented<McpProfileResult>("get_profile"));
+        => CaptureResultAsync(() => GetProfileCoreAsync(runId, member, cancellationToken));
 
     public Task<Result<McpPlaceSearchResult>> SearchPlacesAsync(
         Guid runId,
         McpPlaceSearchRequest request,
         CancellationToken cancellationToken)
-        => Task.FromResult(NotImplemented<McpPlaceSearchResult>("search_places"));
+        => CaptureResultAsync(() => SearchPlacesCoreAsync(runId, request, cancellationToken));
 
     public Task<Result<McpMenuResult>> GetMenuAsync(
         Guid runId,
         string place,
         CancellationToken cancellationToken)
-        => Task.FromResult(NotImplemented<McpMenuResult>("get_menu"));
+        => CaptureResultAsync(() => GetMenuCoreAsync(runId, place, cancellationToken));
 
     private async Task RegisterAttemptCoreAsync(Guid runId, CancellationToken cancellationToken)
     {
@@ -79,6 +80,471 @@ public sealed class McpToolService(
             "tool-call-limit-reached",
             "This attempt would exceed the run tool-call limit.");
     }
+
+    private async Task<McpProfileResult> GetProfileCoreAsync(
+        Guid runId,
+        string member,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(member))
+            throw InvalidToolRequest("The member argument is invalid.");
+
+        var run = await LoadRunAsync(runId, cancellationToken);
+        var members = run.PlanningSession.Members
+            .OrderBy(item => item.TravelerAlias, StringComparer.Ordinal)
+            .ToArray();
+        var selectedMembers = member == "group"
+            ? members
+            : members.Where(item => item.TravelerAlias == member).ToArray();
+        if (selectedMembers.Length == 0)
+        {
+            throw new McpToolError(
+                422,
+                "tool-data-not-found",
+                "The requested traveler alias is unavailable for this run.");
+        }
+
+        return new McpProfileResult(selectedMembers.Select(ToProfileMember).ToArray());
+    }
+
+    private async Task<McpPlaceSearchResult> SearchPlacesCoreAsync(
+        Guid runId,
+        McpPlaceSearchRequest request,
+        CancellationToken cancellationToken)
+    {
+        ValidateSearchRequest(request);
+        var run = await LoadRunAsync(runId, cancellationToken);
+        var openAt = ResolveOpenAt(request, run.PlanningSession.DailyStart);
+        var publicPlaces = await ReadPublicCatalogAsync(cancellationToken);
+
+        ValidatePublishedFilters(request, publicPlaces);
+
+        var items = publicPlaces
+            .Where(place => PlacePlanningEligibility.GetEligibility(place).Eligible)
+            .Where(place =>
+                (request.Type is null || place.Category == request.Type)
+                && (request.District is null || place.District == request.District)
+                && (request.Setting is null || place.IndoorOutdoor == request.Setting)
+                && (request.PriceLevel is null || place.PriceLevel == request.PriceLevel)
+                && (openAt is null || PlacePlanningEligibility.IsOpenAt(place, openAt.Value)))
+            .OrderBy(place => place.SourcePlaceId, StringComparer.Ordinal)
+            .Take(50)
+            .ToArray();
+
+        var result = new McpPlaceSearchResult(items.Select(ToPlaceSummary).ToArray());
+        await PersistCandidatePoolAsync(
+            runId,
+            items.Select(place => place.SourcePlaceId).ToArray(),
+            cancellationToken);
+        return result;
+    }
+
+    private async Task<McpMenuResult> GetMenuCoreAsync(
+        Guid runId,
+        string place,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(place))
+            throw InvalidToolRequest("The place argument is invalid.");
+
+        var run = await LoadRunAsync(runId, cancellationToken);
+        if (run.ConfirmedSelection is null && place == "confirmed-selection")
+        {
+            throw new McpToolError(
+                409,
+                "no-confirmed-selection",
+                "The run does not have a confirmed place selection.");
+        }
+        if (run.ConfirmedSelection is null)
+        {
+            throw new McpToolError(
+                422,
+                "tool-data-not-found",
+                "The requested place is not in this run's confirmed selection.");
+        }
+
+        var selection = ReadConfirmedSelection(run);
+        var selectedPlaceIds = place == "confirmed-selection"
+            ? selection.SelectedPlaceIds
+            : selection.SelectedPlaceIds.Contains(place, StringComparer.Ordinal)
+                ? [place]
+                : throw new McpToolError(
+                    422,
+                    "tool-data-not-found",
+                    "The requested place is not in this run's confirmed selection.");
+
+        var publicPlaces = await ReadPublicCatalogAsync(cancellationToken);
+        var placesById = publicPlaces.ToDictionary(
+            item => item.SourcePlaceId,
+            StringComparer.Ordinal);
+        var menus = new List<McpPlaceMenu>(selectedPlaceIds.Length);
+        foreach (var placeId in selectedPlaceIds.OrderBy(id => id, StringComparer.Ordinal))
+        {
+            if (!placesById.TryGetValue(placeId, out var record)
+                || !PlacePlanningEligibility.GetEligibility(record).Eligible)
+            {
+                throw new McpToolError(
+                    422,
+                    "tool-data-not-found",
+                    $"The confirmed place '{placeId}' is no longer available for planning.");
+            }
+
+            menus.Add(new McpPlaceMenu(
+                record.SourcePlaceId,
+                record.MenuItems
+                    .OrderBy(item => item.SourceItemId, StringComparer.Ordinal)
+                    .Select(item => new McpMenuItem(
+                        item.SourceItemId,
+                        item.Name,
+                        item.Kind,
+                        item.PriceVnd))
+                    .ToArray()));
+        }
+
+        return new McpMenuResult(menus);
+    }
+
+    private static McpProfileMember ToProfileMember(PlanningMember member)
+    {
+        var snapshot = member.ProfileSnapshot;
+        var interests = ReadSnapshotStringArray(snapshot, "interests");
+        var visitedPlaceIds = ReadSnapshotStringArray(snapshot, "visitedPlaceIds")
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(placeId => placeId, StringComparer.Ordinal)
+            .ToArray();
+        return new McpProfileMember(member.TravelerAlias, interests, visitedPlaceIds);
+    }
+
+    private static string[] ReadSnapshotStringArray(JsonElement snapshot, string propertyName)
+    {
+        if (snapshot.ValueKind != JsonValueKind.Object
+            || !snapshot.TryGetProperty(propertyName, out var array)
+            || array.ValueKind != JsonValueKind.Array)
+        {
+            throw new McpToolError(
+                503,
+                "tool-data-unavailable",
+                "A frozen member profile snapshot is unavailable.");
+        }
+
+        var values = new List<string>(array.GetArrayLength());
+        foreach (var item in array.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.String
+                || string.IsNullOrWhiteSpace(item.GetString()))
+            {
+                throw new McpToolError(
+                    503,
+                    "tool-data-unavailable",
+                    "A frozen member profile snapshot is invalid.");
+            }
+
+            values.Add(item.GetString()!);
+        }
+
+        return values.ToArray();
+    }
+
+    private async Task<IReadOnlyList<PlaceCatalogRecord>> ReadPublicCatalogAsync(
+        CancellationToken cancellationToken)
+    {
+        var records = (await ReadCatalogAsync(cancellationToken))
+            .Where(PlacePlanningEligibility.IsPublic)
+            .ToArray();
+        if (records.Select(record => record.SourcePlaceId)
+                .Distinct(StringComparer.Ordinal)
+                .Count() != records.Length
+            || records.Any(record => !PlacePlanningEligibility.HasValidPublicData(record)))
+        {
+            throw new McpToolError(
+                503,
+                "tool-data-unavailable",
+                "The authoritative place catalog contains invalid public data.");
+        }
+
+        return records;
+    }
+
+    private static void ValidateSearchRequest(McpPlaceSearchRequest request)
+    {
+        if (request.Type is not null && string.IsNullOrWhiteSpace(request.Type)
+            || request.District is not null && string.IsNullOrWhiteSpace(request.District)
+            || request.Setting is not null && request.Setting is not ("indoor" or "outdoor")
+            || request.PriceLevel is < 1 or > 4)
+        {
+            throw InvalidToolRequest("The place search filters are invalid.");
+        }
+
+        if (request.Time is not null && request.Date is null)
+            throw InvalidToolRequest("A time filter requires a date.");
+
+        if (request.Date is not null
+            && !DateOnly.TryParseExact(
+                request.Date,
+                "yyyy-MM-dd",
+                CultureInfo.InvariantCulture,
+                DateTimeStyles.None,
+                out _))
+        {
+            throw InvalidToolRequest("The place search date is invalid.");
+        }
+
+        if (request.Time is not null
+            && request.Time != "24:00"
+            && !TimeOnly.TryParseExact(
+                request.Time,
+                "HH:mm",
+                CultureInfo.InvariantCulture,
+                DateTimeStyles.None,
+                out _))
+        {
+            throw InvalidToolRequest("The place search time is invalid.");
+        }
+    }
+
+    private static DateTimeOffset? ResolveOpenAt(
+        McpPlaceSearchRequest request,
+        TimeOnly dailyStart)
+    {
+        if (request.Date is null)
+            return null;
+
+        if (!DateOnly.TryParseExact(
+            request.Date,
+            "yyyy-MM-dd",
+            CultureInfo.InvariantCulture,
+            DateTimeStyles.None,
+            out var date))
+        {
+            throw InvalidToolRequest("The place search date is invalid.");
+        }
+
+        var time = dailyStart;
+        if (request.Time == "24:00")
+        {
+            try
+            {
+                date = date.AddDays(1);
+                time = TimeOnly.MinValue;
+            }
+            catch (ArgumentOutOfRangeException)
+            {
+                throw InvalidToolRequest("The place search date and time are invalid.");
+            }
+        }
+        else if (request.Time is not null
+            && !TimeOnly.TryParseExact(
+                request.Time,
+                "HH:mm",
+                CultureInfo.InvariantCulture,
+                DateTimeStyles.None,
+                out time))
+        {
+            throw InvalidToolRequest("The place search time is invalid.");
+        }
+
+        try
+        {
+            return new DateTimeOffset(
+                date.ToDateTime(time),
+                TimeSpan.FromHours(7));
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            throw InvalidToolRequest("The place search date and time are invalid.");
+        }
+    }
+
+    private static void ValidatePublishedFilters(
+        McpPlaceSearchRequest request,
+        IReadOnlyList<PlaceCatalogRecord> publicPlaces)
+    {
+        if (request.Type is not null
+            && !publicPlaces.Any(place => place.Category == request.Type))
+        {
+            throw InvalidToolRequest("The requested place type is not currently published.");
+        }
+
+        if (request.District is not null
+            && !publicPlaces.Any(place => place.District == request.District))
+        {
+            throw InvalidToolRequest("The requested district is not currently published.");
+        }
+    }
+
+    private static McpPlaceSummary ToPlaceSummary(PlaceCatalogRecord record)
+        => new(
+            record.SourcePlaceId,
+            record.Name!,
+            record.NameEn,
+            record.Category!,
+            record.CategoryLabel!,
+            record.District!,
+            record.Address!,
+            record.Description!,
+            record.Interests.ToArray(),
+            record.PriceLevel is >= 1 and <= 4 ? record.PriceLevel : null,
+            record.TicketPriceVnd is >= 0 ? record.TicketPriceVnd : null,
+            record.IndoorOutdoor is "indoor" or "outdoor" ? record.IndoorOutdoor : null,
+            record.TypicalDurationMin is > 0 ? record.TypicalDurationMin : null,
+            record.OpeningHours is null ? null : ToMcpOpeningHours(record.OpeningHours),
+            new McpPlanningEligibility(true, []));
+
+    private static Dictionary<string, IReadOnlyList<McpOpeningPeriod>> ToMcpOpeningHours(
+        WeeklyOpeningHours hours)
+    {
+        var dayNames = new (string Name, DayOfWeek Day)[]
+        {
+            ("mon", DayOfWeek.Monday),
+            ("tue", DayOfWeek.Tuesday),
+            ("wed", DayOfWeek.Wednesday),
+            ("thu", DayOfWeek.Thursday),
+            ("fri", DayOfWeek.Friday),
+            ("sat", DayOfWeek.Saturday),
+            ("sun", DayOfWeek.Sunday)
+        };
+        var result = new Dictionary<string, IReadOnlyList<McpOpeningPeriod>>(StringComparer.Ordinal);
+        foreach (var (name, day) in dayNames)
+        {
+            result.Add(
+                name,
+                hours.Days[day]
+                    .OrderBy(period => period.OpensAtMinutes)
+                    .Select(period => new McpOpeningPeriod(
+                        FormatMinutes(period.OpensAtMinutes),
+                        FormatMinutes(period.ClosesAtMinutes)))
+                    .ToArray());
+        }
+
+        return result;
+    }
+
+    private static string FormatMinutes(int minutes)
+        => $"{minutes / 60:00}:{minutes % 60:00}";
+
+    private async Task PersistCandidatePoolAsync(
+        Guid runId,
+        IReadOnlyList<string> placeIds,
+        CancellationToken cancellationToken)
+    {
+        var candidatePool = JsonSerializer.SerializeToElement(placeIds);
+        try
+        {
+            var updated = await dbContext.AgentRuns
+                .Where(run => run.RunId == runId)
+                .ExecuteUpdateAsync(
+                    setters => setters.SetProperty(run => run.CandidatePool, candidatePool),
+                    cancellationToken);
+            if (updated != 1)
+            {
+                throw new McpToolError(
+                    404,
+                    "run-not-found",
+                    "The planning run is unavailable.");
+            }
+        }
+        catch (DbUpdateException)
+        {
+            throw new McpToolError(
+                503,
+                "tool-data-unavailable",
+                "The candidate pool could not be stored.");
+        }
+        catch (DbException)
+        {
+            throw new McpToolError(
+                503,
+                "tool-data-unavailable",
+                "The candidate pool could not be stored.");
+        }
+    }
+
+    private static ConfirmedPlaceSelection ReadConfirmedSelection(AgentRun run)
+    {
+        if (run.ConfirmedSelection is not JsonElement selection
+            || selection.ValueKind == JsonValueKind.Null)
+        {
+            throw new McpToolError(
+                409,
+                "no-confirmed-selection",
+                "The run does not have a confirmed place selection.");
+        }
+
+        if (!HasOnlyProperties(selection, ["selectedPlaceIds", "pinnedPlaceIds"])
+            || !selection.TryGetProperty("selectedPlaceIds", out var selectedElement)
+            || !selection.TryGetProperty("pinnedPlaceIds", out var pinnedElement)
+            || !TryReadStringArray(selectedElement, 1, 12, out var selectedPlaceIds)
+            || !TryReadStringArray(pinnedElement, 0, 12, out var pinnedPlaceIds))
+        {
+            throw InvalidPlanningContext();
+        }
+
+        var candidatePool = run.CandidatePool;
+        if (!TryReadStringArray(candidatePool, 0, 50, out var candidatePlaceIds)
+            || selectedPlaceIds.Distinct(StringComparer.Ordinal).Count() != selectedPlaceIds.Length
+            || pinnedPlaceIds.Distinct(StringComparer.Ordinal).Count() != pinnedPlaceIds.Length
+            || pinnedPlaceIds.Any(placeId => !selectedPlaceIds.Contains(placeId, StringComparer.Ordinal))
+            || selectedPlaceIds.Any(placeId => !candidatePlaceIds.Contains(placeId, StringComparer.Ordinal)))
+        {
+            throw InvalidPlanningContext();
+        }
+
+        return new ConfirmedPlaceSelection(selectedPlaceIds, pinnedPlaceIds);
+    }
+
+    private static bool TryReadStringArray(
+        JsonElement element,
+        int minimumCount,
+        int maximumCount,
+        out string[] values)
+    {
+        values = [];
+        if (element.ValueKind != JsonValueKind.Array
+            || element.GetArrayLength() < minimumCount
+            || element.GetArrayLength() > maximumCount)
+        {
+            return false;
+        }
+
+        var result = new List<string>(element.GetArrayLength());
+        foreach (var item in element.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.String
+                || string.IsNullOrWhiteSpace(item.GetString()))
+            {
+                return false;
+            }
+
+            result.Add(item.GetString()!);
+        }
+
+        values = result.ToArray();
+        return true;
+    }
+
+    private static bool HasOnlyProperties(JsonElement element, IEnumerable<string> allowed)
+    {
+        if (element.ValueKind != JsonValueKind.Object)
+            return false;
+        var properties = element.EnumerateObject().ToArray();
+        return properties.Length == properties.Select(property => property.Name)
+                .Distinct(StringComparer.Ordinal)
+                .Count()
+            && properties.All(property => allowed.Contains(property.Name, StringComparer.Ordinal));
+    }
+
+    private static McpToolError InvalidToolRequest(string detail)
+        => new(400, "invalid-tool-request", detail);
+
+    private static McpToolError InvalidPlanningContext()
+        => new(
+            409,
+            "planning-context-changed",
+            "The run's confirmed selection is no longer valid.");
+
+    private sealed record ConfirmedPlaceSelection(
+        string[] SelectedPlaceIds,
+        string[] PinnedPlaceIds);
 
     public Task<Result<McpTravelResult>> GetTravelTimeAsync(
         Guid runId,
@@ -897,12 +1363,6 @@ public sealed class McpToolService(
             $"https://ai-travel.example/problems/{error.Code}",
             error.Detail,
             error.Code);
-
-    private static Result<T> NotImplemented<T>(string toolName)
-        => Result.Failure<T>(new Error(
-            "https://ai-travel.example/problems/tool-not-implemented",
-            $"The {toolName} tool is not implemented.",
-            "tool-not-implemented"));
 
     private sealed record AliasContext(string Alias, Guid AccountId);
     private sealed record TravelMatrix(

@@ -1,9 +1,8 @@
 # Feature 4 — MCP Tools Implementation Plan
 
-Status: HTTP contract seam and tests for the profile, place-search, and menu
-tools implemented; data handlers pending | Contract target: the three MCP tool
-contracts | Decisions settled
-on 2026-12-12; migration application status unverified.
+Status: profile, place-search, and menu handlers implemented; additive
+candidate-pool/selection migration generated but not applied | Contract target:
+the three MCP tool contracts | Decisions settled on 2026-12-12.
 
 This plan implements exactly three Feature 4 tools behind `POST /mcp/tools`:
 `get_profile`, `search_places`, and `get_menu`. The other four MCP tools and the
@@ -54,8 +53,10 @@ Keep these invariants:
 - Every attempt consumes one call from the run's 12-call budget, including
   malformed arguments and tool errors. Attempt 13 is rejected with `429` and
   executes nothing. Nothing retries automatically.
-- Model-visible data contains no account or group identifier, name, email,
-  session token, catalog price, or budget.
+- Tool results contain no account/group identifiers, names, email, session
+  tokens, or budgets. Monetary fields are limited to the catalog values required
+  by the individual MCP contracts; only `compute_cost` returns calculated
+  totals.
 - Planning eligibility has exactly one definition in this codebase and is shared
   with the Feature 1 places endpoint. A second copy is forbidden.
 - The tools are read/compute only. They never create, mutate, save, or publish a
@@ -68,9 +69,9 @@ Keep these invariants:
 | Area | Observed state | Implementation consequence |
 | --- | --- | --- |
 | MCP endpoint | The shared `/mcp/tools` controller and all seven tool dispatch cases are present. One `IMcpToolService` and `McpToolContracts` define the application boundary; the current infrastructure methods for the three profile, search, and menu tools return explicit `501` responses until their data handlers are implemented. | The HTTP boundary is covered through the shared service with fake implementations. Implement the data handlers in Phase 3. |
-| Planning persistence | `PlanningSession`, `PlanningMember`, and `AgentRun`, their EF configurations, and migrations are now present from the merged baseline. Whether either migration has been applied is not verified. | Reuse the merged entities and verify migration contents/application status before relying on a database. Counters remain persisted per run. |
+| Planning persistence | `PlanningSession`, `PlanningMember`, and `AgentRun` exist. The merged `AgentRun` mapping lacked the schema's search candidate pool and confirmed selection fields; this implementation adds `candidate_pool` and `confirmed_selection` plus an additive migration. Migration application status remains unverified. | Keep the pool of returned place IDs separate from the scored `candidates` proposal. Never apply the new migration without approval. |
 | Catalog read | `IPlaceCatalog.ReadAsync` returns every non-deleted place with menus and photos as `PlaceCatalogRecord`; `EfPlaceCatalog` uses a `RepeatableRead` transaction and `AsSplitQuery`. | `search_places` and `get_menu` can read through this existing boundary. The published catalog is 150 places, so in-memory filtering is deliberate and measurable, not a shortcut that hides a scale problem. |
-| Planning eligibility | `ListPlaces.GetEligibility` is a private method that produces reason codes for missing/invalid hours, missing/invalid ticket price, unknown indoor/outdoor, missing/invalid menu, and planning restriction. `ListPlaces.IsValidOpeningHours` and `IsAvailableDuring` are private too. | Eligibility must be extracted and shared. Copying it into the MCP tool would let the two features disagree about which places are candidates. |
+| Planning eligibility | Eligibility, opening-hours validity, and availability are shared through `PlacePlanningEligibility`; `ListPlaces` and MCP now use the same policy. | Do not add a second eligibility implementation. Keep F1 regression tests passing. |
 | Transport authentication | Users authenticate with a session cookie through `IAuthService`. There is no service-to-service credential, and `appsettings.json` has no `Mcp` section. | Add `Mcp:SecretKey`, a constant-time comparison, and a fail-closed production check. |
 | Error handling | `ApiExceptionHandler` maps unexpected failures to a safe `500`. Controllers derive from `ApiController` and use `HandleFailure(Result)` with `CustomProblemDetails`. JSON rejects unmapped members globally. | Reuse these. Map the MCP error table to explicit results rather than broad catches. |
 | Tests | `AITravelPlanner.ContractTests` uses `WebApplicationFactory`; the existing MCP tests cover the other four tools. Feature 4 profile, search, and menu tools have isolated HTTP tests using fake call accounting and fake handlers. | Keep these HTTP tests independent of database, catalog, model, and network. Catalog eligibility/parity and persistence behavior still need application-level tests with the real handlers and fake catalog. |
@@ -93,7 +94,7 @@ required are already applied.
 | # | Decision | Contract effect | Implementation effect |
 | --- | --- | --- | --- |
 | 1 | Planning eligibility reuses the Feature 1 policy: usable hours, a known nonnegative ticket price, a valid menu with at least one item, a known indoor/outdoor classification, and no planning restriction. No second eligibility logic in F4. | `search_places` section 4 corrected. | Phase 3 extracts one shared `PlacePlanningEligibility`; the parity test is the proof. |
-| 2 | `get_menu` reads the run's **confirmed selection**, not the search result and not the catalog. The candidate pool and the selection are recorded on `agent_runs`. An ineligible confirmed place fails the call explicitly. | `get_menu` now takes `place: "confirmed-selection"` instead of `"all"`, adds `409 no-confirmed-selection`, and returns `422` for a stale selected place. | Phase 2 maps both columns; Phase 3 writes `candidates` and reads `confirmed_selection`. No new column is required because `docs/database/schema.md` already defines both. |
+| 2 | `get_menu` reads the run's **confirmed selection**, not the search result and not the catalog. The raw candidate pool and scored proposal are stored separately from the accepted selection. An ineligible confirmed place fails the call explicitly. | `get_menu` takes `place: "confirmed-selection"`, adds `409 no-confirmed-selection`, and returns `422` for a stale selected place. Search IDs are persisted in `candidate_pool`; confirmation data is read from `confirmed_selection`. |
 | 3 | Create the required tables and review one additive migration. Do not apply it without separate approval. | none | Phase 2, gate before Phase 3. |
 | 4 | Scope stays at the three tools and `/mcp/tools`. `POST /agent/runs` and LangGraph are not implemented. Tests use a fake run context. | none | A real planning run remains impossible end-to-end until run creation exists; this is stated, not worked around. |
 | 5 | Python sends `X-MCP-Secret-Key`; Core reads `Mcp:SecretKey`, Python reads `MCP_SECRET_KEY`. Stored outside source control, never in the browser, fail closed in production. The secret authenticates the service only; Core still resolves the run and checks the owner from stored data. | none | Phase 4 filter plus a production configuration check. |
@@ -110,14 +111,15 @@ Two consequences worth stating plainly:
   argument, because an extra argument costs tool-structure score. The scope stays
   explicit in the value and in the log.
 
-Still needed before Phase 2 is considered reviewed:
+Still needed before Phase 2 is considered complete:
 
-1. Review the planning entities, configurations, model snapshot, and migrations
-   already present in the merged baseline against the schema documents. Do not
-   generate a duplicate migration. Applying any migration still needs separate
-   explicit approval.
+1. Apply no migration without separate explicit approval. The generated
+   `AddMcpCandidatePool` migration has not been applied.
 2. Confirmation of the development source for `Mcp:SecretKey` (user-secrets or
    environment) so no value is written to `appsettings.json`.
+3. Before PlannerAgent integration, reconcile Feature 4 R5's ban on
+   model-visible catalog prices with the MCP contracts' `ticketPriceVnd` and
+   menu-item `priceVnd` result fields.
 
 If a later decision changes a wire behavior, update the contract first, then the
 tests, then the implementation.
@@ -210,83 +212,62 @@ exist.
    - A malformed attempt still consumes a call.
    - The counter is read from `agent_runs`, so a second request cannot reset it.
 
-**Gate:** The Feature 4 HTTP contract tests compile and pass through the controller
-using fake services; they cover transport ordering, envelope/argument validation,
-wire shapes, error mapping, and call accounting. They do not prove catalog
-eligibility, run persistence, or F1 eligibility parity; those require the real
-application handlers and remain a Phase 3 verification gate.
+**Gate:** The Feature 4 HTTP contract tests pass through the controller using
+fake services. They cover transport ordering, envelope/argument validation,
+wire shapes, error mapping, and call accounting, but do not prove database-backed
+handler behavior.
 
 ### Phase 2 — Reconcile merged planning persistence
 
-1. Review the merged `PlanningSession`, `PlanningMember`, and `AgentRun` entities
-   and EF configurations against `docs/database/schema.md`, including owner/group
-   foreign keys, `profile_snapshot`, `candidates`, `confirmed_selection`, and
-   persisted call counters.
-2. Review the merged migrations and model snapshot against
-   `docs/database/feature-diagrams.md`. Do not create a duplicate migration.
-3. Keep migration application status explicitly unverified until checked with
-   the approved database workflow; do not apply migrations without separate
-   approval.
-4. Reuse the existing planning-context model tests and add only focused
-   assertions for schema differences found during review.
+The merged entity/migration baseline did not contain the search candidate pool
+or confirmed selection fields described by the database schema. This
+implementation adds `AgentRun.CandidatePool` and `AgentRun.ConfirmedSelection`,
+updates the model snapshot, and generates the additive
+`AddMcpCandidatePool` migration. The migration is intentionally unapplied.
 
-**Gate:** The merged model and migrations are reviewed against the design and
-model tests pass. No claim is made that any migration has been applied.
+`candidate_pool` is the latest successful search result as a JSON array of
+place IDs. `candidates` remains the scored candidate proposal. The
+`confirmed_selection` JSON object contains `selectedPlaceIds` and
+`pinnedPlaceIds`.
+
+**Gate:** EF model tests pass and the migration contains only these two JSONB
+columns. Database application status remains unverified.
 
 ### Phase 3 — Application layer
 
-1. Add `Application/Mcp/` with:
-   - `McpToolRequest` / `McpToolResult` envelope types.
-   - `McpArgumentReader`, a strict `JsonElement` reader that rejects unknown
-     properties, wrong types, and out-of-range values before any read.
-   - `IMcpRunContextReader` returning the run's owner check, frozen members,
-     daily window, requested dates, and current tool-call count.
-   - One handler per tool: `GetProfileTool`, `SearchPlacesTool`, `GetMenuTool`,
-     each owning its own argument and result DTOs.
-   - `McpToolDispatcher` selecting a handler by `toolName` and rejecting the
-     other four.
-2. Extract Feature 1's eligibility, opening-hours validity, and availability
-   overlap into a shared `Application/Places/PlacePlanningEligibility` type, and
-   make `ListPlaces` call it. This is a pure refactor: `Feature1PlacesHttpContractTests`
-   must pass unchanged, which is the proof that behavior did not move.
-3. Implement `search_places` as in-memory filtering over `IPlaceCatalog`, reusing
-   the shared eligibility and the request's daily start time for the
-   `date`-without-`time` default, and record the returned place IDs in
-   `agent_runs.candidates` as the run's candidate pool.
-4. Implement `get_profile` from `planning_members.profile_snapshot`, and derive
-   `visitedPlaceIds` from check-ins at snapshot time. Read the snapshot only; do
-   not read live account profiles.
+The existing `IMcpToolService`, controller dispatch, call registration, and
+`McpToolService` contain the shared MCP boundary and the four existing tool
+implementations. Keep the three new methods and their related helpers in
+`McpToolService.cs`, following that structure.
+2. Share planning eligibility, menu validity, opening-hours validity, and
+   availability through `Application/Places/PlacePlanningEligibility`; both
+   `ListPlaces` and MCP use this policy.
+3. Filter the public catalog in memory; use the run's daily start time when a
+   date is provided without a time; persist the returned place IDs to
+   `agent_runs.candidate_pool`.
+4. Read `get_profile` data only from `planning_members.profile_snapshot`, never
+   from live account profiles or identity fields.
 5. Implement `get_menu` for a single ID and for `"confirmed-selection"`, reading
    the approved set from `agent_runs.confirmed_selection`, returning complete
    item sets, and failing the whole call with `422` when any selected place is no
    longer plannable.
-6. Increment `agent_runs.tool_calls` atomically **before** tool execution, in the
-   same transaction as the argument validation outcome, so a malformed attempt
-   still consumes a call and a concurrent request cannot exceed 12.
+6. Use the existing atomic `RegisterAttemptAsync` call before dispatch so
+   malformed requests and handler errors still consume a call.
 
-**Gate:** Application tests cover eligibility parity, closed-schema rejection,
-alias handling, pool semantics, and atomic call counting with a fake run store.
+**Gate:** Feature 1 regression tests, focused shared-eligibility tests, model
+mapping tests, and MCP HTTP contract tests pass. Real database-backed handler
+behavior remains unverified until run-context persistence is available in an
+approved test environment.
 
 ### Phase 4 — Web API endpoint and secret authentication
 
-1. Add `McpToolsController` with `[HttpPost("/mcp/tools")]`, request/response DTOs
-   under `src/WebApi/Contracts/Mcp/`, and no business logic.
-2. Add `McpSecretAuthenticationFilter` (or equivalent middleware) that reads
-   `Mcp:SecretKey`, compares with `CryptographicOperations.FixedTimeEquals`, and
-   returns `401` before model binding when missing or wrong. Fail closed in
-   production when the key is not configured.
-3. Bind the envelope with the strict JSON options already registered, so unknown
-   properties are rejected before the dispatcher runs.
-4. Map dispatcher outcomes to the documented statuses and codes: `400`, `401`,
-   `404`, `409`, `422`, `429`, `503`, `500`, with RFC 9457 bodies from
-   `CustomProblemDetails` and `Cache-Control: no-store` on every response.
-5. Log the tool name, validated arguments, outcome, sequence, and duration
-   against the run. Never log the secret, the owner identifier, or member names.
-6. Add `Mcp:SecretKey` to the documented configuration surface without a value,
-   and to the deployment documentation as a required secret.
+The shared `McpToolsController`, secret validation, closed argument parsing,
+dispatch, Problem Details mapping, and `Cache-Control: no-store` behavior are
+already implemented and covered by the MCP HTTP contract tests. No second
+controller or MCP-specific application dispatcher is needed.
 
-**Gate:** All Phase 1 tests pass through the real pipeline, including exact
-status, media type, and no-store assertions.
+**Gate:** The MCP HTTP contract tests pass through the existing pipeline,
+including exact status, media type, and no-store assertions.
 
 ### Phase 5 — PlannerAgent client and evaluation-format tool log
 
@@ -325,8 +306,8 @@ rather than passed.
 
 1. `test(f4): add Feature 4 MCP tool contract coverage` — HTTP contract tests
    with fake run context and catalog; expected red until implementation.
-2. `feat(f4): add planning session and run persistence` — entities, EF
-   configuration, model tests, and one reviewed migration that is not applied.
+2. `feat(f4): add MCP candidate-pool persistence` — JSONB properties, EF
+   configuration, model tests, and the unapplied additive migration.
 3. `refactor(f1): extract shared place planning eligibility` — pure extraction
    proven by unchanged Feature 1 tests.
 4. `feat(f4): implement profile, search, and menu MCP tools` — argument readers,
@@ -348,7 +329,8 @@ changes behavior.
 - [x] Decision 2: `get_menu` reads `agent_runs.confirmed_selection`; the
   `"confirmed-selection"` value, `409 no-confirmed-selection`, and the explicit
   `422` for a stale selected place are in the contract.
-- [ ] Phase 2: the migration is generated, reviewed, and unapplied.
+- [x] Phase 2: the additive candidate-pool/selection migration is generated and
+  reviewed; it remains unapplied.
 - [x] Decision 4: the run-creation boundary is agreed; the tools cannot serve a
   real planning run yet.
 - [ ] Decision 5: `Mcp:SecretKey` is configured, fail-closed, and absent from
