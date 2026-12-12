@@ -90,6 +90,15 @@ resolved by the server from the authorized run.
 
 ## 3. Resources: tool arguments and results
 
+**Three tools have their own contract files.** `get_profile`, `search_places`,
+and `get_menu` are specified in
+[`post-mcp-tools-get-profile.md`](post-mcp-tools-get-profile.md),
+[`post-mcp-tools-search-places.md`](post-mcp-tools-search-places.md), and
+[`post-mcp-tools-get-menu.md`](post-mcp-tools-get-menu.md). Those files are
+normative for those three tools and replace the three subsections below, which
+are retained only as history. `get_travel_time`, `get_weather`, `compute_cost`,
+and `validate_plan` remain governed by this document.
+
 ### `get_profile`
 
 Arguments:

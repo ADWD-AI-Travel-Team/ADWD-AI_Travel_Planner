@@ -1262,3 +1262,73 @@
 - **Evidence:** `docs/contract/feature-4/post-mcp-tools.md` and
   `docs/Specs/feature-4-agent-through-seven-tools.md`.
 - **Led to rules-file line:** none.
+
+## 2026-12-12 — Split the three Graph 1 MCP tool contracts
+
+- **Tool / model:** Claude / Cursor Agent mode.
+- **Part of the work:** Feature 4 MCP tool contracts for the three Graph 1
+  candidate-discovery tools, extracted from the shared endpoint contract.
+- **Task given:** Write three separate contract files under
+  `docs/contract/feature-4` for `get_profile`, `search_places`, and `get_menu`
+  instead of editing `post-mcp-tools.md`; record the decisions and amendments at
+  the end of each file; add three Vietnamese translations under
+  `knowledge/contract/feature-4`; then record this log entry and name the
+  commit.
+- **Sources read:** `docs/contract/feature-4/post-mcp-tools.md`,
+  `docs/Specs/feature-4-agent-through-seven-tools.md`,
+  `docs/ai-travel-planner-langgraph-flow.md`,
+  `docs/contract/feature-1/get-place-detail-placeId.md` and `get-places.md`,
+  `docs/database/schema.md` (`planning_sessions`, `planning_members`,
+  `agent_runs`), `knowledge/travel-eval/eval.mjs` and its `README.md` (the
+  tool-log structure table and the 80% correct-structure target),
+  `atp-data-export/places.json`, and the existing entry format in this log.
+- **Human decision recorded:** Three decisions were settled before writing.
+  (1) Tool arguments adopt the evaluation's tool-log vocabulary — `place`,
+  `type`, `setting`, `date`, `time` — instead of the catalog vocabulary
+  `placeId`, `category`, `indoorOutdoor`, and `openDuring`. (2) Run identity is
+  resolved through the already designed chain `agent_runs.run_id ->
+  agent_runs.planning_session_id -> planning_sessions.planning_session_id ->
+  planning_sessions.owner_account_id`, so no new table is designed for run
+  ownership. (3) The candidate count stays 8–12 and menus are fetched in one
+  pooled call instead of one call per place.
+- **What the assistant produced:** Three normative per-tool contracts, each with
+  purpose, closed arguments, result schema, eligibility or completeness rules, a
+  full error table, list ordering, call accounting and log format, retries,
+  versions, and a dated decisions-and-amendments section.
+  `get_profile` takes a required `member` string where `"group"` returns the
+  whole frozen member set read from `planning_members.profile_snapshot`.
+  `search_places` accepts only `type`, `district`, `setting`, `priceLevel`,
+  `date`, and `time`, returns up to 50 eligible matches sorted by place ID, and
+  drops `openDuring`, `pageSize`, and `cursor`. `get_menu` takes `place`, accepts
+  the reserved value `"all"` to return the whole candidate pool in one call, and
+  always answers with a `places` array.
+- **Changed:** Added
+  `docs/contract/feature-4/post-mcp-tools-get-profile.md`,
+  `post-mcp-tools-search-places.md`, and `post-mcp-tools-get-menu.md`, plus the
+  Vietnamese mirrors `knowledge/contract/feature-4/post-mcp-tools-get-profile.vi.md`,
+  `post-mcp-tools-search-places.vi.md`, and `post-mcp-tools-get-menu.vi.md`. Added
+  a scope note at the top of section 3 in `post-mcp-tools.md` pointing those
+  three tools at their new files and marking the old subsections as history. The
+  four remaining tools in that document were not rewritten. Introduced one new
+  stable error code, `409 no-candidate-pool`, used only by `get_menu`.
+- **Rejected:** No catalog vocabulary was kept in the three argument schemas. No
+  pagination, page size, or cursor was retained for `search_places`. No
+  per-place `get_menu` call pattern was specified. No new persistence table was
+  designed for run ownership. No member name, email, account or group
+  identifier, price, or secret was placed in a model-visible surface or a log
+  example.
+- **Not changed:** No endpoint, MCP controller, EF entity, migration, planner
+  graph, Python client, or test was written. `PlanningSession`,
+  `PlanningMember`, and `AgentRun` remain unimplemented, so the `runId` ownership
+  check required by the contracts cannot run yet.
+- **Validation:** Checked that the three English contracts and three Vietnamese
+  mirrors exist, that the mirror section counts match their English sources, and
+  that every relative Markdown link in the six new files resolves to an existing
+  file. `grep` found no trailing whitespace in the six files and
+  `git diff --check` passed. Documentation only: no build, lint, test, migration,
+  or database operation was run.
+- **Evidence:** The three English contracts and three Vietnamese mirrors listed
+  above, `docs/contract/feature-4/post-mcp-tools.md` section 3, the tool-log
+  structure table in `knowledge/travel-eval/README.md`, and the F4 persistence
+  design in `docs/database/schema.md`.
+- **Led to rules-file line:** none.
