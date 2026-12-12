@@ -20,9 +20,17 @@ The MCP adapter implements R1-R5 from
 - **R4:** orchestration has a shared 12-call limit, 2-repair limit, and 90-second
   active-time limit. This endpoint records every attempt and rejects call 13.
 - **R5:** model/provider credentials and trusted identity/budget context remain
-  on the backend. Tool arguments contain no account/group/member/price/budget
-  identity; model-visible context contains only the trip request and permitted
-  place/interest context.
+  on the backend. The model context is limited to the trip request and permitted
+  place/interest context. Tool arguments contain no account/group/member
+  identity, monetary values, or budget values; `priceLevel` is the one
+  categorical price filter.
+
+**Open contract/spec conflict:** the tool response contracts below include
+`ticketPriceVnd` and `priceVnd`, while the Feature 4 R5 privacy text says
+catalog/menu prices are not model-visible. Consolidating the contracts does not
+resolve that product/spec decision. Keep the current tool response fields
+documented here, but resolve whether they may be passed to PlannerAgent before
+integrating the model.
 
 ### Purpose, access, and identity
 
@@ -67,49 +75,55 @@ its server-resolved owner/context before every tool call.
 
 ```json
 {
-  "runId": "opaque-run-id",
-  "toolName": "get_travel_time",
+  "runId": "11111111-1111-1111-1111-111111111111",
+  "toolName": "get_profile",
   "arguments": {
-    "fromPlaceIds": ["p001", "p002"],
-    "toPlaceIds": ["p002", "p003"]
+    "member": "group"
   }
 }
 ```
 
 | Property | Type | Requirement |
 | --- | --- | --- |
-| `runId` | string | Required opaque run identifier added by trusted orchestration. |
+| `runId` | string | Required server-issued run ID in canonical GUID `D` format, added by trusted orchestration. |
 | `toolName` | string | Required; exactly one supported function name. |
 | `arguments` | object | Required; closed schema determined by `toolName`. |
 
-Tool arguments must not contain `runId`, account or group IDs, member IDs,
-budgets, prices, calculated costs, credentials, or client-supplied reference
-data. Member allocations use only run-scoped aliases such as `traveler-1`.
+Tool arguments must not contain `runId`, account/group/member IDs, monetary
+values, budget amounts, calculated costs, credentials, or client-supplied
+reference data. `search_places.priceLevel` is a categorical filter, not a
+monetary value. Member allocations use only run-scoped aliases such as
+`traveler-1`.
 Group, membership, budget, catalog, matrix, weather, and owner context are
 resolved by the server from the authorized run.
 
 ## 3. Resources: tool arguments and results
 
-**Three tools have their own contract files.** `get_profile`, `search_places`,
-and `get_menu` are specified in
-[`post-mcp-tools-get-profile.md`](post-mcp-tools-get-profile.md),
-[`post-mcp-tools-search-places.md`](post-mcp-tools-search-places.md), and
-[`post-mcp-tools-get-menu.md`](post-mcp-tools-get-menu.md). Those files are
-normative for those three tools and replace the three subsections below, which
-are retained only as history. `get_travel_time`, `get_weather`, `compute_cost`,
-and `validate_plan` remain governed by this document.
+This document is the single normative contract for all seven tools and the
+shared `/mcp/tools` endpoint. The tool-specific argument/result rules are
+defined here alongside the endpoint-wide envelope, authentication, call
+accounting, and error mapping.
 
 ### `get_profile`
 
-Arguments:
+Return the planning run's frozen member hints for candidate scoring. The
+member set and profile values come from the planning-session snapshot; a live
+profile edit does not change an in-flight run.
+
+Arguments (closed object):
 
 ```json
-{}
+{ "member": "group" }
 ```
 
-The server reads current member profiles from the authorized run's
-server-resolved group context. Model arguments cannot select members, users, or
-a group.
+| Property | Type | Requirement |
+| --- | --- | --- |
+| `member` | string | Required. Exactly `"group"` or an exact run-scoped traveler alias such as `"traveler-1"`. |
+
+`"group"` returns the full run member set in stable alias order with one tool
+call. An exact alias returns only that member. Unknown properties, including
+identity fields such as `accountId`, `groupId`, `memberId`, `name`, and `email`,
+are rejected.
 
 Result:
 
@@ -125,47 +139,61 @@ Result:
 }
 ```
 
-Each member has a run-scoped `travelerAlias`, their saved ordered interests,
-and visited public place identifiers. Do not return names, display names,
-emails, account/member IDs, or unrelated profile properties. Empty interests
-and visited-place arrays are valid.
+| Property | Type | Rule |
+| --- | --- | --- |
+| `members` | array | Nonempty for a valid run; one entry per selected member. |
+| `members[].travelerAlias` | string | Run-scoped alias, stable for the run. |
+| `members[].interests` | string array | Saved order; empty is valid. |
+| `members[].visitedPlaceIds` | string array | Public place IDs; duplicates removed and order has no meaning. Empty is valid. |
+
+The server reads `planning_members.profile_snapshot`, not live profile tables.
+The snapshot must contain string arrays `interests` and `visitedPlaceIds`.
+Never return real names, display names, email addresses, account IDs, member
+IDs, group IDs, avatars, or unrelated profile properties. `visitedPlaceIds` is
+a scoring/variety hint; it does not remove a place from eligibility.
+
+An unknown alias returns `422 tool-data-not-found`, never a fallback to the
+whole group. An unavailable or malformed frozen snapshot returns
+`503 tool-data-unavailable`.
 
 ### `search_places`
 
-Arguments contain optional exact catalog filters and bounded cursor pagination:
+Return eligible HCMC place summaries matching optional exact catalog filters.
+Results are candidates, not authorization to schedule or Save a place. The
+argument object is closed and all supplied filters combine with AND.
 
 ```json
 {
-  "category": "museum",
+  "type": "museum",
   "district": "Quận 3",
+  "setting": "indoor",
   "priceLevel": 2,
-  "indoorOutdoor": "indoor",
-  "openDuring": {
-    "start": "2026-12-20T08:00:00+07:00",
-    "end": "2026-12-20T12:00:00+07:00"
-  },
-  "pageSize": 10,
-  "cursor": null
+  "date": "2026-12-20",
+  "time": "08:00"
 }
 ```
 
-`category` and `district`, when present, must exactly match currently published
-catalog values. `priceLevel` is an integer from 1 to 4.
-`indoorOutdoor`, when present, must be exactly `"indoor"` or `"outdoor"` and
-filters results to places with that exact planning classification. Omitting it
-does not restrict the result to indoor or outdoor places. `openDuring` is either
-absent or has both local `start` and `end` timestamps with the
-`Asia/Ho_Chi_Minh` offset; `end` must be later than `start`. Its half-open
-window matches any positive overlap with valid opening hours; it does not
-assert that a future scheduled stop is continuously open. All supplied filters
-combine with AND. Only currently active, published, planning-eligible HCMC
-places are returned. Eligibility is checked against usable hours, required
-admission/menu data, and known indoor/outdoor classification.
+| Property | Type | Requirement |
+| --- | --- | --- |
+| `type` | string | Optional exact currently published catalog category code, e.g. `museum` or `cafe`. |
+| `district` | string | Optional exact currently published district label. |
+| `setting` | string | Optional; exactly `"indoor"` or `"outdoor"`. |
+| `priceLevel` | integer | Optional; from 1 through 4. |
+| `date` | string | Optional local date in exact `yyyy-MM-dd` format. |
+| `time` | string | Optional local `HH:mm`, or `"24:00"`; requires `date`. |
 
-`pageSize` is an integer from 1 to 50 and defaults to 10. `cursor` is an opaque
-server-issued continuation token; omit it or send `null` for the first page.
-The response's `nextCursor` is `null` when no further page exists. At most 50
-places are returned per call.
+An unpublished `type` or `district` returns `400 invalid-tool-request`, not an
+empty result. `setting` filters by the exact classification; omitting it does
+not add a setting restriction. `time` without `date` is invalid. `date` without
+`time` uses the run's configured `dailyStart`. Date/time filtering asks whether
+the place is open at one local instant; it does not guarantee a later scheduled
+stop is continuously open. The server resolves this in `Asia/Ho_Chi_Minh`
+(UTC+07:00). The pair filters results; it does not alter eligibility.
+
+Only active, published, non-deleted HCMC places passing the shared Feature 1
+planning-eligibility policy are returned: usable opening hours, known
+nonnegative ticket price, at least one valid linked menu/ticket item, known
+indoor/outdoor classification, and no planning restriction.
 
 Result:
 
@@ -188,70 +216,104 @@ Result:
       "typicalDurationMin": 120,
       "openingHours": {
         "mon": [{"opensAt": "07:30", "closesAt": "17:30"}],
-        "tue": [{"opensAt": "07:30", "closesAt": "17:30"}],
-        "wed": [{"opensAt": "07:30", "closesAt": "17:30"}],
-        "thu": [{"opensAt": "07:30", "closesAt": "17:30"}],
-        "fri": [{"opensAt": "07:30", "closesAt": "17:30"}],
-        "sat": [{"opensAt": "07:30", "closesAt": "17:30"}],
-        "sun": [{"opensAt": "07:30", "closesAt": "17:30"}]
+        "tue": [],
+        "wed": [],
+        "thu": [],
+        "fri": [],
+        "sat": [],
+        "sun": []
       },
       "planningEligibility": {
         "eligible": true,
         "reasons": []
       }
     }
-  ],
-  "nextCursor": null
+  ]
 }
 ```
 
-`items` is always present and may be empty. `openingHours` contains verified
-weekly opening intervals. `priceLevel` and `typicalDurationMin` may be `null`;
-ticket/admission price and the complete valid linked menu/ticket set are
-checked for eligibility. The returned place summary does not contain menu
-items; call `get_menu` to retrieve selectable items. A cursor traverses a stable
-source-place-ID ascending order. Search results are candidates, not
-authorization to schedule or Save a place.
+| Property | Type | Rule |
+| --- | --- | --- |
+| `items` | array | Always present; may be empty when no eligible places match. |
+| `items[].placeId` | string | Stable source place ID, not a database UUID. |
+| `items[].name`, `category`, `categoryLabel`, `district`, `address`, `description` | string | Public catalog summary fields. |
+| `items[].nameEn` | string or null | English name if supplied. |
+| `items[].interests` | string array | Catalog tags, not member profile interests. |
+| `items[].priceLevel` | integer or null | Catalog level from 1 to 4 when known. |
+| `items[].ticketPriceVnd` | integer | Ticket/admission price from catalog; known and nonnegative for every returned eligible place. |
+| `items[].indoorOutdoor` | string | Exactly `"indoor"` or `"outdoor"` for every returned eligible place. |
+| `items[].typicalDurationMin` | integer or null | Usual visit duration when known. |
+| `items[].openingHours` | object | Weekly `mon`–`sun` arrays of `{opensAt, closesAt}`. Returned eligible places have usable hours; overnight closing may reach `26:00`. |
+| `items[].planningEligibility` | object | `{ "eligible": true, "reasons": [] }` for every returned place. |
+
+`items` is sorted by stable place ID ascending and contains at most 50 places.
+There is no pagination, `pageSize`, `cursor`, or `nextCursor`. Menu items are
+not included; use `get_menu` for those.
 
 ### `get_menu`
 
-Arguments:
+Return the complete checked menu/ticket set for one confirmed place or for the
+whole run's confirmed selection in one call. The argument object is closed.
 
 ```json
-{
-  "placeId": "p001"
-}
+{ "place": "p001" }
 ```
 
-`placeId` is a stable public place identifier present in this run's eligible
-search results. The server rechecks that the place is currently active,
-published, and planning-eligible before returning its complete source-linked
-menu/ticket set.
+```json
+{ "place": "confirmed-selection" }
+```
+
+| Property | Type | Requirement |
+| --- | --- | --- |
+| `place` | string | Required. A stable source place ID in this run's confirmed selection, or the reserved value `"confirmed-selection"`. |
+
+The reserved value reads `agent_runs.confirmed_selection`, not all search
+results and not the full catalog. A single ID must also belong to the run's
+confirmed selection. The reserved value returns all confirmed places in one
+tool call.
 
 Result:
 
 ```json
 {
-  "placeId": "p001",
-  "items": [
+  "places": [
     {
-      "itemId": "p001-m1",
-      "name": "Vé thông thường (người lớn)",
-      "kind": "ticket",
-      "priceVnd": 60000
+      "placeId": "p001",
+      "items": [
+        {
+          "itemId": "p001-m1",
+          "name": "Vé thông thường (người lớn)",
+          "kind": "ticket",
+          "priceVnd": 60000
+        }
+      ]
     }
   ]
 }
 ```
 
-Each item has a stable source item ID, display name, kind (`ticket`, `food`,
-`drink`, or `service`), and a nonnegative integer VND unit price. Return the
-complete supplied valid set without inventing, padding, truncating, or silently
-dropping invalid entries. Planning eligibility requires at least one valid
-linked item. For restaurants, cafes, bars, and malls, return the PO-supplied
-3–8 items; attractions may have one valid item, including a zero-priced entry.
-Do not pad or truncate a supplied set to meet a count. Unknown, inactive,
-unpublished, or ineligible places return an explicit tool error.
+`places` is always an array, even for one place. Every item has a stable source
+`itemId`, display `name`, `kind` (`ticket`, `food`, `drink`, or `service`), and
+nonnegative integer VND unit `priceVnd`. Return the complete supplied valid
+set; never invent, pad, truncate, or silently drop entries. Attractions may
+have one valid item, including a zero-priced entry. The supplied 3–8 item
+expectation for restaurants/cafes/bars/malls is a catalog-content expectation,
+not a reason to synthesize missing items. A ticket is one of the menu items;
+do not add `ticketPriceVnd` on top of a ticket item.
+
+Before returning, the server rechecks every confirmed place against the current
+public catalog and shared eligibility policy. If any selected place is missing
+or ineligible, the whole request fails with `422 tool-data-not-found`; never
+return a partial `places` array. The list is ordered by place ID ascending and
+items are ordered by source item ID ascending.
+
+`confirmed_selection` must contain 1–12 distinct `selectedPlaceIds` and
+0–12 distinct `pinnedPlaceIds`; every pinned ID must be selected and every
+selected ID must occur in the run's `candidate_pool`. Unknown properties or an
+invalid selection object are rejected as invalid planning context. Requesting
+`"confirmed-selection"` before confirmation returns `409
+no-confirmed-selection`; a single place outside the selection returns
+`422 tool-data-not-found`.
 
 ### `get_travel_time`
 
@@ -453,6 +515,8 @@ not save or share a draft.
 - Query: none.
 - Body: one request envelope from section 2; `toolName` selects exactly one
   tool and `arguments` must match that tool's closed schema in section 3.
+- `runId` is a server-issued canonical GUID in `D` format; it is orchestration
+  metadata, not a tool argument.
 
 #### Processing
 
@@ -527,10 +591,10 @@ identifiers. The `status` property matches the HTTP status.
 | Status | Code | Condition |
 | ---: | --- | --- |
 | `400` | `invalid-tool-request` | Malformed envelope, unsupported `toolName`, unknown field, or invalid argument shape/value. |
-| `401` | `unauthenticated` | Missing, malformed, expired, unknown, or mismatched `X-MCP-Secret-Key`, or no valid trusted orchestration context. |
+| `401` | `unauthenticated` | Missing, malformed, or mismatched `X-MCP-Secret-Key`, or no valid trusted orchestration context. |
 | `404` | `run-not-found` | Run is absent or not owned by the authenticated caller; do not disclose which case occurred. |
-| `409` | `planning-context-changed` | The run's bound membership context is no longer valid. |
-| `422` | `tool-data-not-found` | A required referenced record, eligible menu, or exact matrix pair is missing; return no fabricated result. |
+| `409` | `planning-context-changed` or `no-confirmed-selection` | The run's bound membership context is no longer valid, or `get_menu` requests `"confirmed-selection"` before confirmation. |
+| `422` | `tool-data-not-found` | A requested alias, place, confirmed-selection member, eligible menu, or exact matrix pair is missing or invalid; return no fabricated or partial result. |
 | `429` | `tool-call-limit-reached` | This attempt would exceed the 12-call per-run limit. |
 | `503` | `tool-data-unavailable` | An authoritative profile, catalog/menu, matrix, weather, or holiday source is unavailable. |
 | `500` | `internal-error` | Unexpected server failure; return only a safe generic detail. |
@@ -545,11 +609,12 @@ weather source is `503`.
 
 `get_profile.members` follows the run's stable alias order;
 `get_profile.interests` preserves each member's saved order. The order of
-`visitedPlaceIds` has no semantic meaning. `search_places.items` is sorted by
-stable source place ID in ascending order and uses `nextCursor` for pagination;
-an available search with no matches returns `200` and an empty `items` array.
-`get_menu.items` follows source order/ID and is complete for the eligible
-place. `get_weather.days` is ordered by requested local date, and each
+`visitedPlaceIds` has no semantic meaning and duplicates are removed.
+`search_places.items` is sorted by stable source place ID in ascending order,
+has no pagination, and an available search with no matches returns `200` and an
+empty `items` array. `get_menu.places` is sorted by place ID and each complete
+`items` array is sorted by source item ID. `get_weather.days` is ordered by
+requested local date, and each
 `rainProbabilityPercent` array is ordered from local hour 00:00 to 23:00;
 `get_weather.publicHolidays` by date. `compute_cost.members` follows the run's
 stable member-alias order. `validate_plan.violations` is ordered by rule (`V1`
@@ -558,8 +623,9 @@ through `V5`) and then schedule order.
 An empty `interests`, `visitedPlaceIds`, search `items`, or
 `validate_plan.violations` array is valid. An empty weather `days` array or an incomplete 24-value day means forecast
 intervals are unavailable and cannot make an outdoor stop pass V5.
-For a valid run, `get_profile.members` is nonempty; `get_menu.items` is
-nonempty for an eligible place.
+For a valid run, `get_profile.members` is nonempty. A valid confirmed selection
+contains 1–12 distinct places, and each returned `get_menu.places[].items`
+array is nonempty for an eligible place.
 
 #### Retries
 
@@ -610,7 +676,7 @@ unknown request properties continue to be rejected. Renaming or removing a
 tool/property, changing a property's type or meaning, changing requiredness,
 or changing ordering semantics requires a separately reviewed new version.
 
-## 7. Open decisions before implementation
+## 7. Open decisions before PlannerAgent integration
 
 - Confirm the weather provider's exact timestamp, coverage, and holiday fields
   before mapping them to the proposed result schema.
@@ -621,3 +687,8 @@ or changing ordering semantics requires a separately reviewed new version.
   secret configuration, not in source control or `.env` files committed to the
   repository. Confirm TLS and network isolation so only the PlannerAgent service
   can reach `/mcp/tools`; document the secret rotation procedure.
+- Resolve the R5 conflict recorded in section 1: the current place/menu result
+  schemas include `ticketPriceVnd` and `priceVnd`, while the Feature 4
+  specification prohibits model-visible catalog/menu prices. Decide whether
+  those tool results may be passed to PlannerAgent or must be redacted before
+  the model sees them.

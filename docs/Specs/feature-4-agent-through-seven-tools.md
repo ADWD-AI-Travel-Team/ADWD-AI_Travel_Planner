@@ -214,18 +214,12 @@ Run status values are `collecting_candidates`, `awaiting_candidate_confirmation`
 
 Every tool is a backend JSON function with its own closed input schema. `runId` and the authenticated context are attached by the orchestrator and are not model-supplied arguments.
 
-The draft HTTP adapter exposing `get_travel_time`, `get_weather`,
-`compute_cost`, and `validate_plan` through one `POST /mcp/tools` endpoint is
-specified in
-[`docs/contract/feature-4/post-mcp-tools.md`](../contract/feature-4/post-mcp-tools.md).
-
-`get_profile`, `search_places`, and `get_menu` are specified in their own
-normative contract files:
-[`post-mcp-tools-get-profile.md`](../contract/feature-4/post-mcp-tools-get-profile.md),
-[`post-mcp-tools-search-places.md`](../contract/feature-4/post-mcp-tools-search-places.md),
-and [`post-mcp-tools-get-menu.md`](../contract/feature-4/post-mcp-tools-get-menu.md).
-The table below summarizes all seven tools; where a row for those three tools
-differs from its contract file, the contract file is normative.
+All seven tools and their shared `POST /mcp/tools` envelope are specified in
+the single normative
+[`post-mcp-tools.md`](../contract/feature-4/post-mcp-tools.md) contract. The
+table below summarizes those contracts; the shared contract is the source of
+truth for each tool's exact arguments, results, errors, ordering, and call
+accounting.
 
 | Tool | Model-supplied arguments | Result and rules |
 | --- | --- | --- |
