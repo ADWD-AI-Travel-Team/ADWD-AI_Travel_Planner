@@ -1,58 +1,165 @@
-# Graph 1 internal operations - working contract
+# Graph 1 internal operations - target contract
 
-Status: **draft**. These operations are a target design, not implemented
-endpoints. Request/response schemas, service authentication headers, capability
-format, error mappings and counter/time accounting must be completed and
-reviewed before dependent contract tests or implementation.
+These are approved target behaviors, not implemented endpoints. The wire
+details explicitly described below can be used for focused contract tests.
+Remaining details identified below must be resolved before tests or
+implementation depend on them.
 
 The base path is `/internal/agent/runs/{runId}`. These are service-to-service
-operations and are not additional model-callable MCP tools.
+operations, not additional model-callable MCP tools. Requests use TLS and JSON;
+request objects are closed and responses use `Cache-Control: no-store`.
 
-| Method and suffix | Approved responsibility |
-| --- | --- |
-| `POST /claims` | Accept `commandId`; verify the pending command and atomically issue a lease, fencing token and time-limited run capability. |
-| `POST /lease-renewals` | Renew a valid lease/capability without resetting run counters. |
-| `GET /context` | Return the minimum run dates and daily window; member profile hints remain in `get_profile`. |
-| `POST /proposal` | Accept the model proposal; Core independently validates and persists it and returns a Core-generated UUID `proposalVersion`. |
-| `POST /candidate-completions` | Accept `proposalVersion`; Core validates context and trusted staging and atomically commits snapshots and ready state. Worker-supplied menu/price values are not authoritative. |
-| `POST /failures` | Record an allowed safe failure code when the worker still has a valid lease. |
+## Authentication and lease
 
-The initial claim requires authenticated worker role and a valid pending
-command, not a pre-existing run capability. Command ID is not a secret or
-proof of message delivery. All other operations require service authentication
-and a run-scoped capability; writes also require the current lease and fencing
-token. Core resolves owner/group from trusted data and checks authorization and
-membership; it does not trust worker-supplied identity. Capability material
-must not enter broker messages, prompts, logs or browser responses.
+Use `X-MCP-Secret-Key` with a dedicated credential authorized for the worker
+role. The existing MCP secret alone is not evidence that role separation has
+been implemented. An authenticated worker may claim a pending command without
+a run capability; knowing a command ID is neither a secret nor proof that the
+worker received the message from RabbitMQ.
 
-Core stages trusted menu and catalog data during the single `get_menu` call,
-associated with the run, proposal and lease. A completion must match that
-staging and must fail if relevant catalog data has changed. No second
-`get_menu` call or worker-provided prices may substitute for staging.
+All other operations require the service credential and `X-Run-Capability`.
+Writes, including lease renewal and counter reservations, additionally require
+`X-Lease-Id` and `X-Fencing-Token`. Core resolves the owner and group from
+trusted storage and checks the run, capability, context, current lease and
+fence as appropriate. A capability for one run or lease cannot authorize
+another. The capability is not a replacement for user authorization.
+
+The capability is a cryptographically strong opaque token; Core stores only its
+hash and binds it to the run and lease. Its server-side validity does not
+outlive the lease. Renewing a valid lease extends the same capability's
+server-side validity without rotating the token. Neither service credentials
+nor capability headers or token-bearing response bodies may enter logs, traces,
+prompts, broker messages or browser responses.
+
+### Claim and renewal
+
+`POST /claims` accepts the closed body `{"commandId": "<uuid>"}`. Core
+validates the pending command and context and atomically issues one lease,
+fencing token and capability. Success is `200` with:
+
+```json
+{
+  "leaseId": "00000000-0000-4000-8000-000000000001",
+  "fencingToken": "1",
+  "expiresAt": "2026-12-20T09:00:30Z",
+  "capability": "<opaque-token>"
+}
+```
+
+`leaseId` is a UUID, `fencingToken` is a positive integer represented as a
+string, and `expiresAt` is UTC. The initial lease lasts 30 seconds; heartbeat
+approximately every 10 seconds, including while awaiting the model. The Core
+database clock decides whether the lease remains valid.
+
+`POST /lease-renewals` accepts `{}` and on success returns `200` with
+`{"expiresAt": "<UTC timestamp>"}`. It requires the capability, current lease
+and fencing token. An expired or revoked lease cannot be renewed, and renewal
+does not reset limits. A stale worker cannot commit even if a previously sent
+provider request later finishes. On expired claimed-worker lease, recovery
+fails the run with `worker-interrupted` rather than rerunning the graph.
+
+## Operations and payloads
+
+| Method and suffix | Request | Successful response and effect |
+| --- | --- | --- |
+| `GET /context` | No body | `200`, closed object containing `dates` and `dailyWindow` from the run snapshot. Member hints remain in `get_profile`. |
+| `POST /proposal` | The closed model proposal itself, containing `candidates` and `dayFramework`. | Core independently validates and persists it; `200` with `{"proposalVersion": "<uuid>"}`. |
+| `POST /candidate-completions` | `{"proposalVersion": "<uuid>"}` | Core checks trusted staging and commits both snapshots and ready state atomically; `200` with `{"status": "awaiting_candidate_confirmation"}`. |
+| `POST /failures` | `{"code": "<allowed-code>"}` | Record an allowed safe failure code appropriate to the phase, under the current lease. Do not accept raw exceptions, prompts or profiles. |
+| Repair reservation operation | An `attemptId` UUID generated by the worker before calling the provider. | Core atomically reserves a repair round; wire path and success response remain to be specified. |
+
+`proposalVersion` identifies a particular stored proposal, not its schema
+version. Schema version is separate Core-managed metadata and is not added to
+the closed model proposal. A completion cannot substitute worker-supplied
+menu, prices or catalog values for Core's staged data. Core checks that the
+proposal, staging, owner, member set, lease and fence still match and that
+relevant catalog data has not changed. A relevant change fails the run with
+`candidate-catalog-changed`; there is no second `get_menu` call.
+
+The `POST /failures` success response and exact phase-specific allowlist, and
+the repair reservation path and wire response, are not selected here. Do not
+invent them in dependent contract tests.
+
+## Internal errors and duplicates
+
+Use safe `application/problem+json` with `type`, `title`, `status`, `detail`,
+`instance`, and `code`; the HTTP and body status agree. The public MCP-style
+problem URI convention uses the `.example` placeholder. Internal errors must
+not expose credentials, capability, raw output, profile or exception details.
+An internal `401` includes an authentication challenge appropriate to the
+actual service authentication scheme.
+
+| HTTP | Code | Condition |
+| --- | --- | --- |
+| `400` | `invalid-internal-request` | Invalid JSON, header or body format. |
+| `401` | `service-unauthenticated` | Invalid worker credential. |
+| `403` | `run-capability-invalid` | Missing, invalid or revoked capability. |
+| `404` | `internal-run-not-found` | Run or command not found for an authorized caller. |
+| `409` | `command-not-claimable` | Command already claimed, terminal or past its deadline. |
+| `409` | `lease-not-current` | Lease expired or fencing token is stale. |
+| `409` | `proposal-not-current` | Proposal or staging version no longer matches. |
+| `422` | `invalid-candidate-proposal` | Proposal violates schema, limits or references. |
+| `500` | `internal-error` | Unexpected internal or storage failure. |
+| `503` | `internal-dependency-unavailable` | A known dependency is unavailable. |
+
+Unexpected storage failures use a safe `500`, not a success-shaped response.
+Mapping to public errors depends on phase: for example, one invalid proposal
+does not become `candidate-repair-limit` until the available repairs are
+exhausted. Do not expose run existence or context to an unauthenticated caller.
+When a recognizable capability is bound to an expired lease, the stale-lease
+condition is `409 lease-not-current`; missing, invalid or revoked capability
+is `403`. Exact precedence for other simultaneous errors remains open.
+
+A duplicate command cannot obtain a second active lease. If the run is already
+terminal, a service-authenticated worker must be able to obtain enough safe,
+durable outcome information to ACK without running the graph again. The exact
+claim response extension that distinguishes this case remains to be specified.
+When an authorized caller with a still-valid capability, lease and fence repeats
+completion for the same already-committed proposal, return the same success
+without writing snapshots again. An expired or stale lease never gets to write;
+redelivery after expiry must use the safe terminal outcome instead. Test the
+commit/expiry and duplicate-delivery races.
+
+## Reservations and active time
 
 Core atomically reserves up to 12 tool-call slots per run after service/run
-authorization and before argument validation or execution; malformed
-authorized calls consume a slot. Once the limit is reached, reject and audit
-further attempts without incrementing the reserved counter beyond 12.
-Unauthorized requests do not change counters.
+authorization and before argument validation or execution. Malformed authorized
+calls consume a slot. Once the limit is reached, reject and audit further
+attempts without incrementing the reserved counter beyond 12. Unauthorized
+requests do not change counters.
 
-Core also reserves each repair round before the model repair call. The initial
-generation is not a repair; a reserved round remains consumed on provider
-failure or worker crash. At most two rounds are available across the run.
-Reservations require appropriate current lease/fencing and must be atomic;
-retries and duplicate messages must not reset counters. The repair-reservation
-wire operation remains to be specified.
+Core reserves each repair before its provider call, with at most two rounds
+across the run; initial generation is not a repair. A unique
+`(runId, attemptId)` identifies each worker-generated attempt UUID. First
+reservation increments atomically; repeating that attempt returns the existing
+reservation without another increment. A reservation remains consumed if the
+provider fails or the worker crashes. It does not authorize another model
+call: no automatic provider retry, and crash recovery fails closed. Network
+failure cannot prove whether the provider received a call; exactly-once
+external model execution is not guaranteed.
 
-The 90-second active budget includes Core/worker run processing, validation,
-persistence, tool calls, provider wait and repair. It excludes time waiting in
-outbox/queue, for user confirmation, and for client GET/replay. Record active
-segments durably and accumulate without double-counting overlaps. Core must
-enforce the remaining budget before work starts and prevent results completing
-after the deadline from committing. Do not trust model/client timing or reset
-the budget on lease renewal, retries or redelivery. A worker crash mid-segment
-fails the run rather than resuming with missing accounting. Clock
-synchronization and the exact durable accounting protocol remain to be designed
-and tested.
+Core owns the durable active-time ledger. Record segment start, end and kind,
+serialize ledger updates per run and union overlapping intervals before
+charging them. Count Core/worker work, validation, persistence, tools, provider
+wait and repair, including Core work before and after the queue; exclude
+outbox/queue, user-confirmation and client GET/replay waits. Start the provider
+wait before sending its request and end it on response or timeout. Enforce the
+remaining 90-second budget before work or repair and before ready commit.
+
+Use the database clock for cross-process decisions and a process-monotonic clock
+for local timeouts; do not trust model/client timing. A watchdog must prevent
+late commits when an open segment exceeds the budget. A crash mid-segment fails
+the run rather than resuming with missing accounting. Database time is a wall
+clock, not inherently monotonic: detect and test clock anomalies and fail
+safely if elapsed time cannot be established. Exact segment start/end
+transactions, overlap algorithm, watchdog authority and anomaly handling
+remain to be specified and verified; the ledger is not implemented.
+
+Logs and traces may include safe error codes, correlation IDs and durations.
+They must not contain credentials, capabilities, profiles, prompts, raw model
+output or exception details that expose them. Staging and outbox retention
+after a terminal run remains to be specified; cleanup must not remove data
+still needed by a run or change the approved idempotency-key lifetime.
 
 See [Graph 1 decisions](../../implementation/feature-4-graph1-decisions.md)
 and the [candidate contract](graph1-candidates.md).

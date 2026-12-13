@@ -80,7 +80,7 @@ contracts from steps 2 and 3. Step 5 integrates the preceding pieces; do not
 expose a success-shaped placeholder while they are incomplete. Step 6 requires
 the whole path.
 
-### Step 0 - Finish contracts before writing dependent behavior
+### Step 0 - Finish contracts and write contract tests first
 
 **Work**
 
@@ -114,17 +114,16 @@ the whole path.
    In-progress replay is `409 run-in-progress` with authorized `runId`;
    after processing ends, replay is `303` to the run's GET endpoint, including
    for failed runs. The key stays bound while the session is retained, without
-   a 24-hour expiry. The Graph 1 GET state-specific schemas are selected; define
-   atomic storage/concurrent same-key handling and stuck-run recovery.
-4. Define exact command/reply validation, result message name and how replies
-   relate to `201` and `GET`. The selected minimal envelope uses `id`,
-   `creationDate`, `schemaVersion`, `correlationId` and `runId`; result messages
-   add an outcome and safe failure code. Messages carry no capability; define
-   the detailed claim protocol separately. The selected design uses outbox, lease
-   and fencing, durable ACK, and fail-closed recovery (`worker-interrupted`)
-   rather than automatically rerunning a graph after a claimed worker crashes.
-   The public worker-interrupted mapping is `503`. The initial lease is 30
-   seconds with roughly 10-second heartbeats; define and test transactions.
+   a 24-hour expiry. Use the selected versioned canonical fingerprint and
+   unique-index loser recovery; specify and test the atomic transactions.
+4. Validate the selected command and `Graph1ResultIntegrationEvent` envelopes:
+   UUID `id`, `correlationId` and `runId`, UTC `creationDate` and
+   `schemaVersion: 1`; result messages add an outcome and safe failure code.
+   Messages carry no capability. The selected design uses outbox, lease and
+   fencing, durable ACK, and fail-closed recovery (`worker-interrupted`) rather
+   than automatically rerunning a graph after a claimed worker crashes.
+   The initial lease is 30 seconds with roughly 10-second heartbeats; define
+   and test the recovery and quarantine transactions.
 5. Specify authenticated internal operations to read context, persist proposals
    and commit snapshots; define ownership, state transitions and concurrency.
    The selected boundary requires service authentication and a time-limited
@@ -136,13 +135,27 @@ the whole path.
    The initial worker claim uses service authentication and a matching pending
    command to obtain its lease/capability; the command ID is not a secret or
    proof of broker delivery. Capability lifetime must not exceed its lease.
-   Define role authentication, issuance/renewal details, operation scopes,
-   exact schemas and staging/versioning storage. The selected paths are in the
+   The approved headers, claim/renewal, core payloads, errors, repair-reservation
+   invariant and active-time ledger approach are in the
    [internal contract](../contract/feature-4/graph1-internal-operations.md).
    A secret and `runId` alone must not grant access.
+6. Write contract tests first for already specified behavior: public
+   create/read/confirmation, proposal/reference validation, selected internal
+   payloads and authentication, MCP staging and message envelope. Use synthetic
+   data and test doubles; tests may initially fail because the target endpoints
+   are not implemented. Do not alter existing tests or validators to hide
+   failures.
+7. Before a test or implementation relies on them, specify the repair
+   reservation path/response, failure-operation allowlist/response, terminal
+   duplicate outcome and other unresolved error precedence. Finalize the
+   ledger segment/watchdog protocol, catalog/membership transaction mechanics,
+   remaining model field bounds, provider limits and retention policy; verify
+   them against the real environment and writers rather than assuming them.
 
-**Gate:** API, JSON shapes, errors and recovery are unambiguous and reviewed;
-remaining product decisions are recorded instead of guessed.
+**Gate:** Each behavior being implemented has a reviewed, unambiguous contract
+and a failing focused contract test; unresolved details are recorded instead
+of guessed. Cross-process, broker and database concurrency claims also need
+isolated integration tests.
 
 ### Step 1 - Create the run and trusted context
 

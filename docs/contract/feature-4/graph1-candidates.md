@@ -290,6 +290,13 @@ limit, do not truncate data or call the model: fail with
 `503 model-input-too-large`. This byte limit does not guarantee compliance
 with a provider's token, context-window or quota limits; verify those separately.
 
+The provider timeout must not exceed the remaining active budget. Verify the
+actual model, quota, API, adapter and token limits before selecting
+`max_output_tokens`. Decide a separate provider-output byte limit only after
+the remaining ID and field bounds are known; it must not reject an otherwise
+valid maximum-size proposal. The projection input limit is neither a provider
+output limit nor a token limit.
+
 ## 5. Invalid candidate output and repair
 
 Validate the complete proposal schema, bounds and run references before saving
@@ -304,6 +311,10 @@ fails and `POST /agent/runs` returns `502` with error code
 `candidate-repair-limit`. Do not return an invalid or fabricated candidate
 result as success. If the 90-second active limit is reached before the run is
 ready, return the explicit timeout described below.
+
+Core-managed schema-version metadata is separate from the closed proposal
+JSON. The UUID `proposalVersion` identifies a stored proposal revision and is
+not the schema version.
 
 Do not automatically retry provider or tool failures. A valid proposal may
 already be stored when `get_menu` or snapshot persistence fails, but the run
@@ -344,13 +355,16 @@ an HTTP Problem Details error. The public `type` follows
 `https://ai-travel.example/problems/{code}`; `.example` is a placeholder
 identifier. Remaining error codes are still to be specified.
 
-## 6. Open before implementation and contract tests
+## 6. Remaining work before dependent implementation and tests
 
 - Define remaining field and array bounds and Graph 2 response schemas.
 - Define remaining catalog-derived input field bounds, if needed, against the
   source data and provider requirements.
-- Specify remaining error mappings, run recovery and replay,
-  and the snapshot transaction and concurrency mechanism.
+- Specify remaining error mappings and exact recovery transactions. Test the
+  selected snapshot/versioning strategy against actual catalog and membership
+  writers; see the [Graph 1 decisions](../../implementation/feature-4-graph1-decisions.md).
+- Write contract tests for the already specified portions without assuming
+  that unfinished internal wire and active-time details are final.
 
 See the [F4 specification](../../Specs/feature-4-agent-through-seven-tools.md),
 [MCP contract](post-mcp-tools.md) and

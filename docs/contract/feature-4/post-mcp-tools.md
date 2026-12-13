@@ -57,19 +57,22 @@ it, and it must never be supplied by the model as part of `arguments`.
 
 Calls from a browser, an end user, or any other client are forbidden. The
 Python PlannerAgent is the only intended caller. Python authenticates to Core
-by sending a server-only `X-MCP-Secret-Key` header. The header value is the
-shared MCP service secret from backend environment/secret configuration.
+by sending a server-only `X-MCP-Secret-Key` header. The existing handler uses a
+shared MCP service secret from backend environment/secret configuration; the
+Graph 1 target below requires a credential authorized for the worker role.
 
 The MCP secret is transport authentication for the trusted Python service. It
 does not itself select a user or group and does not replace run authorization.
 Core must still verify that `runId` belongs to the authorized planning run and
 its server-resolved owner/context before every tool call.
-The selected Graph 1 internal-boundary design additionally requires a
-time-limited run-scoped capability alongside service authentication, with a
-current lease and fencing token for result writes. Its token format and exact
-operation contracts remain to be designed; this does not claim that the
-existing MCP handler already enforces it. See
-[Graph 1 decisions](../../implementation/feature-4-graph1-decisions.md).
+The selected Graph 1 boundary additionally uses a worker-role credential in
+`X-MCP-Secret-Key` and `X-Run-Capability`. Core validates the current lease and
+fence for writes, including the tool-slot reservation performed by each
+authorized tool call. Use `X-Lease-Id` and `X-Fencing-Token` for these calls.
+Capability issuance and renewal are specified in the
+[internal contract](graph1-internal-operations.md). This is a target design;
+the existing handler and shared secret are not evidence that these protections
+or worker-role separation are already implemented.
 
 ### Wire conventions
 

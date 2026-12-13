@@ -644,3 +644,14 @@ recorded in the append-only [PA#3 activity log](docs/AI_LOG/AI_LOG_PA3.md).
 - **Limitations:** Cross-process clock and accounting details remain open.
 - **Evidence:** See [the detailed PA3 log](docs/AI_LOG/AI_LOG_PA3.md) and
   [internal contract](docs/contract/feature-4/graph1-internal-operations.md).
+
+## 2026-12-13 -- Review Graph 1 implementation contracts
+
+- **Parts assisted:** Updated the internal boundary, message, fingerprint,
+  concurrency and test-first implementation documentation.
+- **User decision:** Approved the proposed Graph 1 directions and requested
+  their inclusion in the project contracts before contract testing.
+- **Limitations:** No endpoints or tests were implemented. Remaining wire,
+  accounting and transaction details are explicitly identified as open.
+- **Evidence:** See [the detailed PA3 log](docs/AI_LOG/AI_LOG_PA3.md) and
+  [internal contract](docs/contract/feature-4/graph1-internal-operations.md).

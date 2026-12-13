@@ -153,15 +153,21 @@ starting-place ID; dates are represented chronologically and times as `HH:mm`.
 JSON formatting and property order are not semantic. An active-group change
 does not change or retarget an existing run: authorize replay against its
 original group; use a new key to create a run for the new active group.
+Version 1 hashes a stable UTF-8 JSON array
+`["graph1-request-v1", dates, startTime, endTime, startingPlaceId]` with
+SHA-256 and stores the version plus canonical value or validated fields.
+Compare the values as well as the hash; do not normalize the starting-place
+ID. The unique-index loser rolls back and reads the winner in a new transaction,
+then authorizes the original group before applying replay rules.
 The closed creation request requires 1-7 valid ascending consecutive dates,
 a same-day `00:00`-`23:59` window and an exact nonblank starting-place ID.
 No new prohibition on past dates is selected.
 
 Snapshot the authenticated session's active group, membership, budgets and
 profile data along with the run; reject invalid context rather than trusting
-client-supplied identity. The precise command/reply schema, reliable dispatch,
-internal API contracts, concurrent snapshot strategy and recovery of stuck
-runs remain to be designed before implementation.
+client-supplied identity. The selected command/result envelope and internal
+payloads are described below; transaction details and recovery must be
+specified and verified before dependent implementation.
 
 Run creation must read membership, profiles and budgets from a consistent
 database snapshot and atomically persist the frozen context, run and outgoing
@@ -175,9 +181,17 @@ become ready or be displayed. Reads, confirmation and replay must likewise
 protect their authorization and member-set checks against concurrent changes.
 Do not hold database locks while calling a model or awaiting a user.
 Catalog and menu snapshots must reflect a consistent catalog state; do not
-mark ready if consistency cannot be established. Exact locking, isolation or
-versioning mechanisms remain to be verified against all relevant group,
-profile and catalog writers with real PostgreSQL race tests.
+mark ready if consistency cannot be established. The selected strategy is a
+per-place revision incremented atomically by every relevant place or menu
+insert, edit or deletion. Read the data and its revision from the same
+consistent staging view; protect revision, membership, proposal and fence
+checks in the ready transaction. Membership writers must participate in the
+same lock/version mechanism used for read, confirmation and ready checks.
+Deletion and recreation must not reset or reuse a revision in a way that
+hides an intervening change; use a durable revision guard or equivalent.
+Do not make an unrelated place change fail a run via a global revision.
+Exact storage, locking and isolation must be verified against all relevant
+writers, including the importer, with real PostgreSQL race tests.
 
 ### Internal worker authorization
 
@@ -191,9 +205,14 @@ model. A capability for one run must not grant access to another.
 
 Capabilities must not appear in prompts, logs or the frontend. Protect
 transport with TLS, restrict broker access and manage service credentials as
-secrets. Token format, issuance, expiration/renewal, operation scopes and
-internal endpoint contracts remain to be designed; the capability is not a
-replacement for user authorization.
+secrets. A dedicated worker-role credential uses `X-MCP-Secret-Key`; after
+claim, send the opaque, run/lease-bound `X-Run-Capability`. Core stores only
+its hash. Writes and renewals include `X-Lease-Id` and `X-Fencing-Token`.
+Renewal extends the same token's server-side validity without rotating it;
+its validity cannot outlive the lease. The
+[internal contract](../contract/feature-4/graph1-internal-operations.md)
+records the selected wire details; capability does not replace user
+authorization.
 
 For initial claim, an authenticated worker role sends the `runId` and command
 `id` over TLS without a run capability. Core verifies the matching command is
@@ -206,8 +225,8 @@ and does not reset counters.
 
 The command ID is not a secret or proof of broker delivery. This design trusts
 the authenticated worker role and broker access: an authorized worker that
-knows a pending command ID may claim it. Exact role authentication, capability
-format and renewal protocol remain to be designed and tested.
+knows a pending command ID may claim it. The current secret is not proof of
+worker-role separation; the selected mechanism must be implemented and tested.
 
 The initial lease lasts 30 seconds; the worker sends heartbeats approximately
 every 10 seconds, including while awaiting the model. Core uses the database
@@ -244,9 +263,10 @@ controls failure and counter transitions through authorized internal
 operations; counters must remain monotonic.
 
 The approved internal paths and responsibilities are recorded in the
-[working internal contract](../contract/feature-4/graph1-internal-operations.md).
-Payloads, capability scopes, staging storage and the exact catalog
-versioning/locking strategy remain to be designed and tested.
+[internal contract](../contract/feature-4/graph1-internal-operations.md).
+The selected core payloads, headers and internal error codes are recorded
+there; failure allowlist/response, repair-reservation wire, duplicate terminal
+outcome, staging storage and exact transaction mechanics remain open.
 
 ### Graph 1 messages
 
@@ -257,16 +277,24 @@ notification has a safe `errorCode`. The result status is a message outcome,
 not a replacement for the authoritative run state in Core.
 
 `id` identifies a message for deduplication; `correlationId` links the command
-and result. Validate the message and version, and do not treat `runId` alone as
-authorization. Messages contain no profiles, prices, menus, proposal data,
-secrets or capabilities. A separate secure capability-delivery mechanism is
-still to be designed.
+and result. A result has its own message ID, which remains stable across
+publication retries; its `correlationId` and `runId` match the command. Use
+`Graph1ResultIntegrationEvent` for the Graph 1 notification, separate from
+Graph 2 completion. IDs are UUIDs, `creationDate` is UTC and `schemaVersion` is
+integer `1`. Validate the envelope and version, and do not treat `runId` alone
+as authorization. Messages contain no profiles, prices, menus, proposal data,
+secrets or capabilities; claim delivers the capability directly to the
+authenticated worker.
 
 Durably retain the result/state and a recoverable result notification before
 considering processing complete. A lost notification does not make the
-database result disappear; an authorized client can read the run. The formal
-result message name, broker topology and detailed outbox transactions remain
-open.
+database result disappear; an authorized client can read the run. Quarantine
+malformed, unsupported-version or unauthenticated messages with safe logs,
+without infinite redelivery or arbitrary run mutations. Broker topology and
+detailed outbox/quarantine transactions remain open. Enforce broker ACLs; do
+not assume a consumer can verify an individual publisher's identity from the
+message body. Any additional message-provenance mechanism must be designed
+against the actual broker deployment.
 
 ## Worker dispatch and crash recovery
 
@@ -282,11 +310,11 @@ model or tools again. A new attempt requires a new idempotency key. Never reset
 the original run's counters. A worker that loses its lease cannot commit stale
 results, even if an already-issued external request later completes.
 
-Durable dispatch/acknowledgment details, fencing and recovery transactions and
-command/reply envelopes still require design and tests. The selected public
-mapping is `503 worker-interrupted`. Catalog and membership
-concurrency are separate open concerns. This is a target design, not an
-implemented outbox or permission to apply migrations.
+Durable dispatch/acknowledgment details, fencing and recovery transactions
+still require design and tests. The selected public mapping is
+`503 worker-interrupted`. Catalog and membership concurrency require the
+writer-wide verification above. This is a target design, not an implemented
+Graph 1 dispatch or permission to apply migrations.
 
 ## Limits and verification
 
@@ -298,13 +326,17 @@ validation/execution, including malformed attempts. Requests blocked at the
 limit are audited but do not increment the reserved count above 12;
 unauthorized requests do not change it. Reserve each of the two repair rounds
 before its model call, including calls that later fail or crash. Initial model
-generation does not consume a repair round.
+generation does not consume a repair round. A worker-created `attemptId` UUID
+uniquely identifies a repair reservation per run; replaying the reservation
+does not increment the counter or authorize another provider call.
 Accumulate the 90-second budget across active Core/worker processing, tool
 calls, provider wait and repairs; exclude queue wait, user-confirmation wait
-and client GET/replay wait. Persist active segments without double-counting,
-enforce the remaining budget and reject late results. A worker crash during a
-segment fails the run rather than resuming with missing accounting. Exact
-cross-process clock and durable accounting details remain open.
+and client GET/replay wait. Core owns the durable ledger, serializes updates
+and unions overlapping segments. Use database time for shared decisions and
+a process-monotonic clock for local timeout; provider timeout cannot exceed
+the remaining active budget. A watchdog blocks late ready commits and a worker
+crash mid-segment fails the run. Database wall-clock anomalies must fail safely;
+exact transaction and anomaly-handling details remain open.
 Invalid candidate proposals receive sanitized repair feedback, without echoing
 raw output or excluded data. If available repairs are exhausted, Graph 1
 returns `502 candidate-repair-limit`. A candidate-stage timeout returns

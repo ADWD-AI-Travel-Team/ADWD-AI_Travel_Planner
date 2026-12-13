@@ -174,11 +174,23 @@ place ID exactly as resolved from the source. JSON property order and whitespace
 do not change the fingerprint. Validation occurs before canonicalization;
 normalization must not make an invalid request valid.
 
+Fingerprint version 1 serializes the UTF-8 JSON array
+`["graph1-request-v1", dates, startTime, endTime, startingPlaceId]` in that
+fixed order and stores its SHA-256 hash and version. Core must use a stable
+versioned serialization and retain either the canonical value or the validated
+fields for equality checks; hash equality alone is insufficient. Preserve the
+exact starting-place ID without trimming, case conversion or Unicode
+normalization.
+
 The active group is not part of the request body or fingerprint. On replay,
 use and authorize the existing run's original group context even if the caller
 has since changed active group; never retarget the run. Creating a run for the
-new active group requires a new key. Fingerprint storage and concurrent
-same-key handling must enforce these rules atomically and remain to be designed.
+new active group requires a new key. Persist the session, frozen context, run
+and outgoing command in one transaction. If a concurrent same-owner/key
+creation loses the unique-index race, roll it back and read the winner in a new
+transaction; authorize its original group before comparing the validated
+request and applying the existing replay rules. Do not publish a second
+command. Verify the transaction and serialization against real race tests.
 
 Graph 1 HTTP failures use `application/problem+json` with `type`, `title`,
 `status`, `detail`, `instance` and stable `code`, following the
@@ -259,9 +271,9 @@ Responses:
 - `303`: an authorized replay refers to an existing run that is no longer
   processing; `Location` identifies the GET endpoint for its current state.
 - `200`: a time/tool limit was reached after an eligible best available draft
-  was produced in a phase whose contract permits it. Graph 1 must not return a
-  success-shaped candidate response before its proposal and matching snapshots
-  are ready.
+  was produced in a later phase whose contract permits it. This is not a Graph
+  1 creation response: Graph 1 must not return a success-shaped candidate
+  response before its proposal and matching snapshots are ready.
 - `400`: malformed JSON, unknown properties, or invalid dates/times.
 - `401`: no session.
 - `403`: no valid active group membership.
@@ -295,6 +307,14 @@ fields. Recheck authorization and membership before returning run data. This
 20-second HTTP wait does not reset or replace the separate 90-second active
 execution budget. Same-key in-progress replay remains `409`; it does not
 replay `202`.
+
+The database remains authoritative if a completion notification is lost;
+check the persisted state before returning `201`, `202` or a failure.
+As a client UX recommendation, poll GET initially after `202`, then about
+every two seconds while collecting; stop when the run leaves collecting, the
+user cancels or the view closes. A client may back off on network errors but
+must not automatically create a new run or key. Polling does not guarantee
+completion within a fixed time.
 
 If the command is still unclaimed 5 minutes after the run/outbox commit, fail
 the run with `candidate-dispatch-timeout` (`503` if the initial HTTP request

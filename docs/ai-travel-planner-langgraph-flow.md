@@ -608,7 +608,10 @@ All tools use closed schemas, reject unknown or invalid arguments, and return ex
 
 ### 8.3 Python LangGraph worker functions
 
-The Python service is a RabbitMQ worker, not a public HTTP API. ASP.NET remains responsible for authentication, authorization, run ownership, and persistence of run metadata and confirmation state. ASP.NET publishes commands to the worker; the worker returns a correlated reply so the 8.2 endpoints can return their documented response shapes.
+The Python service is a RabbitMQ worker, not a public HTTP API. ASP.NET remains
+responsible for authentication, authorization, run ownership and persistent
+state. The target uses a durable command and correlated result notification;
+Core database state is authoritative even if a notification is lost.
 
 When Graph execution calls `POST /mcp/tools`, PlannerAgent sends the
 server-only `X-MCP-Secret-Key` header. The Core API compares that header with
@@ -619,12 +622,12 @@ Core still resolves and authorizes the `runId` and trusted planning context.
 | Python function | Responsibility |
 |---|---|
 | `run_worker()` | Connect to RabbitMQ, declare or verify the command queue, set consumer prefetch, and start consuming messages. |
-| `handle_message(message)` | Decode a delivery, validate its envelope, dispatch it, publish a reply, and acknowledge only after processing has completed. |
-| `validate_command(message)` | Validate the message version, `messageId`, `correlationId`, `runId`, command type, and command-specific payload. Reject malformed or unsupported messages explicitly. |
+| `handle_message(message)` | Validate a delivery, dispatch it and acknowledge only after the required state and recoverable notification are durable. |
+| `validate_command(message)` | Validate `id`, `creationDate`, `schemaVersion`, `correlationId` and `runId` for Graph 1. Reject malformed or unsupported messages explicitly. |
 | `dispatch_command(command)` | Route `start_candidate_discovery` to Graph 1. Routing a later command to Graph 2 is deferred to its integration. |
 | `load_run_context(run_id)` | Fetch the trusted run context from an authenticated internal ASP.NET service. Do not accept client-supplied identity or budget data. Keep internal member IDs out of model-visible graph state; expose run-scoped aliases instead. |
-| `publish_reply(reply_to, correlation_id, result)` | Return the result or structured error to ASP.NET using the delivery's reply destination and correlation ID. |
-| `handle_processing_error(error, message)` | Classify failures, apply bounded retries for transient errors, and send exhausted or non-retryable deliveries to a dead-letter queue. |
+| `publish_reply(reply_to, correlation_id, result)` | Future messaging responsibility: ensure the correlated result notification is recoverable; the exact outbox publisher and topology remain to be designed. |
+| `handle_processing_error(error, message)` | Classify failures and quarantine malformed messages safely. Outbox publication retries must not rerun a claimed Graph 1, model or tool. |
 | `build_candidate_graph()` | Assemble Graph 1 from the candidate-discovery nodes below. |
 | `load_context_node(state)` | Load run-scoped planning inputs required by Graph 1. |
 | `get_profile_node(state)` | Retrieve interests and visited places for current members using aliases. |
@@ -644,7 +647,20 @@ Core still resolves and authorizes the `runId` and trusted planning context.
 | `repair_itinerary_node(state)` | Ask the model to repair a schema-valid itinerary using the current violations; enforce the shared two-repair limit. |
 | `save_draft_node(state)` | Ask ASP.NET to persist the completed draft and return the draft, cost summary, counters, and warning. |
 
-Graph 1 command and result messages use `id`, `creationDate`, `schemaVersion`, `correlationId` and `runId`; result messages add an outcome and, on failure, a safe error code. They carry no private planning data or capability. An authenticated worker obtains a run-scoped capability through an internal claim against a pending command; a command ID is not a secret or proof of delivery. The selected design uses a transactional outbox, worker lease and fencing; expired claimed-worker leases fail the run instead of automatically rerunning the graph. ACK requires durable state, and stale workers must not persist results. Exact message validation, role authentication and recovery transactions remain open; see the [Graph 1 decisions](implementation/feature-4-graph1-decisions.md). Core owns run-scoped proposal and menu JSONB persistence and authorizes access; never accept a client-controlled storage path. A model must never receive RabbitMQ credentials, ASP.NET service credentials, internal member IDs, or authorization tokens.
+Graph 1 command and `Graph1ResultIntegrationEvent` messages use UUID `id`,
+`correlationId` and `runId`, UTC `creationDate` and integer `schemaVersion: 1`;
+results add `ready` or `failed` and, on failure, a safe error code. They carry
+no private planning data or capability. The worker obtains a run-scoped
+capability through an authenticated internal claim; a command ID is not a
+secret or proof of delivery. The target uses a transactional outbox, worker
+lease and fencing; expired claimed-worker leases fail the run instead of
+automatically rerunning the graph. ACK requires durable state, and stale
+workers must not persist results. Role enforcement, detailed recovery and
+quarantine transactions remain to be implemented and tested; see the
+[Graph 1 decisions](implementation/feature-4-graph1-decisions.md). Core owns
+private run persistence and authorizes access; never accept a client-controlled
+storage path. A model must never receive RabbitMQ credentials, ASP.NET service
+credentials, internal member IDs, or authorization tokens.
 
 ## 9. Step 4 itinerary JSON format
 

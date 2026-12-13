@@ -2575,3 +2575,28 @@
 - **Evidence:** `docs/contract/feature-4/graph1-candidates.md`,
   `docs/Specs/feature-4-agent-through-seven-tools.md` and
   `docs/implementation/feature-4-graph1-decisions.md`.
+
+## 2026-12-13 -- Review Graph 1 implementation contracts
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Task given:** Apply the user's approval to Graph 1 project contracts,
+  prepare for the contract-test step, record the work and suggest a commit.
+- **User decision:** Approved the proposed claim/renewal, payload, error,
+  reservation, message, fingerprint, concurrency and operational directions.
+- **Changed:** Documented worker credentials and capabilities, selected
+  internal payloads and errors, repair reservation invariants, the active-time
+  ledger approach, result event, fingerprint and per-place revision approach.
+  Updated F4, MCP, candidate and flow documents and the test-first plan.
+- **Validation:** Documentation-only change; `git diff --check` was used.
+  No application tests, database operations or migrations were run.
+- **Limitations:** This does not implement the target behavior or add contract
+  tests. Repair-reservation and failure-operation wire details, terminal
+  duplicate response, ledger transactions, retention and concurrency
+  mechanisms still require specification or environment verification.
+- **Evidence:** `docs/contract/feature-4/graph1-internal-operations.md`,
+  `docs/contract/feature-4/post-mcp-tools.md`,
+  `docs/contract/feature-4/graph1-candidates.md`,
+  `docs/Specs/feature-4-agent-through-seven-tools.md`,
+  `docs/ai-travel-planner-langgraph-flow.md`,
+  `docs/implementation/feature-4-graph1-decisions.md` and
+  `docs/implementation/feature-4-graph1-implementation-plan.md`.
