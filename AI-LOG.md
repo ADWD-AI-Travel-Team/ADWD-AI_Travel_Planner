@@ -272,3 +272,14 @@ recorded in the append-only [PA#3 activity log](docs/AI_LOG/AI_LOG_PA3.md).
   complete closed schemas still require review before contract tests.
 - **Evidence:** See [the detailed PA3 log](docs/AI_LOG/AI_LOG_PA3.md) and
   [working candidate contract](docs/contract/feature-4/graph1-candidates.md).
+
+## 2026-12-13 -- Define day framework rules
+
+- **Parts assisted:** Updated the Graph 1 candidate contract and related
+  specification, flow, decisions and implementation plan.
+- **User decision:** Approved the proposed date, slot, candidate uniqueness,
+  optional assignment and minimum-assignment rules.
+- **Limitations:** The complete candidate schema and model-input allowlist
+  remain open; Graph 1 is not implemented.
+- **Evidence:** See [the detailed PA3 log](docs/AI_LOG/AI_LOG_PA3.md) and
+  [working candidate contract](docs/contract/feature-4/graph1-candidates.md).

@@ -47,6 +47,11 @@ per-candidate `suggestedTimeOfDay`. See the
 [working candidate contract](../contract/feature-4/graph1-candidates.md) for
 illustrations and validation decisions still open.
 
+The framework contains every run date exactly once with morning, afternoon and
+evening arrays. Slots may be empty, but at least one candidate must be assigned
+overall. Referenced IDs must belong to the proposal and appear at most once;
+unassigned candidates remain available for user selection.
+
 Call `get_menu` once with `{"place":"candidate-shortlist"}` after saving the
 validated proposal. Persist the complete menu snapshot and transition the run
 to ready atomically, only if the proposal still matches. Never pass menu results

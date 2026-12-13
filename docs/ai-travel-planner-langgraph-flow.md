@@ -215,6 +215,11 @@ orchestration must not assume a spare call.
 
 This is an illustrative, abbreviated **user-facing response**; a real proposal contains 8–12 candidates. The model-generated proposal contains place IDs, scores, reasons, and the day framework, but does not generate `menuItems`. After validating and persisting the shortlist, the orchestrator retrieves complete menus in one bulk tool call and adds them to the response for the candidate screen. The menu result, including prices, is not fed back into the model. Each `scores` list must include every current member represented by a run-scoped `travelerAlias`; each score is an integer from 0 to 10 and each reason must be grounded in actual profile/place data. Validate every `placeId` and `itemId` against tool results. The frontend may map aliases to authorized member labels; never return internal member IDs or ask the model to generate names. `dayFramework` suggests a date and broad time-of-day grouping, not exact stop times.
 
+Include each run date once with morning, afternoon and evening arrays. A slot
+may be empty, but the framework must contain at least one candidate. A candidate
+ID may appear at most once across all slots and must belong to the proposal;
+candidates not placed in the framework remain selectable.
+
 ### First human confirmation
 
 The frontend displays the candidate list. The user can:

@@ -1956,3 +1956,22 @@
 - **Evidence:** `docs/contract/feature-4/graph1-candidates.md`,
   `docs/Specs/feature-4-agent-through-seven-tools.md` and
   `docs/ai-travel-planner-langgraph-flow.md`.
+
+## 2026-12-13 -- Define day framework rules
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Task given:** Apply the approved Graph 1 day framework recommendations to
+  the candidate contract and related documentation.
+- **User decision:** Include every trip date once with all three slot arrays;
+  allow empty slots and unassigned candidates; require at least one assignment;
+  reference only proposed candidates and place each at most once.
+- **Changed:** Updated the working candidate contract, F4 specification,
+  LangGraph flow, Graph 1 decisions and implementation plan, including focused
+  test cases for the new rules.
+- **Validation:** Documentation-only change; no application tests or database
+  operations were run. `git diff --check` was used to verify the changes.
+- **Limitations:** The complete closed candidate schemas and model-input
+  allowlist still need review before implementation and contract testing.
+- **Evidence:** `docs/contract/feature-4/graph1-candidates.md`,
+  `docs/Specs/feature-4-agent-through-seven-tools.md` and
+  `docs/implementation/feature-4-graph1-decisions.md`.

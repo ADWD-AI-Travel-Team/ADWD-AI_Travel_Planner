@@ -83,8 +83,9 @@ the whole path.
 1. Use the agreed `scores` field name in the proposal and public response.
    Define the exact closed model proposal, stored JSON and public response
    separately. The user selected `dayFramework` rather than per-candidate
-   `suggestedTimeOfDay`; resolve its remaining validation rules and conflicts
-   in allowed model fields, including opening data. See the
+   `suggestedTimeOfDay` and approved its date, slot, uniqueness and unassigned
+   candidate rules; resolve remaining field bounds and conflicts in allowed
+   model fields, including opening data. See the
    [working candidate contract](../contract/feature-4/graph1-candidates.md).
 2. Specify HTTP request/response and error details for run creation, read and
    save-only confirmation, including CSRF/origin policy and owner access.
@@ -148,7 +149,9 @@ and shared eligibility logic.
 4. Do not start Graph 2 or call `get_menu` again after confirmation.
 
 **Gate:** tests cover invalid schema, 7/8/12/13 IDs, duplicate/out-of-pool IDs,
-missing/unknown aliases, stale proposals, snapshot mismatch and rollback.
+missing/unknown aliases, omitted/extra/duplicate dates, empty frameworks,
+repeated or unknown framework IDs, unassigned selectable candidates, stale
+proposals, snapshot mismatch and rollback.
 Confirmation tests cover nonowner, invalid selection/pins, missing snapshot,
 duplicate/concurrent confirmation and the exact `200` response with no draft.
 Use real PostgreSQL in isolated integration tests for transaction and race

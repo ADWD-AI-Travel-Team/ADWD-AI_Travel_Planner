@@ -282,6 +282,10 @@ Candidate output requires:
 - A `dayFramework` grouping candidate references by run date and broad
   morning, afternoon and evening slots. Do not generate a separate
   `suggestedTimeOfDay` per candidate.
+- Include each run date once with all three slot arrays. Slots may be empty,
+  but at least one candidate must appear in the framework overall. Every
+  referenced ID must belong to the proposal and appear at most once across
+  all dates and slots. Unassigned candidates remain selectable.
 - No extra properties, invented place/item IDs, cost totals, user IDs, group IDs, names, or emails.
 
 Schedule output requires:

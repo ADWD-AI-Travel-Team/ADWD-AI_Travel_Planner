@@ -47,6 +47,18 @@ The framework is a broad suggestion for review, not a schedule with exact
 times. Code must independently validate schema and references; a structured
 model response does not itself prove its reasons are true.
 
+### Day framework rules
+
+- Include each run date exactly once; dates outside the run are invalid.
+- Each date has `morning`, `afternoon` and `evening` arrays. Use `[]` for an
+  empty slot; at least one slot across the framework must contain a candidate.
+- Every referenced `placeId` belongs to the proposal and occurs at most once
+  across all days and slots.
+- A proposal candidate may be absent from the framework. It remains available
+  for the user to select or pin; omission is not removal from the shortlist.
+- Slots are broad suggestions. They do not prove opening-hour compatibility or
+  an achievable itinerary and must not be treated as exact scheduled times.
+
 ## 2. Stored proposal
 
 After full schema and reference validation, Core stores the validated proposal
@@ -107,10 +119,8 @@ response remain to be specified.
 
 ## 4. Open before implementation and contract tests
 
-- Decide whether every candidate must appear in the framework, whether a
-  candidate may appear in multiple slots or days, and how empty slots are used.
-- Define the exact required fields, array bounds and uniqueness for each
-  framework date and all other proposal/response fields.
+- Define the exact closed schemas and remaining field and array bounds for the
+  proposal, framework and public response.
 - Resolve the model-input allowlist, including the inconsistent treatment of
   opening data in the F4 spec and LangGraph flow.
 - Specify failure and repair behavior for malformed output or invalid
