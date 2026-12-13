@@ -694,8 +694,8 @@ restart and 24-hour abandonment remain review items. Matrix/weather/holiday can
 stay verified read-only file/provider snapshots; no duplicate tables required now.
 
 The `candidates` and `candidate_menu_snapshot` columns above are design targets,
-not claims about the deployed database. Their EF mapping and an additive migration
-are pending; applying a migration requires explicit database approval.
+not claims about the deployed database. EF mapping and an additive migration
+source exist; applying the migration requires explicit database approval.
 
 ### 3.15 schedules
 

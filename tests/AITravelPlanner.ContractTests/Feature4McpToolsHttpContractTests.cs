@@ -233,47 +233,57 @@ public sealed class Feature4McpToolsHttpContractTests
     }
 
     [Fact]
-    public async Task Get_menu_returns_confirmed_selection_as_one_complete_places_array()
+    public async Task Get_menu_candidate_shortlist_forwards_request_and_returns_all_menus()
     {
         await using var host = new ProfileSearchMenuTestHost();
+        host.ProfileSearchMenuService.MenuResult = new McpMenuResult(
+            Enumerable.Range(1, 8)
+                .Select(index => new McpPlaceMenu(
+                    $"p{index:D3}",
+                    [new McpMenuItem($"p{index:D3}-m1", "Ticket", "ticket", index == 1 ? 0 : 10000)]))
+                .ToArray());
         using var client = host.CreateClient();
         using var response = await SendAsync(
             client,
             "get_menu",
-            """{"place":"confirmed-selection"}""");
+            """{"place":"candidate-shortlist"}""");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal("confirmed-selection", host.ProfileSearchMenuService.LastPlace);
+        Assert.Equal("no-store", response.Headers.CacheControl?.ToString());
+        Assert.Equal("candidate-shortlist", host.ProfileSearchMenuService.LastPlace);
         using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         var places = document.RootElement.GetProperty("result").GetProperty("places");
-        Assert.Equal(2, places.GetArrayLength());
+        Assert.Equal(8, places.GetArrayLength());
         Assert.Equal("p001", places[0].GetProperty("placeId").GetString());
-        Assert.Equal("p002", places[1].GetProperty("placeId").GetString());
-        Assert.Single(places[0].GetProperty("items").EnumerateArray());
-        Assert.Equal(0, places[1].GetProperty("items")[0].GetProperty("priceVnd").GetInt64());
+        Assert.Equal(0, places[0].GetProperty("items")[0].GetProperty("priceVnd").GetInt64());
+        Assert.Equal("p008", places[7].GetProperty("placeId").GetString());
     }
 
     [Fact]
-    public async Task Get_menu_single_place_uses_the_same_places_array_shape()
+    public async Task Get_menu_candidate_proposal_not_ready_returns_conflict()
     {
         await using var host = new ProfileSearchMenuTestHost();
-        host.ProfileSearchMenuService.MenuResult = new McpMenuResult(
-            [new McpPlaceMenu("p001", [new McpMenuItem("p001-m1", "Ticket", "ticket", 0)])]);
+        host.ProfileSearchMenuService.MenuFailure = ProblemError("candidate-proposal-not-ready");
         using var client = host.CreateClient();
-        using var response = await SendAsync(client, "get_menu", """{"place":"p001"}""");
+        using var response = await SendAsync(
+            client,
+            "get_menu",
+            """{"place":"candidate-shortlist"}""");
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal("p001", host.ProfileSearchMenuService.LastPlace);
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+        Assert.Equal("no-store", response.Headers.CacheControl?.ToString());
         using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-        var place = Assert.Single(
-            document.RootElement.GetProperty("result").GetProperty("places").EnumerateArray());
-        Assert.Equal(0, place.GetProperty("items")[0].GetProperty("priceVnd").GetInt64());
+        Assert.Equal("candidate-proposal-not-ready", document.RootElement.GetProperty("code").GetString());
+        Assert.False(document.RootElement.TryGetProperty("result", out _));
     }
 
     [Theory]
     [InlineData("""{}""")]
     [InlineData("""{"place":""}""")]
     [InlineData("""{"place":null}""")]
+    [InlineData("""{"place":"confirmed-selection"}""")]
+    [InlineData("""{"place":"p001"}""")]
     [InlineData("""{"place":"confirmed-selection","scope":"all"}""")]
     [InlineData("""{"place":"p001","placeId":"p001"}""")]
     public async Task Get_menu_rejects_missing_or_unknown_arguments(string arguments)
@@ -288,25 +298,7 @@ public sealed class Feature4McpToolsHttpContractTests
     }
 
     [Fact]
-    public async Task Menu_without_a_confirmation_returns_conflict()
-    {
-        await using var host = new ProfileSearchMenuTestHost();
-        host.ProfileSearchMenuService.MenuFailure = ProblemError("no-confirmed-selection");
-        using var client = host.CreateClient();
-        using var response = await SendAsync(
-            client,
-            "get_menu",
-            """{"place":"confirmed-selection"}""");
-
-        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
-        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
-        Assert.Equal("no-store", response.Headers.CacheControl?.ToString());
-        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-        Assert.Equal("no-confirmed-selection", document.RootElement.GetProperty("code").GetString());
-    }
-
-    [Fact]
-    public async Task Stale_confirmed_menu_selection_fails_without_partial_result()
+    public async Task Stale_candidate_menu_fails_without_partial_result()
     {
         await using var host = new ProfileSearchMenuTestHost();
         host.ProfileSearchMenuService.MenuFailure = ProblemError("tool-data-not-found");
@@ -314,10 +306,12 @@ public sealed class Feature4McpToolsHttpContractTests
         using var response = await SendAsync(
             client,
             "get_menu",
-            """{"place":"confirmed-selection"}""");
+            """{"place":"candidate-shortlist"}""");
 
         Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
         Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.False(document.RootElement.TryGetProperty("result", out _));
     }
 
     [Fact]

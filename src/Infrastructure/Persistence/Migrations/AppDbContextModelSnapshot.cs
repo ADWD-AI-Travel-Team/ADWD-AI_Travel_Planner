@@ -34,11 +34,19 @@ namespace AITravelPlanner.Infrastructure.Persistence.Migrations
                         .HasColumnType("bigint")
                         .HasColumnName("active_duration_ms");
 
+                    b.Property<JsonElement?>("CandidateMenuSnapshot")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("candidate_menu_snapshot");
+
                     b.Property<JsonElement>("CandidatePool")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("jsonb")
                         .HasColumnName("candidate_pool")
                         .HasDefaultValueSql("'[]'::jsonb");
+
+                    b.Property<JsonElement?>("Candidates")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("candidates");
 
                     b.Property<JsonElement?>("ConfirmedSelection")
                         .HasColumnType("jsonb")

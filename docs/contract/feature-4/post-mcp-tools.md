@@ -284,7 +284,8 @@ selection and does not call `get_menu` again.
 
 The target storage is private PostgreSQL JSONB on the run: `candidates` for the
 validated proposal and `candidate_menu_snapshot` for the complete matching menu
-result. These fields are not yet mapped in the current `AgentRun` implementation.
+result. These fields are mapped in `AgentRun`; the corresponding migration must
+be reviewed and applied separately before use against a database.
 The candidate response must not be marked ready for confirmation until the
 snapshot is persisted against the same proposal; failures must not produce a
 partial or success-shaped result.
@@ -330,6 +331,13 @@ IDs, all drawn from that run's `candidate_pool`. If no valid proposal is ready,
 return `409 candidate-proposal-not-ready`. Candidate confirmation separately
 validates that `selectedPlaceIds` is a distinct 1–12-place subset of the
 proposal and that `pinnedPlaceIds` is a distinct subset of the selection.
+
+The persisted `candidates` JSONB value is an object containing a `candidates`
+array of proposal objects with string `placeId` fields; other proposal fields
+hold the schema-validated scores and framework. The menu handler validates the
+array bounds, unique place IDs and membership in the stored search pool; the
+proposal-writing orchestration must validate the full proposal schema and
+references before persistence.
 
 ### `get_travel_time`
 

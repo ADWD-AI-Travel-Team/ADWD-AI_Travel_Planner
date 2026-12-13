@@ -1803,3 +1803,45 @@
   separate resolution.
 - **Validation:** Documentation-only change; no application tests were run.
   No database was contacted and no migration was applied.
+
+## 2026-12-13 — Add first shortlist contract tests
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Task given:** Begin the test-first step for shortlist menu retrieval and
+  run-scoped JSONB persistence, without modifying the shared database.
+- **Changed:** Added a fake-service HTTP test for the shortlist request and
+  response shape, a `candidate-proposal-not-ready` HTTP error-mapping test,
+  and EF model metadata tests for the two nullable JSONB properties. Existing
+  assertions and application behavior were not changed.
+- **Validation:** `dotnet build --no-restore` passed without warnings or
+  errors. A targeted `dotnet test --no-build` run reported one pass and three
+  expected failures: the two EF properties are absent, and the HTTP controller
+  maps the new conflict code to 400 rather than 409.
+- **Remaining:** The HTTP host uses a fake service and the EF tests inspect
+  metadata without a database connection. They do not prove actual menu lookup,
+  proposal/snapshot persistence, authorization, confirmation, or Graph 2
+  filtering. Those behaviors require further focused tests and implementation.
+  Existing tests for the prior contract remain unchanged and need review when
+  the intentional contract change is implemented. No database was contacted.
+
+## 2026-12-13 — Implement shortlist menu handler
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Task given:** Implement the revised `get_menu` behavior and update contract
+  tests after the decision to reuse a shortlist menu snapshot.
+- **Changed:** Added nullable JSONB EF mappings and migration source, a
+  shortlist-only MCP handler and HTTP validation/error mapping, and tests for
+  proposal ID validation and all-or-nothing menu construction. Replaced the
+  old HTTP expectations for confirmed-selection and single-ID menu modes with
+  rejection cases, reflecting the explicitly changed contract. Updated related
+  documentation and local reading notes.
+- **Validation:** `dotnet build --no-restore` passed with no warnings or errors;
+  targeted tests passed 55 cases; `dotnet test --no-build` passed 224 cases.
+  `bash scripts/check-format.sh` passed using Git Bash after the default `bash`
+  failed due to unavailable WSL. EF reported no pending model changes; its
+  10.0.3 tool reported an older-tools warning against runtime 10.0.16.
+- **Limitations:** No database was contacted and the new migration was not
+  applied. HTTP tests fake the tool service; direct tests cover the shortlist
+  and menu-building logic, not the database-backed handler. A trusted proposal
+  writer, snapshot persistence, run-owner authorization across orchestration,
+  Graph 1/2, and confirmation flow are not implemented or verified end-to-end.

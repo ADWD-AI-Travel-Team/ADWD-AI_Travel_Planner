@@ -201,3 +201,21 @@ recorded in the append-only [PA#3 activity log](docs/AI_LOG/AI_LOG_PA3.md).
   [docs/AI_LOG/AI_LOG_PA3.md](docs/AI_LOG/AI_LOG_PA3.md),
   [database design](docs/database/schema.md), and
   [implementation plan](docs/implementation/feature-4-mcp-tools-implementation-plan.md).
+
+## 2026-12-13 -- Add first shortlist contract tests
+
+- **Parts assisted:** Added fake-service HTTP contract tests and EF model
+  metadata tests for shortlist menu retrieval and JSONB run state.
+- **Validation:** Build passed; targeted tests have one pass and three expected
+  failures for behavior not yet implemented. No database was contacted.
+- **Evidence:** See [the detailed PA3 log](docs/AI_LOG/AI_LOG_PA3.md) and
+  [implementation plan](docs/implementation/feature-4-mcp-tools-implementation-plan.md).
+
+## 2026-12-13 -- Implement shortlist menu handler
+
+- **Parts assisted:** Implemented shortlist menu validation and retrieval,
+  added EF mappings and migration source, and updated the changed MCP tests.
+- **Validation:** Backend build, 224 tests, and C# format check passed. The new
+  migration was not applied; Graph 1 and snapshot persistence remain unfinished.
+- **Evidence:** See [the detailed PA3 log](docs/AI_LOG/AI_LOG_PA3.md) and
+  [implementation plan](docs/implementation/feature-4-mcp-tools-implementation-plan.md).

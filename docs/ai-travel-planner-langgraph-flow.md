@@ -4,7 +4,7 @@
 
 Use **two separate LangGraph executions** with the candidate proposal, menu
 snapshot, and human confirmation stored as JSONB in PostgreSQL for the run.
-This is the target design; the proposal and menu snapshot mappings are not yet
+This is the target design; writing the proposal and menu snapshot is not yet
 implemented:
 
 - **Graph 1 – Candidate Discovery:** Collect and rank places, then wait for the user to confirm.
