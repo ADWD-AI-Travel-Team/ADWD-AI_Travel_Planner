@@ -1975,3 +1975,22 @@
 - **Evidence:** `docs/contract/feature-4/graph1-candidates.md`,
   `docs/Specs/feature-4-agent-through-seven-tools.md` and
   `docs/implementation/feature-4-graph1-decisions.md`.
+
+## 2026-12-13 -- Limit Graph 1 model inputs
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Task given:** Continue Graph 1 contract review by resolving the conflict
+  over opening data and considering `priceLevel` in model prompts.
+- **User decision:** Exclude opening data, including derived opening
+  information, and `priceLevel` from Graph 1 prompts.
+- **Changed:** Reconciled the candidate and MCP contracts, F4 specification,
+  LangGraph flow, decisions and implementation plan. Recorded a proposed
+  remaining projection as pending review and clarified that trusted tool
+  responses and filters are unchanged.
+- **Validation:** Documentation-only change; `git diff --check` was used.
+  No application tests or database operations were run.
+- **Limitations:** The complete model-input allowlist and exact candidate
+  schemas remain open. No Graph 1 implementation or contract tests were added.
+- **Evidence:** `docs/contract/feature-4/graph1-candidates.md`,
+  `docs/contract/feature-4/post-mcp-tools.md` and
+  `docs/implementation/feature-4-graph1-decisions.md`.

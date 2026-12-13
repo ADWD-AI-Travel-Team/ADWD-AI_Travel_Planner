@@ -33,7 +33,10 @@ load_context -> get_profile -> search_places
 Graph state passes run context, profiles, search results and proposal data
 between nodes. It is not automatically persisted and must not be sent wholesale
 to the model. Build an explicit prompt allowlist: exclude identities, secrets,
-budgets, prices and menus. The model must not read the database directly.
+budgets, prices, menus, `priceLevel`, opening hours and information derived
+from opening hours. These exclusions do not change trusted tool responses or
+filters. The exact remaining allowed fields are still under review. The model
+must not read the database directly.
 
 Call `get_profile` with `{"member":"group"}`. `search_places` persists a pool
 of up to 50 IDs. Validate the model proposal against a closed schema and the
@@ -51,6 +54,8 @@ The framework contains every run date exactly once with morning, afternoon and
 evening arrays. Slots may be empty, but at least one candidate must be assigned
 overall. Referenced IDs must belong to the proposal and appear at most once;
 unassigned candidates remain available for user selection.
+Because opening data is not provided to the model, a suggested slot may be
+outside opening hours and is not a validated schedule.
 
 Call `get_menu` once with `{"place":"candidate-shortlist"}` after saving the
 validated proposal. Persist the complete menu snapshot and transition the run

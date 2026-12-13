@@ -117,12 +117,28 @@ model prompt. The response is available only after the complete menu snapshot
 for this proposal is saved. The exact catalog fields included in the public
 response remain to be specified.
 
-## 4. Open before implementation and contract tests
+## 4. Graph 1 model input boundary
+
+The user chose not to send `priceLevel`, opening hours or information derived
+from opening hours to the Graph 1 model. These restrictions apply to prompts,
+not the trusted `search_places` wire response or its filters. The model also
+must not receive menu data, prices, budgets, internal identities or secrets.
+Slots can consequently suggest a time when a place is closed; the framework is
+not opening-hours validation or a feasible itinerary.
+
+An initial projection is proposed, not yet a complete approved closed schema:
+trip dates and daily window; run-scoped traveler aliases and relevant interests;
+and each place's ID, public name, category, district, interest tags and
+indoor/outdoor classification. Remaining fields and exact shapes need review.
+Gemini Free experiments use synthetic data only: aliases do not make real
+profiles synthetic. Tests must inspect actual prompts and verify excluded data
+does not leak through projection or other prompt content.
+
+## 5. Open before implementation and contract tests
 
 - Define the exact closed schemas and remaining field and array bounds for the
   proposal, framework and public response.
-- Resolve the model-input allowlist, including the inconsistent treatment of
-  opening data in the F4 spec and LangGraph flow.
+- Review the remaining allowed model-input fields and their exact shape.
 - Specify failure and repair behavior for malformed output or invalid
   references, and the relationship between stored proposal and response.
 

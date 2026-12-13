@@ -42,7 +42,8 @@ As of 2026-12-13:
   candidates from the run's current pool and exactly one valid score per
   run-scoped alias. Do not invent places, members or menu items.
 - Project model inputs with an explicit allowlist. Do not send prices, menus,
-  budgets, internal identities or secrets to a prompt. Gemini Free experiments
+  budgets, `priceLevel`, opening hours or information derived from opening hours,
+  internal identities or secrets to a Graph 1 prompt. Gemini Free experiments
   use synthetic data only; do not send real profiles or other sensitive
   information to an external provider.
 - Persist a validated proposal before the single `get_menu` shortlist call.
@@ -84,8 +85,8 @@ the whole path.
    Define the exact closed model proposal, stored JSON and public response
    separately. The user selected `dayFramework` rather than per-candidate
    `suggestedTimeOfDay` and approved its date, slot, uniqueness and unassigned
-   candidate rules; resolve remaining field bounds and conflicts in allowed
-   model fields, including opening data. See the
+   candidate rules. The user excluded `priceLevel` and opening data from Graph 1
+   prompts; review the remaining allowed fields, exact shapes and bounds. See the
    [working candidate contract](../contract/feature-4/graph1-candidates.md).
 2. Specify HTTP request/response and error details for run creation, read and
    save-only confirmation, including CSRF/origin policy and owner access.
@@ -181,7 +182,8 @@ PlannerAgent tests.
 
 **Gate:** tests check exact wire arguments, errors, no implicit retries, safe
 logging, invalid provider output and prompt allowlisting. Inspect generated
-prompts to prove prices, menus, secrets and real identities are excluded.
+prompts to prove prices, menus, `priceLevel`, opening data and derived opening
+information, secrets and real identities are excluded.
 
 ### Step 4 - Implement candidate discovery graph
 

@@ -33,14 +33,16 @@ schema-check, and persist the candidate shortlist first; then invoke
 results to the response shown to the user. Do not feed that result back to the
 model. `search_places` also returns `ticketPriceVnd` on this server-side wire
 contract, so the orchestrator must project its result onto an explicit
-model-safe allowlist before adding place context to a prompt. The projection may
-include public place identifiers and summaries, category, district, catalog
-interest tags, `priceLevel`, opening hours, indoor/outdoor classification,
-typical duration, and eligibility status; it must exclude `ticketPriceVnd` and
-all menu item prices. Any later model prompt must continue to receive only
-explicitly permitted fields. Tests must verify both search-result projection and
-that menu results never enter model prompts; a tool returning prices does not
-authorize exposing them to a model.
+model-safe allowlist before adding place context to a prompt. For Graph 1, the
+projection must exclude `priceLevel`, opening hours and information derived
+from opening hours, in addition to `ticketPriceVnd` and all menu data and
+prices. These fields remain available to trusted code where applicable; this
+restriction does not change the `search_places` wire response or filters.
+The exact allowed Graph 1 fields remain under review in the
+[candidate contract](graph1-candidates.md). Any later model prompt must
+continue to receive only explicitly permitted fields. Tests must inspect
+prompts as well as projections; a tool returning a field does not authorize
+exposing it to a model.
 
 ### Purpose, access, and identity
 

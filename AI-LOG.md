@@ -283,3 +283,13 @@ recorded in the append-only [PA#3 activity log](docs/AI_LOG/AI_LOG_PA3.md).
   remain open; Graph 1 is not implemented.
 - **Evidence:** See [the detailed PA3 log](docs/AI_LOG/AI_LOG_PA3.md) and
   [working candidate contract](docs/contract/feature-4/graph1-candidates.md).
+
+## 2026-12-13 -- Limit Graph 1 model inputs
+
+- **Parts assisted:** Reconciled Graph 1 prompt restrictions across the
+  candidate and MCP contracts, specification, flow and implementation plan.
+- **User decision:** Exclude opening data and `priceLevel` from Graph 1 prompts.
+- **Limitations:** The rest of the model-input allowlist and exact schemas
+  remain under review; no Graph 1 implementation was added.
+- **Evidence:** See [the detailed PA3 log](docs/AI_LOG/AI_LOG_PA3.md) and
+  [working candidate contract](docs/contract/feature-4/graph1-candidates.md).

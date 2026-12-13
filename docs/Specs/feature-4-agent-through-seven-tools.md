@@ -92,6 +92,10 @@ The implementation may use the model provider's native function calling, or the 
 - The server derives the account, active group, membership, interests, and budgets from authenticated server state. Tool arguments and request bodies cannot select another user or group.
 - The model and tool schemas never receive `accountId`, `groupId`, email, display name, session cookie, access token, or API key. Group members are represented to the model using run-scoped aliases such as `traveler-1`.
 - The model-visible prompt contains only the user's trip request, checked place summaries/tool results needed to score or frame places, and member interests. It does not contain account/group IDs, names, emails, account member IDs, budgets, catalog/menu prices, raw profiles, or secrets. Prices, budgets, travel times, opening data, weather, holidays, cost summaries, and validation results are consumed or applied by backend code and are not copied into model prompt text as a substitute for the tools.
+- For Graph 1, also exclude `priceLevel` and information derived from opening
+  hours from prompts. Trusted tool results and permitted filters are unchanged.
+  The day framework can suggest a closed time and is not proof of opening-hour
+  compatibility.
 - The provider/model is called only from the backend. Credentials are read from backend secret configuration and are never returned to the browser or written to prompts, tool logs, or traces.
 - The `/mcp/tools` endpoint requires `X-MCP-Secret-Key` from the Python
   PlannerAgent. The browser must never receive or send this secret, and its
