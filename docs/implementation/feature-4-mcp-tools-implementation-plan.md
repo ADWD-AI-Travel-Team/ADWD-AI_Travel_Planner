@@ -2,7 +2,8 @@
 
 Status: the `get_menu` handler now reads the persisted candidate shortlist and
 rejects the former menu modes. EF mappings and an additive migration source for
-proposal/menu JSONB have been added; the new migration has not been applied.
+proposal/menu JSONB have been added; the new migration was applied to the
+configured Supabase database on 2026-12-13.
 Graph 1, proposal writing, menu snapshot persistence, confirmation orchestration,
 and Graph 2 remain unimplemented, so the complete flow is not yet runnable.
 
@@ -75,7 +76,7 @@ Keep these invariants:
 | Area | Observed state | Implementation consequence |
 | --- | --- | --- |
 | MCP endpoint | The shared `/mcp/tools` controller dispatches all seven names. `get_profile`, `search_places`, and `get_menu` have handlers in `McpToolService`; the other four tools are also implemented. The controller checks the service secret and counts attempts. The contract requires run-owner authorization, which must be verified across the complete orchestration boundary. | Keep one controller, one `IMcpToolService`, and the shared DTO file. Do not infer end-to-end authorization from the secret check alone. |
-| Planning persistence | `AgentRun` maps `candidate_pool`, `candidates`, `candidate_menu_snapshot`, and `confirmed_selection`. The additive migration source has not been applied; proposal and snapshot writers are not implemented. | Store the validated proposal and complete menu snapshot as separate PostgreSQL JSONB fields on the run. Do not treat `candidate_pool` (up to 50 search IDs) as the 8–12-place shortlist. |
+| Planning persistence | `AgentRun` maps `candidate_pool`, `candidates`, `candidate_menu_snapshot`, and `confirmed_selection`. The additive migration was applied to the configured Supabase database; proposal and snapshot writers are not implemented. | Store the validated proposal and complete menu snapshot as separate PostgreSQL JSONB fields on the run. Do not treat `candidate_pool` (up to 50 search IDs) as the 8–12-place shortlist. |
 | Catalog read | `IPlaceCatalog.ReadAsync` returns every non-deleted place with menus and photos as `PlaceCatalogRecord`; `EfPlaceCatalog` uses a `RepeatableRead` transaction and `AsSplitQuery`. | `search_places` and `get_menu` can read through this existing boundary. The published catalog is 150 places, so in-memory filtering is deliberate and measurable, not a shortcut that hides a scale problem. |
 | Planning eligibility | Eligibility, opening-hours validity, and availability are shared through `PlacePlanningEligibility`; `ListPlaces` and MCP now use the same policy. | Do not add a second eligibility implementation. Keep F1 regression tests passing. |
 | Transport authentication | `/mcp/tools` checks the configured service secret with a constant-time comparison. No public `POST /agent/runs`/candidate-confirmation orchestration currently connects authenticated owner context to these tools. | Verify run ownership and trusted context before any planning-data read; the service secret is not a substitute for run authorization. |
@@ -168,8 +169,8 @@ tests, then the implementation.
    entity properties.
 
 **Gate:** The handler and focused tests cover the new shortlist behavior. The
-new migration is not applied; the planning migrations preceding it were applied
-to the shared database on 2026-12-12.
+new migration was applied to the configured Supabase database on 2026-12-13;
+the planning migrations preceding it were applied on 2026-12-12.
 
 ### Phase 1 — HTTP contract tests and dispatch seam
 
@@ -254,8 +255,9 @@ candidate-pool/selection migrations were applied to the shared database on
 2026-12-12. The approved direction is PostgreSQL JSONB on the same run:
 `candidates` stores the schema/reference-validated 8–12-place proposal and
 `candidate_menu_snapshot` stores the complete `get_menu` result for that exact
-proposal. Both are nullable until their respective data is ready. This is a
-design decision, not a claim that either column exists in the deployed database.
+proposal. Both are nullable until their respective data is ready. The additive
+migration was applied to the configured Supabase database on 2026-12-13; other
+environments must be checked separately.
 Any new schema change needs separate review and explicit approval; do not apply
 migrations as part of documentation work.
 
