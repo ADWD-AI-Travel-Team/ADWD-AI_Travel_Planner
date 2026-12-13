@@ -1913,3 +1913,22 @@
   unimplemented.
 - **Evidence:** `docs/implementation/feature-4-graph1-implementation-plan.md`
   and `docs/implementation/feature-4-graph1-decisions.md`.
+
+## 2026-12-13 -- Align candidate score field
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Task given:** Begin resolving Graph 1 contracts before writing contract
+  tests, and clarify whether contract tests should precede implementation.
+- **Sources read:** F4 specification, LangGraph flow, Graph 1 decisions and
+  implementation plan, and existing MCP HTTP contract tests.
+- **User decision:** Use `scores` for each candidate's member scores in both
+  the model proposal and public response, matching the F4 specification.
+- **Changed:** Updated the LangGraph response examples and score description,
+  documented the chosen field in the decisions file, and updated the plan.
+- **Validation:** `git diff --check` passed and the updated documents no longer
+  contain `memberScores`. Documentation only; no tests or database operations
+  were run. The complete proposal and response contracts remain to be defined
+  before their contract tests are written.
+- **Evidence:** `docs/ai-travel-planner-langgraph-flow.md`,
+  `docs/implementation/feature-4-graph1-decisions.md` and
+  `docs/implementation/feature-4-graph1-implementation-plan.md`.

@@ -102,7 +102,7 @@ orchestration must not assume a spare call.
           "priceVnd": 40000
         }
       ],
-      "memberScores": [
+      "scores": [
         {
           "travelerAlias": "traveler-1",
           "score": 9,
@@ -140,7 +140,7 @@ orchestration must not assume a spare call.
           "unitPriceVnd": 30000
         }
       ],
-      "memberScores": [
+      "scores": [
         {
           "travelerAlias": "traveler-1",
           "score": 7,
@@ -178,7 +178,7 @@ orchestration must not assume a spare call.
           "unitPriceVnd": 120000
         }
       ],
-      "memberScores": [
+      "scores": [
         {
           "travelerAlias": "traveler-1",
           "score": 8,
@@ -209,7 +209,7 @@ orchestration must not assume a spare call.
 }
 ```
 
-This is an illustrative, abbreviated **user-facing response**; a real proposal contains 8–12 candidates. The model-generated proposal contains place IDs, scores, reasons, and the day framework, but does not generate `menuItems`. After validating and persisting the shortlist, the orchestrator retrieves complete menus in one bulk tool call and adds them to the response for the candidate screen. The menu result, including prices, is not fed back into the model. Each `memberScores` list must include every current member represented by a run-scoped `travelerAlias`; each score is an integer from 0 to 10 and each reason must be grounded in actual profile/place data. Validate every `placeId` and `itemId` against tool results. The frontend may map aliases to authorized member labels; never return internal member IDs or ask the model to generate names. `dayFramework` suggests a date and broad time-of-day grouping, not exact stop times.
+This is an illustrative, abbreviated **user-facing response**; a real proposal contains 8–12 candidates. The model-generated proposal contains place IDs, scores, reasons, and the day framework, but does not generate `menuItems`. After validating and persisting the shortlist, the orchestrator retrieves complete menus in one bulk tool call and adds them to the response for the candidate screen. The menu result, including prices, is not fed back into the model. Each `scores` list must include every current member represented by a run-scoped `travelerAlias`; each score is an integer from 0 to 10 and each reason must be grounded in actual profile/place data. Validate every `placeId` and `itemId` against tool results. The frontend may map aliases to authorized member labels; never return internal member IDs or ask the model to generate names. `dayFramework` suggests a date and broad time-of-day grouping, not exact stop times.
 
 ### First human confirmation
 

@@ -80,10 +80,10 @@ the whole path.
 
 **Work**
 
-1. Reconcile the candidate response/proposal examples: the F4 spec uses
-   `scores`, while the LangGraph flow uses `memberScores`; decide and document
-   the exact closed model proposal, stored JSON and public response separately.
-   Resolve any conflicts in allowed model fields, including opening data.
+1. Use the agreed `scores` field name in the proposal and public response.
+   Define the exact closed model proposal, stored JSON and public response
+   separately. Resolve any conflicts in allowed model fields, including opening
+   data.
 2. Specify HTTP request/response and error details for run creation, read and
    save-only confirmation, including CSRF/origin policy and owner access.
    `POST /agent/runs` returns `201` only after a candidate result is ready.

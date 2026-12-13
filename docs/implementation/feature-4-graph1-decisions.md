@@ -38,7 +38,8 @@ budgets, prices and menus. The model must not read the database directly.
 Call `get_profile` with `{"member":"group"}`. `search_places` persists a pool
 of up to 50 IDs. Validate the model proposal against a closed schema and the
 current pool before saving: it must contain 8-12 unique candidate IDs, scores
-and reasons for all run-scoped aliases, and a valid day framework. Check
+and reasons for all run-scoped aliases, and a valid day framework. The score
+list is named `scores` in both the proposal and public response. Check
 references and field constraints; schema compliance alone cannot prove that a
 model's reasons are grounded.
 

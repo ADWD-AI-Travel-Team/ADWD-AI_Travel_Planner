@@ -252,3 +252,12 @@ recorded in the append-only [PA#3 activity log](docs/AI_LOG/AI_LOG_PA3.md).
   the Graph 1 flow.
 - **Evidence:** See [the detailed PA3 log](docs/AI_LOG/AI_LOG_PA3.md) and
   [Graph 1 implementation plan](docs/implementation/feature-4-graph1-implementation-plan.md).
+
+## 2026-12-13 -- Align candidate score field
+
+- **Parts assisted:** Reconciled the candidate score field name across the F4
+  specification, LangGraph flow and Graph 1 planning documents.
+- **User decision:** Use `scores` rather than `memberScores` in the proposal
+  and public candidate response.
+- **Evidence:** See [the detailed PA3 log](docs/AI_LOG/AI_LOG_PA3.md) and
+  [Graph 1 decisions](docs/implementation/feature-4-graph1-decisions.md).
