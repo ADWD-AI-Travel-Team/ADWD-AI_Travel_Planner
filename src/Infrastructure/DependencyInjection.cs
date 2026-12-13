@@ -19,6 +19,8 @@ using Microsoft.Extensions.DependencyInjection;
 using Quartz;
 using AITravelPlanner.Application.Mcp;
 using AITravelPlanner.Infrastructure.Mcp;
+using AITravelPlanner.Application.Graph1;
+using AITravelPlanner.Infrastructure.Graph1;
 
 namespace Infrastructure;
 
@@ -47,6 +49,7 @@ public static class DependencyInjection
         services.AddScoped<IPlaceDatasetImporter, PlaceDatasetImporter>();
         services.AddScoped<IGroupService, GroupService>();
         services.AddScoped<IMcpToolService, McpToolService>();
+        services.AddScoped<IGraph1ActiveGroupReader, Graph1ActiveGroupReader>();
         services.AddOptions<RabbitMqOptions>().BindConfiguration("RabbitMQ");
         services.AddSingleton<IEventBus, RabbitMqEventBus>();
         services.AddScoped<IIntegrationEventPublisher, IntegrationEventPublisher>();

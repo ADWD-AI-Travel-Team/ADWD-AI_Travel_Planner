@@ -717,3 +717,16 @@ recorded in the append-only [PA#3 activity log](docs/AI_LOG/AI_LOG_PA3.md).
   and real concurrent races still require integration tests.
 - **Evidence:** See [the detailed PA3 log](docs/AI_LOG/AI_LOG_PA3.md) and
   [Graph 1 decisions](docs/implementation/feature-4-graph1-decisions.md).
+
+## 2026-12-13 -- Start Graph 1 creation foundations
+
+- **Parts assisted:** Implemented request and group/budget validation, the
+  versioned request fingerprint and a transactional active-group reader.
+- **Validation:** Build succeeded without warnings; 38 focused validation and
+  PostgreSQL reader tests passed using existing migrations in a disposable
+  test container.
+- **Limitations:** These components are not connected to an endpoint; run
+  creation, snapshots, replay, outbox and the internal boundary remain open.
+  Step 1 is not complete.
+- **Evidence:** See [the detailed PA3 log](docs/AI_LOG/AI_LOG_PA3.md) and
+  [implementation plan](docs/implementation/feature-4-graph1-implementation-plan.md).

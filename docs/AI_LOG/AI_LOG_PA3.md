@@ -2728,3 +2728,32 @@
   `tests/AITravelPlanner.ContractTests/AITravelPlanner.ContractTests.csproj`,
   `docs/implementation/feature-4-graph1-decisions.md` and
   `docs/database/schema.md`.
+
+## 2026-12-13 -- Start Graph 1 creation foundations
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Task given:** Begin implementing Step 1 after the test-first work.
+- **Changed:** Added closed JSON and canonical UUID validation, consecutive
+  dates and daily-window checks, exact starting-place ID handling, versioned
+  canonical fingerprint generation, group membership and budget readiness
+  validation, and an active-group reader registered in dependency injection.
+  The reader checks the server-provided session/account and requires a
+  repeatable-read or serializable transaction. Added focused validation and
+  PostgreSQL reader tests, including a concurrent budget update.
+- **Validation:** In the contract-test project, `dotnet build --no-restore`
+  succeeded with zero warnings and `dotnet test --no-build --filter
+  'FullyQualifiedName~Feature4Graph1ValidationTests|FullyQualifiedName~Feature4Graph1ActiveGroupReaderTests'`
+  passed all 38 cases. Only existing migrations were applied to the disposable
+  PostgreSQL test container; no new migration was created or applied.
+- **Limitations:** The components have no production caller or HTTP endpoint.
+  Catalog/matrix lookup, frozen profile/alias snapshots, atomic creation/outbox,
+  replay and the authenticated run-context boundary are not implemented. A
+  consistent read alone does not establish race-safe authorization or group
+  membership at creation commit. Existing HTTP create tests remain blocked by
+  the missing endpoint; Step 1 and its gate remain incomplete.
+- **Evidence:** `src/Application/Graph1/Graph1CreateRequestValidator.cs`,
+  `src/Application/Graph1/Graph1GroupValidator.cs`,
+  `src/Infrastructure/Graph1/Graph1ActiveGroupReader.cs`,
+  `tests/AITravelPlanner.ContractTests/Feature4Graph1ValidationTests.cs`,
+  `tests/AITravelPlanner.ContractTests/Feature4Graph1ActiveGroupReaderTests.cs`
+  and `docs/implementation/feature-4-graph1-implementation-plan.md`.

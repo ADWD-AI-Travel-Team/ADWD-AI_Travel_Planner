@@ -203,6 +203,19 @@ real worker races, and ready/confirmed terminal replay fixtures.
 
 ### Step 1 - Create the run and trusted context
 
+**Progress (2026-12-13):** Request parsing, versioned fingerprint generation,
+group/budget validation and a transactional active-group reader are implemented
+as foundations only. They are not yet connected to an endpoint or a run-creation
+workflow. The reader requires a repeatable-read or serializable transaction;
+its snapshot does not by itself protect authorization or membership changes
+through the eventual creation commit.
+
+The catalog/matrix lookup, profile and alias snapshots, atomic creation and
+outbox, persisted replay and conflict handling, and authenticated run-context
+boundary remain to be implemented. Step 1 and its gate are not complete.
+The focused validation and reader tests pass; existing HTTP create contract
+tests still target an endpoint that does not exist.
+
 **Likely touchpoints:** existing `PlanningSession`, `PlanningMember` and
 `AgentRun` entities and mappings; ASP.NET application/infrastructure services;
 existing authentication and active-group patterns. Reuse shared validation
