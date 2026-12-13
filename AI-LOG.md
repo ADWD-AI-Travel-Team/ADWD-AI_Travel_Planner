@@ -174,3 +174,17 @@ recorded in the append-only [PA#3 activity log](docs/AI_LOG/AI_LOG_PA3.md).
   [LangGraph flow](docs/ai-travel-planner-langgraph-flow.md), and
   [implementation plan](docs/implementation/feature-4-mcp-tools-implementation-plan.md).
 - **Suggested commit:** `docs(f4): align candidate menu retrieval with shortlist flow`.
+
+## 2026-12-13 -- Reuse shortlist menus after confirmation
+
+- **Parts assisted:** Updated the contract/plan to remove the post-confirmation
+  `get_menu` mode and reuse the saved shortlist menu snapshot after filtering by
+  the user's selection.
+- **Changed through human review:** The user chose not to call `get_menu` again
+  after the shortlist menus have already been retrieved.
+- **Rejected through human review:** No source code or tests were changed yet;
+  implementation remains pending.
+- **Evidence:** Detailed entry in
+  [docs/AI_LOG/AI_LOG_PA3.md](docs/AI_LOG/AI_LOG_PA3.md);
+  [MCP contract](docs/contract/feature-4/post-mcp-tools.md) and
+  [implementation plan](docs/implementation/feature-4-mcp-tools-implementation-plan.md).

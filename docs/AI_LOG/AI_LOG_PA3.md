@@ -1762,3 +1762,25 @@
   `docs/contract/feature-4/post-mcp-tools.md`, and
   `docs/Specs/feature-6-backend-validator.md`.
 - **Led to rules-file line:** none.
+
+## 2026-12-13 — Reuse shortlist menus after confirmation
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Task given:** Align the plan and contracts with the decision that menu
+  retrieval happens once for the candidate shortlist; after user confirmation,
+  Graph 2 filters the saved menu snapshot instead of calling `get_menu` again.
+- **Decision recorded:** Remove `"confirmed-selection"` and single-place modes
+  from the planned `get_menu` contract and implementation. Retain
+  `ConfirmedSelection` as user-choice state; it is not a menu-fetch mode.
+  Graph 2 uses this selection to filter the saved shortlist menu snapshot.
+- **Changed:** F4 specification, LangGraph flow, MCP contract, implementation
+  plan, and the local Vietnamese MCP contract reading copy. No application
+  code, tests, database, or migrations were changed.
+- **Implementation still required:** The current C# handler still uses
+  `ConfirmedSelection` for menu retrieval; the candidate-shortlist retrieval,
+  proposal persistence, Graph 1 flow, confirmation writer, and Graph 2 snapshot
+  filtering are not implemented. Update existing contract tests to the new
+  behavior and add handler/graph coverage before removing the old code path.
+- **Validation:** `git diff --check` passed. No repository build or test suite
+  was run for this documentation/contract decision. No database was contacted.
+- **Led to rules-file line:** none.

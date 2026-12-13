@@ -263,34 +263,24 @@ not included; use `get_menu` for those.
 ### `get_menu`
 
 Return the complete checked menu/ticket set for the persisted Graph 1 candidate
-shortlist or for the confirmed selection in one call. The argument object is
-closed. The candidate-shortlist call runs after the model proposal has passed
-schema/reference checks and before the user confirms it; it does not resume or
-modify model generation.
-
-```json
-{ "place": "p001" }
-```
+shortlist in one call. The argument object is closed. This call runs after the
+model proposal has passed schema/reference checks and before the user confirms
+it; it does not resume or modify model generation.
 
 ```json
 { "place": "candidate-shortlist" }
 ```
 
-```json
-{ "place": "confirmed-selection" }
-```
-
 | Property | Type | Requirement |
 | --- | --- | --- |
-| `place` | string | Required. A stable source place ID in this run's confirmed selection, or the reserved value `"candidate-shortlist"` or `"confirmed-selection"`. |
+| `place` | string | Required. Exactly the reserved value `"candidate-shortlist"`. |
 
 `"candidate-shortlist"` reads the server-persisted, schema-validated candidate
 proposal, not the full search candidate pool or catalog. It returns all proposed
-places in one tool call. `"confirmed-selection"` reads
-`agent_runs.confirmed_selection`, not all search results or the full catalog.
-A single ID must belong to the run's confirmed selection. The candidate
-proposal must be persisted before the candidate-shortlist call; the tool must
-not trust a list of IDs supplied in `arguments`.
+places in one tool call. The candidate proposal must be persisted before the
+call; the tool must not trust a list of IDs supplied in `arguments`. After user
+confirmation, Graph 2 filters the persisted menu snapshot by the confirmed
+selection and does not call `get_menu` again.
 
 Result:
 
@@ -330,14 +320,9 @@ ascending.
 
 `candidate-shortlist` requires a persisted proposal with 8–12 distinct place
 IDs, all drawn from that run's `candidate_pool`. If no valid proposal is ready,
-return `409 candidate-proposal-not-ready`. `confirmed_selection` must contain
-1–12 distinct `selectedPlaceIds` and
-0–12 distinct `pinnedPlaceIds`; every pinned ID must be selected and every
-selected ID must occur in the run's `candidate_pool`. Unknown properties or an
-invalid selection object are rejected as invalid planning context. Requesting
-`"confirmed-selection"` before confirmation returns `409
-no-confirmed-selection`; a single place outside the selection returns
-`422 tool-data-not-found`.
+return `409 candidate-proposal-not-ready`. Candidate confirmation separately
+validates that `selectedPlaceIds` is a distinct 1–12-place subset of the
+proposal and that `pinnedPlaceIds` is a distinct subset of the selection.
 
 ### `get_travel_time`
 
@@ -617,8 +602,8 @@ identifiers. The `status` property matches the HTTP status.
 | `400` | `invalid-tool-request` | Malformed envelope, unsupported `toolName`, unknown field, or invalid argument shape/value. |
 | `401` | `unauthenticated` | Missing, malformed, or mismatched `X-MCP-Secret-Key`, or no valid trusted orchestration context. |
 | `404` | `run-not-found` | Run is absent or not owned by the authenticated caller; do not disclose which case occurred. |
-| `409` | `planning-context-changed`, `candidate-proposal-not-ready`, or `no-confirmed-selection` | The run context changed, the candidate proposal is not ready for `get_menu`, or the tool requests `"confirmed-selection"` before confirmation. |
-| `422` | `tool-data-not-found` | A requested alias, place, candidate/confirmed-selection member, eligible menu, or exact matrix pair is missing or invalid; return no fabricated or partial result. |
+| `409` | `planning-context-changed` or `candidate-proposal-not-ready` | The run context changed or the candidate proposal is not ready for `get_menu`. |
+| `422` | `tool-data-not-found` | A requested alias, candidate place, eligible menu, or exact matrix pair is missing or invalid; return no fabricated or partial result. |
 | `429` | `tool-call-limit-reached` | This attempt would exceed the 12-call per-run limit. |
 | `503` | `tool-data-unavailable` | An authoritative profile, catalog/menu, matrix, weather, or holiday source is unavailable. |
 | `500` | `internal-error` | Unexpected server failure; return only a safe generic detail. |
@@ -650,7 +635,8 @@ intervals are unavailable and cannot make an outdoor stop pass V5.
 For a valid run, `get_profile.members` is nonempty. A valid candidate proposal
 contains 8–12 distinct places; a valid confirmed selection contains 1–12
 distinct places. Each returned `get_menu.places[].items` array is nonempty for
-an eligible place.
+an eligible place. Confirmation reuses the saved menu snapshot filtered to the
+selected places.
 
 #### Retries
 

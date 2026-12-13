@@ -30,8 +30,8 @@ This plan concerns:
 - `get_profile`, reading the run's frozen member set.
 - `search_places`, reading the planning-eligible catalog with the six closed
   filters.
-- `get_menu`, reading the persisted candidate shortlist before confirmation or
-  the confirmed selection after confirmation in one bulk call.
+- `get_menu`, reading the persisted candidate shortlist once before confirmation;
+  Graph 2 reuses the saved menu snapshot filtered by `ConfirmedSelection`.
 - Service-to-service authentication with `X-MCP-Secret-Key`.
 - Per-run tool-call accounting that rejects call 13.
 - A Python-side client and tool-log writer, deferred to Phase 5.
@@ -99,7 +99,7 @@ required are already applied.
 | # | Decision | Contract effect | Implementation effect |
 | --- | --- | --- | --- |
 | 1 | Planning eligibility reuses the Feature 1 policy: usable hours, a known nonnegative ticket price, a valid menu with at least one item, a known indoor/outdoor classification, and no planning restriction. No second eligibility logic in F4. | `search_places` section 4 corrected. | Phase 3 extracts one shared `PlacePlanningEligibility`; the parity test is the proof. |
-| 2 | After the model proposes and the server validates/persists the 8–12-place shortlist, `get_menu` can retrieve that complete shortlist in one call before confirmation. After confirmation, it can retrieve the accepted selection. Search pool, scored proposal, and confirmed selection remain distinct. | Keep the required string argument `place`; add reserved value `"candidate-shortlist"` alongside `"confirmed-selection"`. Do not accept an arbitrary list of IDs from the caller. The candidate proposal must be persisted and each ID checked against the run's `candidate_pool`. |
+| 2 | After the model proposes and the server validates/persists the 8–12-place shortlist, `get_menu` retrieves that shortlist once. After confirmation, Graph 2 filters the persisted menu snapshot by the user's selection; it does not call `get_menu` again. Keep search pool, proposal, and confirmed selection as distinct state. | Keep the required string argument `place`, with `"candidate-shortlist"` as its only supported value. Do not accept an arbitrary list of IDs from the caller. Persist the proposal and verify each ID against the run's `candidate_pool`. |
 | 3 | Create the required tables and review the additive migration chain; apply only with explicit database approval. | none | Approved and applied to the shared database on 2026-12-12. |
 | 4 | Scope stays at the three tools and `/mcp/tools`. `POST /agent/runs` and LangGraph are not implemented. Tests use a fake run context. | none | A real planning run remains impossible end-to-end until run creation exists; this is stated, not worked around. |
 | 5 | Python sends `X-MCP-Secret-Key`; Core reads `Mcp:SecretKey`, Python reads `MCP_SECRET_KEY`. Stored outside source control, never in the browser, fail closed in production. The secret authenticates the service only; Core still resolves the run and checks the owner from stored data. | none | Phase 4 filter plus a production configuration check. |
@@ -110,14 +110,9 @@ Consequences and remaining design questions:
 - Candidate discovery now uses three tool calls: `get_profile`,
   `search_places`, and one bulk `get_menu` for the validated shortlist. With the
   current estimate of up to 9 calls in Graph 2, the run can use all 12 calls;
-  there is no spare call for a retry or another search. Decide whether Graph 2
-  re-fetches menus for freshness or reuses the already retrieved, persisted menu
-  snapshot (with F6 still checking current data at Save). A re-fetch must fit
-  inside the same 12-call budget; if it does not, the call budget needs an
-  explicit product/spec decision.
-- "Confirmed selection" is a reserved value of `place` rather than a new `scope`
-  argument, because an extra argument costs tool-structure score. The scope stays
-  explicit in the value and in the log.
+  there is no spare call for a retry or another search. Graph 2 must reuse the
+  persisted menu snapshot filtered by `ConfirmedSelection`; Save-time validation
+  checks current catalog data.
 - "candidate-shortlist" preserves the published eval's required `get_menu`
   argument shape (`place` is still a string). The eval checks tool-call
   structure; it does not establish that the server stores or authorizes the
@@ -217,21 +212,18 @@ semantics need application-level tests against the real handlers.
    - **Parity test:** for the same dataset, `search_places` eligibility agrees
      with `GET /places?planningEligible=true` on every place.
 5. **`get_menu`**
-   - A single place ID returns one `places` entry with its complete item set,
-     including an attraction with a single zero-priced item.
-   - Items are never padded or truncated.
-   - `place: "candidate-shortlist"` returns exactly the persisted, validated
+   - Update the existing contract assertions for the new single supported value:
+     `place: "candidate-shortlist"` returns exactly the persisted, validated
      8–12-place proposal in one call before user confirmation.
-   - `place: "confirmed-selection"` returns exactly the run's confirmed
-     selection, in ascending order.
    - A missing/unvalidated proposal returns `409 candidate-proposal-not-ready`.
-   - `place: "confirmed-selection"` before any confirmation returns
-     `409 no-confirmed-selection`.
-   - A selected place that became ineligible fails the whole call with `422` and
+   - A proposal place that became ineligible fails the whole call with `422` and
      returns no partial array.
-   - An unknown, ineligible, or out-of-selection single ID returns `422`.
-   - `place` absent, empty, or not a string returns `400`; a `scope` property is
-     rejected.
+   - Any `place` value other than `"candidate-shortlist"` is rejected; `place`
+     absent, empty, or not a string returns `400`.
+   - The returned menu items are complete, including a valid single zero-priced
+     attraction item; items are never padded or truncated.
+   - Confirmation/Graph 2 tests prove the saved snapshot is filtered to
+     `ConfirmedSelection` and no second `get_menu` call is made.
 6. **Call accounting**
    - Twelve attempts succeed and the thirteenth returns `429` without executing.
    - A malformed attempt still consumes a call.
@@ -273,11 +265,12 @@ dispatcher.
    separate shortlist eligibility rules.
 2. Persist the schema/reference-validated 8–12-place proposal separately from
    the raw `agent_runs.candidate_pool`.
-3. Extend `get_menu` for a single confirmed ID, `"candidate-shortlist"`, and
-   `"confirmed-selection"`. The candidate scope reads only the server-persisted
-   validated proposal; the confirmed scope reads
-   `agent_runs.confirmed_selection`. Return complete item sets and fail the
-   whole call with `422` when any requested place is no longer plannable.
+3. Change `get_menu` to support only `"candidate-shortlist"` and read only the
+   server-persisted, validated proposal. Remove its current
+   `"confirmed-selection"`/single-ID behavior; after user confirmation, Graph 2
+   filters the saved menu snapshot using `agent_runs.confirmed_selection`.
+   Return complete item sets and fail the whole call with `422` when any
+   proposal place is no longer plannable.
 4. Build a model-safe projection of search results from public place fields,
    category, district, catalog tags, `priceLevel`, hours, setting, typical
    duration, and eligibility status. Exclude `ticketPriceVnd` and do not forward
@@ -285,7 +278,8 @@ dispatcher.
 
 **Gate:** Focused tests cover shortlist persistence, all-or-nothing menu
 retrieval, stale/ineligible places, and model-context price exclusion. Existing
-HTTP contract tests remain green. End-to-end behavior remains unverified until
+HTTP contract tests also verify that confirmation uses the saved snapshot and
+does not call `get_menu` again. End-to-end behavior remains unverified until
 run-creation, Graph 1, and its tool-log path exist.
 
 ### Phase 4 — Web API endpoint and secret authentication
@@ -312,8 +306,8 @@ Deferred unless the team wants end-to-end evidence in this delivery.
 
 **Gate:** A dry run against a local Core instance produces a log whose line count
 matches `toolCalls` and whose `get_menu` lines all carry the required string
-`place`, including `"candidate-shortlist"` in Graph 1 and
-`"confirmed-selection"` after confirmation.
+`place: "candidate-shortlist"` exactly once in Graph 1; Graph 2 reuses the
+persisted snapshot and does not call `get_menu` again.
 
 ### Phase 6 — Full verification
 
@@ -353,9 +347,10 @@ approval. Keep schema, handler, and graph changes separately reviewable.
 
 - [x] Decision 1: the `search_places` eligibility paragraph now requires a known
   ticket price and the Feature 1 policy.
-- [ ] Decision 2 amendment: `get_menu` returns the persisted candidate shortlist
-  before confirmation as well as `confirmed_selection` after confirmation;
-  update handler, persistence, and tests before claiming this behavior works.
+- [ ] Decision 2 amendment: `get_menu` only fetches the persisted shortlist
+  before confirmation; Graph 2 reuses its menu snapshot filtered by
+  `ConfirmedSelection`. Remove the `confirmed-selection`/single-ID menu modes,
+  but retain `ConfirmedSelection` as user-choice state.
 - [x] Phase 2: the additive candidate-pool/selection migration is generated,
   reviewed, applied to the shared database, and verified in EF migration history.
 - [x] Decision 4: the run-creation boundary is agreed; the tools cannot serve a
