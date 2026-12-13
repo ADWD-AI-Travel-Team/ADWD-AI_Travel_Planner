@@ -212,7 +212,8 @@ erDiagram
         uuid run_id PK "required"
         uuid planning_session_id FK "required"
         text state "required"
-        jsonb candidates "required"
+        jsonb candidates "nullable until proposed"
+        jsonb candidate_menu_snapshot "nullable until retrieved"
         jsonb confirmed_selection "nullable"
         timestamptz confirmed_at "nullable"
         smallint tool_calls "required"
@@ -661,7 +662,8 @@ reconciliation policy, not invented scores for later joiners.
 | planning_session_id | uuid UQ FK planning_sessions; manual has none |
 | state | text; existing F4 lifecycle states |
 | candidate_pool | jsonb; place IDs returned by the latest successful `search_places` call |
-| candidates | jsonb; bounded candidate proposal with alias scores/reasons/time frames |
+| candidates | jsonb?; validated candidate proposal with alias scores/reasons/time frames; null until available |
+| candidate_menu_snapshot | jsonb?; complete menus retrieved for the exact persisted candidate proposal; null until retrieved |
 | confirmed_selection | jsonb?; `selectedPlaceIds` and `pinnedPlaceIds`, accepted once |
 | confirmed_at | timestamptz?; paired with accepted selection |
 | tool_calls / repair_rounds | smallint; 0..12 / 0..2 |
@@ -677,7 +679,12 @@ reconciliation policy, not invented scores for later joiners.
 
 Normal success needs 8-12 distinct candidates, each score 0..10 for each bound
 alias. JSON replaces separate bounded candidate/score tables. Application validates
-all source/alias references and schema before tools. Accepted confirmation atomically
+all source/alias references and schema before tools. Both proposed JSONB fields
+belong to the run; their null values do not mean an empty successful proposal or
+menu. Persist the validated proposal before fetching menus; publish the candidate
+result for confirmation only after the complete matching menu snapshot is durably
+stored. Prevent a snapshot from being associated with a different proposal if the
+proposal changes during retrieval. Accepted confirmation atomically
 claims generation; retries cannot start parallel work. Guard run transitions and
 worker ownership, never hold DB locks over model calls. Atomically reserve tool/
 repair slots before execution. No call 13/repair 3; rejected attempts still log.
@@ -685,6 +692,10 @@ Monotonic live timing plus persisted phases enforce 90 active seconds across pau
 crash recovery must not reset budgets or invent measured durations. Worker lease/
 restart and 24-hour abandonment remain review items. Matrix/weather/holiday can
 stay verified read-only file/provider snapshots; no duplicate tables required now.
+
+The `candidates` and `candidate_menu_snapshot` columns above are design targets,
+not claims about the deployed database. Their EF mapping and an additive migration
+are pending; applying a migration requires explicit database approval.
 
 ### 3.15 schedules
 

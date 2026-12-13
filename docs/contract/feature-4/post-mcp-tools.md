@@ -282,6 +282,13 @@ call; the tool must not trust a list of IDs supplied in `arguments`. After user
 confirmation, Graph 2 filters the persisted menu snapshot by the confirmed
 selection and does not call `get_menu` again.
 
+The target storage is private PostgreSQL JSONB on the run: `candidates` for the
+validated proposal and `candidate_menu_snapshot` for the complete matching menu
+result. These fields are not yet mapped in the current `AgentRun` implementation.
+The candidate response must not be marked ready for confirmation until the
+snapshot is persisted against the same proposal; failures must not produce a
+partial or success-shaped result.
+
 Result:
 
 ```json
@@ -311,7 +318,7 @@ expectation for restaurants/cafes/bars/malls is a catalog-content expectation,
 not a reason to synthesize missing items. A ticket is one of the menu items;
 do not add `ticketPriceVnd` on top of a ticket item.
 
-Before returning, the server rechecks every requested proposal/selection place
+Before returning, the server rechecks every requested proposal place
 against the current public catalog and shared eligibility policy. If any place
 is missing or ineligible, the whole request fails with `422
 tool-data-not-found`; never return a partial `places` array. The list is

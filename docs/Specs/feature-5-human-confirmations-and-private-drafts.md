@@ -32,7 +32,7 @@ Happy path:
 
 1. The owner selects a suitable active group with a configured total and member caps, then starts an agent run and reviews 8-12 proposed places. A solo plan uses a one-member group, which may be reused for later plans.
 2. The owner removes/pins places and confirms the selection once.
-3. F4 produces a usable draft from the confirmed set and binds one schedule ID/revision.
+3. F4 produces a usable draft from the confirmed set and its saved menu snapshot, then binds one schedule ID/revision. Confirmation filters the snapshot to `selectedPlaceIds`; it does not call `get_menu` again.
 4. The owner reviews times, items and backend-computed per-person spending.
 5. The owner privately persists reviewed edits with Update draft.
 6. The owner chooses Save to group; F6 validates final content and commits before the group can see it.
@@ -59,6 +59,12 @@ manual acknowledgment does not rewrite agent evidence. Use one run-to-schedule
 identity, separate private content from F6 validated saved rows, and tie advisory
 cost/validation output to its revision. Only current server data authorizes Save;
 group aggregates and diagnostic links must not reveal never-saved content.
+
+The candidate proposal and its retrieved menu snapshot remain private run state
+through candidate confirmation and schedule generation. Graph 2 uses only menu
+entries whose place IDs are in the confirmed selection; it does not retrieve the
+menus again. F6 still validates the final schedule against current catalog data
+at Save.
 
 These describe storage responsibility/invariants, not proof that the current schema already supports them. Migrations/dependencies require the repository approval process.
 

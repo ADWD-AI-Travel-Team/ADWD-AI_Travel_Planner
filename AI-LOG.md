@@ -188,3 +188,16 @@ recorded in the append-only [PA#3 activity log](docs/AI_LOG/AI_LOG_PA3.md).
   [docs/AI_LOG/AI_LOG_PA3.md](docs/AI_LOG/AI_LOG_PA3.md);
   [MCP contract](docs/contract/feature-4/post-mcp-tools.md) and
   [implementation plan](docs/implementation/feature-4-mcp-tools-implementation-plan.md).
+
+## 2026-12-13 -- Choose JSONB for candidate run state
+
+- **Parts assisted:** Documented run-scoped PostgreSQL JSONB storage for the
+  validated proposal and its matching menu snapshot.
+- **Changed through human review:** The user chose the recommended JSONB approach
+  after reviewing how it works and its use with Supabase.
+- **Implementation status:** No application code or tests changed, and no
+  database migration was created or applied.
+- **Evidence:** Detailed entry in
+  [docs/AI_LOG/AI_LOG_PA3.md](docs/AI_LOG/AI_LOG_PA3.md),
+  [database design](docs/database/schema.md), and
+  [implementation plan](docs/implementation/feature-4-mcp-tools-implementation-plan.md).

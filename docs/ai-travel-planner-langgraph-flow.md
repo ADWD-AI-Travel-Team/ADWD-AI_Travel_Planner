@@ -2,7 +2,10 @@
 
 ## 1. High-level design
 
-Use **two separate LangGraph executions** with the candidate proposal stored as JSON and the human confirmation stored in the database:
+Use **two separate LangGraph executions** with the candidate proposal, menu
+snapshot, and human confirmation stored as JSONB in PostgreSQL for the run.
+This is the target design; the proposal and menu snapshot mappings are not yet
+implemented:
 
 - **Graph 1 – Candidate Discovery:** Collect and rank places, then wait for the user to confirm.
 - **Graph 2 – Itinerary Planning:** Generate the schedule, calculate costs, validate constraints, and repair violations.
@@ -225,7 +228,7 @@ Keep the original `runId`, `candidates`, `dayFramework`, and `warning` fields in
 }
 ```
 
-`selectedPlaceIds` must refer to candidate places, and `pinnedPlaceIds` must be a subset of the selected IDs. Places omitted from `selectedPlaceIds` are removed. Persist the confirmation in the JSON file and the confirmed place IDs in the database; the database remains authoritative for run state. The planning graph must use only the confirmed IDs, not the original search results.
+`selectedPlaceIds` must refer to candidate places, and `pinnedPlaceIds` must be a subset of the selected IDs. Places omitted from `selectedPlaceIds` are removed. Persist confirmation in the run's database state; the planning graph must use only confirmed IDs and their saved menu snapshot entries, not the original search results.
 
 ## 3. Graph 2 – Itinerary Planning
 
@@ -600,7 +603,7 @@ Core still resolves and authorizes the `runId` and trusted planning context.
 | `score_candidates_node(state)` | Ask the model to score candidate places against member interests. |
 | `generate_day_framework_node(state)` | Ask the model to propose the candidate list and day framework; validate all place references against search results. |
 | `get_menu_node(state)` | After shortlist validation, retrieve authoritative purchasable items for the persisted candidate shortlist in one `get_menu` call. Keep the result out of later model prompts; use it to enrich the private candidate response. |
-| `save_candidates_node(state)` | Atomically write the proposal and supporting data as a JSON file in private durable storage, register its server-generated file reference with ASP.NET, and return the candidate result. |
+| `save_candidates_node(state)` | Persist the complete menu snapshot against the previously saved proposal and mark the candidate response ready only if they still match. Core owns the private run state and authorizes access. |
 | `build_planning_graph()` | Assemble Graph 2, including bounded repair transitions. |
 | `load_confirmed_context_node(state)` | Load the user's persisted candidate confirmation and trusted planning context from ASP.NET. |
 | `get_travel_time_node(state)` | Retrieve authoritative travel durations through `get_travel_time`; missing matrix data is an explicit error. |
@@ -612,7 +615,7 @@ Core still resolves and authorizes the `runId` and trusted planning context.
 | `repair_itinerary_node(state)` | Ask the model to repair a schema-valid itinerary using the current violations; enforce the shared two-repair limit. |
 | `save_draft_node(state)` | Ask ASP.NET to persist the completed draft and return the draft, cost summary, counters, and warning. |
 
-RabbitMQ messages should carry a schema version, command type, `messageId`, `correlationId`, and `runId`. The worker must be idempotent for redelivered messages so a retry cannot launch duplicate graph execution or persist duplicate results. Store JSON files under server-generated run identifiers in private durable storage shared with ASP.NET; never accept a client-controlled file path. ASP.NET must authorize access before returning file contents. A model must never receive RabbitMQ credentials, ASP.NET service credentials, internal member IDs, or authorization tokens.
+RabbitMQ messages should carry a schema version, command type, `messageId`, `correlationId`, and `runId`. The worker must be idempotent for redelivered messages so a retry cannot launch duplicate graph execution or persist duplicate results. Core owns run-scoped proposal and menu JSONB persistence and authorizes access; never accept a client-controlled storage path. A model must never receive RabbitMQ credentials, ASP.NET service credentials, internal member IDs, or authorization tokens.
 
 ## 9. Step 4 itinerary JSON format
 

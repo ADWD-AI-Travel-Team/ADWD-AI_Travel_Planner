@@ -74,7 +74,7 @@ Keep these invariants:
 | Area | Observed state | Implementation consequence |
 | --- | --- | --- |
 | MCP endpoint | The shared `/mcp/tools` controller dispatches all seven names. `get_profile`, `search_places`, and `get_menu` have handlers in `McpToolService`; the other four tools are also implemented. The controller checks the service secret and counts attempts. The contract requires run-owner authorization, which must be verified across the complete orchestration boundary. | Keep one controller, one `IMcpToolService`, and the shared DTO file. Do not infer end-to-end authorization from the secret check alone. |
-| Planning persistence | `PlanningSession`, `PlanningMember`, and `AgentRun` exist. `AgentRun` maps `candidate_pool` and `confirmed_selection`; the database design also describes a `candidates` proposal, but the current `AgentRun` C# entity has no corresponding proposal property/mapping. | The candidate shortlist must be durably associated with the run before `get_menu` can resolve `"candidate-shortlist"`. Decide whether to map the designed `candidates` field or use an approved private proposal store/reference. Do not treat `candidate_pool` (up to 50 search IDs) as the 8–12-place shortlist. |
+| Planning persistence | `PlanningSession`, `PlanningMember`, and `AgentRun` exist. `AgentRun` maps `candidate_pool` and `confirmed_selection`, but has no proposal or menu snapshot mapping. | Store the validated proposal and complete menu snapshot as separate PostgreSQL JSONB fields on the run. Do not treat `candidate_pool` (up to 50 search IDs) as the 8–12-place shortlist. |
 | Catalog read | `IPlaceCatalog.ReadAsync` returns every non-deleted place with menus and photos as `PlaceCatalogRecord`; `EfPlaceCatalog` uses a `RepeatableRead` transaction and `AsSplitQuery`. | `search_places` and `get_menu` can read through this existing boundary. The published catalog is 150 places, so in-memory filtering is deliberate and measurable, not a shortcut that hides a scale problem. |
 | Planning eligibility | Eligibility, opening-hours validity, and availability are shared through `PlacePlanningEligibility`; `ListPlaces` and MCP now use the same policy. | Do not add a second eligibility implementation. Keep F1 regression tests passing. |
 | Transport authentication | `/mcp/tools` checks the configured service secret with a constant-time comparison. No public `POST /agent/runs`/candidate-confirmation orchestration currently connects authenticated owner context to these tools. | Verify run ownership and trusted context before any planning-data read; the service secret is not a substitute for run authorization. |
@@ -135,6 +135,11 @@ Current follow-up items:
 5. Implement the contract's all-or-nothing behavior if a proposed place becomes
    unavailable before its menu is fetched: return `422 tool-data-not-found` for
    the whole call, with no partial result. Do not silently drop or refill places.
+6. Resolve how Graph 2 selects menu item IDs without sending the menu result to
+   the model. The current model-context rule forbids forwarding that result;
+   deterministic item selection or a separately reviewed model-safe input
+   contract is needed before implementing the end-to-end flow. Do not assume
+   the model can invent item IDs.
 
 If a later decision changes a wire behavior, update the contract first, then the
 tests, then the implementation.
@@ -234,26 +239,42 @@ fake services. They cover transport ordering, envelope/argument validation,
 wire shapes, error mapping, and call accounting, but do not prove database-backed
 handler behavior.
 
-### Phase 2 — Persist the validated shortlist
+### Phase 2 — Persist the validated shortlist and menu snapshot
 
 The current `AgentRun` maps `CandidatePool` and `ConfirmedSelection`; the
 candidate-pool/selection migrations were applied to the shared database on
-2026-12-12. The database design also describes a `candidates` proposal, but the
-current `AgentRun` C# entity has no corresponding proposal property/mapping.
-Before supporting `"candidate-shortlist"`, decide how to persist the validated
-8–12 IDs and any menu snapshot. Any new schema change needs separate review and
-explicit approval; do not apply migrations as part of documentation work.
+2026-12-12. The approved direction is PostgreSQL JSONB on the same run:
+`candidates` stores the schema/reference-validated 8–12-place proposal and
+`candidate_menu_snapshot` stores the complete `get_menu` result for that exact
+proposal. Both are nullable until their respective data is ready. This is a
+design decision, not a claim that either column exists in the deployed database.
+Any new schema change needs separate review and explicit approval; do not apply
+migrations as part of documentation work.
 
 `candidate_pool` is the latest successful search result as a JSON array of
-place IDs. `candidates` is the scored proposal in the database design, but it is
-not currently mapped by `AgentRun`; implement an approved persistence boundary
-for it before the candidate-shortlist tool can work. The
-`confirmed_selection` JSON object contains `selectedPlaceIds` and
-`pinnedPlaceIds`.
+place IDs. The proposal and menu snapshot are separate from that pool and from
+`confirmed_selection`, whose JSON object contains `selectedPlaceIds` and
+`pinnedPlaceIds`. Add EF mappings and an additive migration in the implementation
+phase; do not infer deployed schema state from the design.
 
-**Gate:** EF model tests pass and the required shortlist persistence mapping is
-reviewed. The existing candidate-pool migration is already applied; any new
-schema change requires a separately reviewed migration and explicit approval.
+1. Validate the proposal against the schema, member aliases, and current
+   candidate pool; persist it for the run before calling `get_menu`.
+2. Read the persisted proposal in `get_menu`, retrieve all its menus, and reject
+   the entire result if any place is missing or ineligible.
+3. Store the complete menu snapshot and make the result available for
+   confirmation only if the stored proposal still matches the one used for
+   retrieval. Persist the snapshot and readiness transition atomically.
+4. On confirmation, require an owner-authorized run and an available matching
+   snapshot; validate selected IDs against the proposal and pinned IDs against
+   the selection. Graph 2 reads only the selected snapshot entries.
+5. If storage or retrieval fails, do not report the candidate result ready.
+   Recovery must reload persisted state and respect tool-call limits; no implicit
+   retry or restart may reset counters.
+
+**Gate:** EF model and persistence tests cover both nullable states, proposal
+validation, matching snapshots, atomic readiness, and reload after restart.
+The existing candidate-pool migration is already applied; any new schema change
+requires a separately reviewed migration and explicit approval.
 
 ### Phase 3 — Application layer
 

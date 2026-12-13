@@ -1784,3 +1784,22 @@
 - **Validation:** `git diff --check` passed. No repository build or test suite
   was run for this documentation/contract decision. No database was contacted.
 - **Led to rules-file line:** none.
+
+## 2026-12-13 — Choose JSONB for candidate run state
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Task given:** Complete the storage-design step for shortlist retrieval and
+  explain durable JSONB storage before implementation.
+- **Decision:** The user chose PostgreSQL JSONB per run. Design separate
+  nullable `candidates` and `candidate_menu_snapshot` fields, alongside the
+  existing candidate pool and confirmed selection. Publish candidates for
+  confirmation only when the complete snapshot is saved against the same
+  proposal; use the confirmed selection to filter it for Graph 2.
+- **Changed:** Database design, Graph 1 flow, MCP contract, implementation
+  plan, F5 specification, and local Vietnamese Graph 1 reading notes.
+- **Remaining:** EF mapping, migration source, persistence, the menu handler,
+  confirmation and graph integration, and tests are not implemented. How
+  Graph 2 selects menu IDs without exposing menu data to the model needs
+  separate resolution.
+- **Validation:** Documentation-only change; no application tests were run.
+  No database was contacted and no migration was applied.
