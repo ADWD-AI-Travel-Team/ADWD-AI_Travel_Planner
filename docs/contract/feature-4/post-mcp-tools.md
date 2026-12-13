@@ -25,12 +25,22 @@ The MCP adapter implements R1-R5 from
   identity, monetary values, or budget values; `priceLevel` is the one
   categorical price filter.
 
-**Open contract/spec conflict:** the tool response contracts below include
-`ticketPriceVnd` and `priceVnd`, while the Feature 4 R5 privacy text says
-catalog/menu prices are not model-visible. Consolidating the contracts does not
-resolve that product/spec decision. Keep the current tool response fields
-documented here, but resolve whether they may be passed to PlannerAgent before
-integrating the model.
+**Model-context rule:** this contract includes catalog/menu price fields for
+trusted orchestration and the user-facing candidate response. Under F4 R5, the
+orchestrator must not place these prices in model prompts. In Graph 1, generate,
+schema-check, and persist the candidate shortlist first; then invoke
+`get_menu` as a deterministic orchestration step and attach the complete menu
+results to the response shown to the user. Do not feed that result back to the
+model. `search_places` also returns `ticketPriceVnd` on this server-side wire
+contract, so the orchestrator must project its result onto an explicit
+model-safe allowlist before adding place context to a prompt. The projection may
+include public place identifiers and summaries, category, district, catalog
+interest tags, `priceLevel`, opening hours, indoor/outdoor classification,
+typical duration, and eligibility status; it must exclude `ticketPriceVnd` and
+all menu item prices. Any later model prompt must continue to receive only
+explicitly permitted fields. Tests must verify both search-result projection and
+that menu results never enter model prompts; a tool returning prices does not
+authorize exposing them to a model.
 
 ### Purpose, access, and identity
 
@@ -252,11 +262,18 @@ not included; use `get_menu` for those.
 
 ### `get_menu`
 
-Return the complete checked menu/ticket set for one confirmed place or for the
-whole run's confirmed selection in one call. The argument object is closed.
+Return the complete checked menu/ticket set for the persisted Graph 1 candidate
+shortlist or for the confirmed selection in one call. The argument object is
+closed. The candidate-shortlist call runs after the model proposal has passed
+schema/reference checks and before the user confirms it; it does not resume or
+modify model generation.
 
 ```json
 { "place": "p001" }
+```
+
+```json
+{ "place": "candidate-shortlist" }
 ```
 
 ```json
@@ -265,12 +282,15 @@ whole run's confirmed selection in one call. The argument object is closed.
 
 | Property | Type | Requirement |
 | --- | --- | --- |
-| `place` | string | Required. A stable source place ID in this run's confirmed selection, or the reserved value `"confirmed-selection"`. |
+| `place` | string | Required. A stable source place ID in this run's confirmed selection, or the reserved value `"candidate-shortlist"` or `"confirmed-selection"`. |
 
-The reserved value reads `agent_runs.confirmed_selection`, not all search
-results and not the full catalog. A single ID must also belong to the run's
-confirmed selection. The reserved value returns all confirmed places in one
-tool call.
+`"candidate-shortlist"` reads the server-persisted, schema-validated candidate
+proposal, not the full search candidate pool or catalog. It returns all proposed
+places in one tool call. `"confirmed-selection"` reads
+`agent_runs.confirmed_selection`, not all search results or the full catalog.
+A single ID must belong to the run's confirmed selection. The candidate
+proposal must be persisted before the candidate-shortlist call; the tool must
+not trust a list of IDs supplied in `arguments`.
 
 Result:
 
@@ -301,13 +321,17 @@ expectation for restaurants/cafes/bars/malls is a catalog-content expectation,
 not a reason to synthesize missing items. A ticket is one of the menu items;
 do not add `ticketPriceVnd` on top of a ticket item.
 
-Before returning, the server rechecks every confirmed place against the current
-public catalog and shared eligibility policy. If any selected place is missing
-or ineligible, the whole request fails with `422 tool-data-not-found`; never
-return a partial `places` array. The list is ordered by place ID ascending and
-items are ordered by source item ID ascending.
+Before returning, the server rechecks every requested proposal/selection place
+against the current public catalog and shared eligibility policy. If any place
+is missing or ineligible, the whole request fails with `422
+tool-data-not-found`; never return a partial `places` array. The list is
+ordered by place ID ascending and items are ordered by source item ID
+ascending.
 
-`confirmed_selection` must contain 1–12 distinct `selectedPlaceIds` and
+`candidate-shortlist` requires a persisted proposal with 8–12 distinct place
+IDs, all drawn from that run's `candidate_pool`. If no valid proposal is ready,
+return `409 candidate-proposal-not-ready`. `confirmed_selection` must contain
+1–12 distinct `selectedPlaceIds` and
 0–12 distinct `pinnedPlaceIds`; every pinned ID must be selected and every
 selected ID must occur in the run's `candidate_pool`. Unknown properties or an
 invalid selection object are rejected as invalid planning context. Requesting
@@ -593,8 +617,8 @@ identifiers. The `status` property matches the HTTP status.
 | `400` | `invalid-tool-request` | Malformed envelope, unsupported `toolName`, unknown field, or invalid argument shape/value. |
 | `401` | `unauthenticated` | Missing, malformed, or mismatched `X-MCP-Secret-Key`, or no valid trusted orchestration context. |
 | `404` | `run-not-found` | Run is absent or not owned by the authenticated caller; do not disclose which case occurred. |
-| `409` | `planning-context-changed` or `no-confirmed-selection` | The run's bound membership context is no longer valid, or `get_menu` requests `"confirmed-selection"` before confirmation. |
-| `422` | `tool-data-not-found` | A requested alias, place, confirmed-selection member, eligible menu, or exact matrix pair is missing or invalid; return no fabricated or partial result. |
+| `409` | `planning-context-changed`, `candidate-proposal-not-ready`, or `no-confirmed-selection` | The run context changed, the candidate proposal is not ready for `get_menu`, or the tool requests `"confirmed-selection"` before confirmation. |
+| `422` | `tool-data-not-found` | A requested alias, place, candidate/confirmed-selection member, eligible menu, or exact matrix pair is missing or invalid; return no fabricated or partial result. |
 | `429` | `tool-call-limit-reached` | This attempt would exceed the 12-call per-run limit. |
 | `503` | `tool-data-unavailable` | An authoritative profile, catalog/menu, matrix, weather, or holiday source is unavailable. |
 | `500` | `internal-error` | Unexpected server failure; return only a safe generic detail. |
@@ -623,9 +647,10 @@ through `V5`) and then schedule order.
 An empty `interests`, `visitedPlaceIds`, search `items`, or
 `validate_plan.violations` array is valid. An empty weather `days` array or an incomplete 24-value day means forecast
 intervals are unavailable and cannot make an outdoor stop pass V5.
-For a valid run, `get_profile.members` is nonempty. A valid confirmed selection
-contains 1–12 distinct places, and each returned `get_menu.places[].items`
-array is nonempty for an eligible place.
+For a valid run, `get_profile.members` is nonempty. A valid candidate proposal
+contains 8–12 distinct places; a valid confirmed selection contains 1–12
+distinct places. Each returned `get_menu.places[].items` array is nonempty for
+an eligible place.
 
 #### Retries
 

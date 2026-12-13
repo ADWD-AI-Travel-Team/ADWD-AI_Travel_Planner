@@ -14,30 +14,30 @@ flowchart TD
     A([User requests a trip]) --> B[Load trusted context]
     B --> C[get_profile]
     C --> D[search_places]
-    D --> E[get_menu]
-    E --> F[LLM scores candidates 0–10]
-    F --> G[Propose 8–12 places and day framework]
-    G --> H[User pins/removes places]
-    H --> I{User confirms?}
-    I -- No --> H
-    I -- Yes --> J[Start planning graph]
-    J --> K[get_travel_time + get_weather]
-    K --> L[LLM generates itinerary JSON]
-    L --> M[Validate JSON schema]
-    M --> N[compute_cost: plain code]
-    N --> O[validate_plan: plain code]
-    O --> P{Valid?}
-    P -- Yes --> Q[Show draft and spending]
-    P -- No --> R{Repair rounds < 2?}
-    R -- Yes --> S[LLM repairs itinerary]
-    S --> M
-    R -- No --> T[Return best draft + warning]
-    T --> Q
-    Q --> U[User reviews and edits]
-    U --> V[Save request]
-    V --> W[Backend revalidates]
-    W --> X{Valid?}
-    X -- No --> U
+    D --> E[LLM scores and proposes shortlist]
+    E --> F[Validate shortlist references]
+    F --> G[get_menu for persisted shortlist]
+    G --> H[Enrich response and persist menu snapshot; do not send menus back to model]
+    H --> I[User pins/removes places]
+    I --> J{User confirms?}
+    J -- No --> I
+    J -- Yes --> K[Start planning graph]
+    K --> L[get_travel_time + get_weather]
+    L --> M[LLM generates itinerary JSON]
+    M --> N[Validate JSON schema]
+    N --> O[compute_cost: plain code]
+    O --> P[validate_plan: plain code]
+    P --> Q{Valid?}
+    Q -- Yes --> R[Show draft and spending]
+    Q -- No --> S{Repair rounds < 2?}
+    S -- Yes --> T[LLM repairs itinerary]
+    T --> N
+    S -- No --> U[Return best draft + warning]
+    U --> R
+    R --> V[User reviews and edits]
+    V --> W[Save request]
+    W --> X[Backend revalidates]
+    X -- No --> V
     X -- Yes --> Y[Persist and share with group]
 ```
 
@@ -50,10 +50,10 @@ flowchart TD
     A([START]) --> B[load_context]
     B --> C[get_profile]
     C --> D[search_places]
-    D --> E[get_menu]
-    E --> F[score_candidates]
-    F --> G[generate_day_framework]
-    G --> H[save_candidates]
+    D --> E[score_candidates]
+    E --> F[generate_day_framework and validate shortlist]
+    F --> G[get_menu for candidate-shortlist]
+    G --> H[enrich response and persist menu snapshot]
     H --> I([END: wait for user])
 ```
 
@@ -62,10 +62,15 @@ flowchart TD
 | 1 | `load_context` | Backend loads authenticated user, group members, budgets, and interests. |
 | 2 | `get_profile` | Get interests and previously visited places. |
 | 3 | `search_places` | Search checked places by type, district, opening hours, and price level. |
-| 4 | `get_menu` | Retrieve 3–8 actual menu items or tickets with prices. |
-| 5 | `score_candidates` | LLM scores each candidate against each member's interests. |
-| 6 | `generate_day_framework` | LLM proposes 8–12 places and a morning/afternoon/evening framework. |
-| 7 | `save_candidates` | Python persists the proposal and supporting data as a JSON file in private durable storage. ASP.NET stores the file reference and controls access. |
+| 4 | `score_candidates` | LLM scores places against member interests and an allowlisted place-summary projection. Omit `ticketPriceVnd` from model context even though it exists in the trusted `search_places` result. |
+| 5 | `generate_day_framework` | LLM proposes 8–12 places and a morning/afternoon/evening framework. Validate every place ID against the search result, then persist the shortlist. |
+| 6 | `get_menu` | Make one bulk `get_menu` call with `place: "candidate-shortlist"` for the persisted shortlist. It retrieves the complete menus before the user confirms. |
+| 7 | `save_candidates` | Enrich the user-facing candidate response with the retrieved menus and persist the menu snapshot privately. The validated shortlist is already persisted before `get_menu`. Do not send menu results or prices back into a model prompt. ASP.NET controls access and confirmation state. |
+
+This adds one Graph 1 tool call: the expected candidate phase uses three calls
+(`get_profile`, `search_places`, and bulk `get_menu`). With up to nine tool
+calls reserved for Graph 2, the run can reach the shared 12-call limit exactly;
+orchestration must not assume a spare call.
 
 ### Example candidate output
 
@@ -82,11 +87,12 @@ flowchart TD
       "priceLevel": 2,
       "openingHours": "09:00-17:00",
       "indoorOutdoor": "indoor",
-      "items": [
+      "menuItems": [
         {
-          "itemId": "ITEM_001",
-          "displayName": "General admission",
-          "unitPriceVnd": 40000
+          "itemId": "p001-m1",
+          "name": "General admission",
+          "kind": "ticket",
+          "priceVnd": 40000
         }
       ],
       "memberScores": [
@@ -196,7 +202,7 @@ flowchart TD
 }
 ```
 
-This is an illustrative, abbreviated response; a real proposal contains 8–12 candidates. The `items` and place details must come from the first three tools, and each `memberScores` list must include every current member represented by a run-scoped `travelerAlias`. Scores are integers from 0 to 10; each one-sentence reason must be grounded in actual profile and place data. Validate every `placeId` and `itemId` against the tool results. The frontend may map aliases to authorized member labels; never return internal member IDs or ask the model to generate names. `dayFramework` is generated after scoring and uses only candidate place IDs; it suggests a date and broad time-of-day grouping, not exact stop times.
+This is an illustrative, abbreviated **user-facing response**; a real proposal contains 8–12 candidates. The model-generated proposal contains place IDs, scores, reasons, and the day framework, but does not generate `menuItems`. After validating and persisting the shortlist, the orchestrator retrieves complete menus in one bulk tool call and adds them to the response for the candidate screen. The menu result, including prices, is not fed back into the model. Each `memberScores` list must include every current member represented by a run-scoped `travelerAlias`; each score is an integer from 0 to 10 and each reason must be grounded in actual profile/place data. Validate every `placeId` and `itemId` against tool results. The frontend may map aliases to authorized member labels; never return internal member IDs or ask the model to generate names. `dayFramework` suggests a date and broad time-of-day grouping, not exact stop times.
 
 ### First human confirmation
 
@@ -551,7 +557,7 @@ For every tool call, the orchestrator supplies the trusted `runId` and server-si
 |---|---|---|---|
 | `get_profile` | Gets the planning-relevant profile data for current members of this run's group. | `{}`. Run context is attached by the backend. | `{ members: [{ travelerAlias, interests, visitedPlaceIds }] }`. No names, emails, account IDs, or unrelated profile fields. |
 | `search_places` | Finds verified, active places eligible for this trip. | Optional `category`, `district`, `priceLevel`, `indoorOutdoor`, `openDuring`, bounded `pageSize`, and `cursor`. `indoorOutdoor` accepts only `"indoor"` or `"outdoor"`. | `{ places: [{ placeId, name, category, district, priceLevel, openingHours, indoorOutdoor }], nextCursor }`. At most 50 checked results; no invented places. |
-| `get_menu` | Gets checked purchasable items for a place. | `{ placeId }`, which must come from this run's place results. | `{ placeId, items: [{ itemId, displayName, unitPriceVnd }] }`. Returns the authoritative available items; it does not fabricate or pad menus. |
+| `get_menu` | Gets checked purchasable items. | `{ place: "<placeId>" }` for a confirmed place, or `{ place: "candidate-shortlist" }` / `{ place: "confirmed-selection" }` for the persisted proposal / accepted selection. | `{ places: [{ placeId, items: [{ itemId, displayName, kind, unitPriceVnd }] }] }`. Candidate shortlist must be persisted and schema-validated first. Returns complete authoritative menus; it does not fabricate, pad, or truncate menus. |
 | `get_travel_time` | Gets precomputed motorbike travel durations. | `{ fromPlaceIds, toPlaceIds }`, using equal-length arrays of known place identifiers and pairing entries by index. | `{ durations: [{ fromPlaceId, toPlaceId, durationMinutes }] }`. Missing matrix data is an explicit tool error, not an estimate. |
 | `get_weather` | Gets weather and public-holiday information for the trip period. | `{ startDate, endDate }`, for at most seven consecutive HCMC local dates. | `{ days: [{ date, rainProbabilityPercent: [24 hourly values] }], publicHolidays }`. Array index is the local hour 00:00–23:00; an unavailable authoritative data source is an explicit error. |
 | `compute_cost` | Deterministically calculates per-member and group spending from authoritative prices and the run's budgets. | Schedule days/stops and item selections using `travelerAlias`, `itemId`, and quantity. No prices, totals, budgets, or identity fields. | `{ groupTotalVnd, members: [{ travelerAlias, totalVnd, overLimit }], groupOverLimit }`. This is backend code, not an LLM calculation. |
@@ -591,9 +597,9 @@ Core still resolves and authorizes the `runId` and trusted planning context.
 | `load_context_node(state)` | Load run-scoped planning inputs required by Graph 1. |
 | `get_profile_node(state)` | Retrieve interests and visited places for current members using aliases. |
 | `search_places_node(state)` | Retrieve eligible verified places through the `search_places` tool. |
-| `get_menu_node(state)` | Retrieve authoritative purchasable items for eligible places through `get_menu`. |
 | `score_candidates_node(state)` | Ask the model to score candidate places against member interests. |
 | `generate_day_framework_node(state)` | Ask the model to propose the candidate list and day framework; validate all place references against search results. |
+| `get_menu_node(state)` | After shortlist validation, retrieve authoritative purchasable items for the persisted candidate shortlist in one `get_menu` call. Keep the result out of later model prompts; use it to enrich the private candidate response. |
 | `save_candidates_node(state)` | Atomically write the proposal and supporting data as a JSON file in private durable storage, register its server-generated file reference with ASP.NET, and return the candidate result. |
 | `build_planning_graph()` | Assemble Graph 2, including bounded repair transitions. |
 | `load_confirmed_context_node(state)` | Load the user's persisted candidate confirmation and trusted planning context from ASP.NET. |

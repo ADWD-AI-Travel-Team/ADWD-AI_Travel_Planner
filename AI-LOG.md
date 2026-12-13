@@ -155,3 +155,22 @@ recorded in the append-only [PA#3 activity log](docs/AI_LOG/AI_LOG_PA3.md).
   [MCP service](src/Infrastructure/Mcp/McpToolService.cs),
   [MCP HTTP contract tests](tests/AITravelPlanner.ContractTests/McpToolsHttpContractTests.cs),
   and [MCP contract](docs/contract/feature-4/post-mcp-tools.md).
+
+## 2026-12-13 -- Align candidate menu retrieval with the shortlist
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Parts assisted:** Updated the F4/MCP and Graph 1 docs for bulk menu
+  retrieval from the validated candidate shortlist before confirmation, and
+  refreshed the local Vietnamese Graph 1 reading notes.
+- **Changed through human review:** The user requested that menus be fetched
+  according to the agent's shortlist and asked for remaining code concerns and
+  a commit name.
+- **Rejected through human review:** No code, tests, database, or migrations
+  were changed; no commit was created.
+- **Evidence:** Detailed entry in
+  [docs/AI_LOG/AI_LOG_PA3.md](docs/AI_LOG/AI_LOG_PA3.md);
+  [F4 specification](docs/Specs/feature-4-agent-through-seven-tools.md),
+  [MCP contract](docs/contract/feature-4/post-mcp-tools.md),
+  [LangGraph flow](docs/ai-travel-planner-langgraph-flow.md), and
+  [implementation plan](docs/implementation/feature-4-mcp-tools-implementation-plan.md).
+- **Suggested commit:** `docs(f4): align candidate menu retrieval with shortlist flow`.

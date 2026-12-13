@@ -46,6 +46,41 @@
   `feat(f4): implement profile, search, and menu MCP tools`.
 - **Led to rules-file line:** none.
 
+## 2026-12-13 — Align candidate menu retrieval with the shortlist
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Task given:** Update the Graph 1/F4 documentation so `get_menu` retrieves
+  menus only for the agent's validated shortlist before candidate confirmation;
+  update the local Vietnamese Graph 1 reading notes, identify remaining code
+  gaps, and suggest a commit message.
+- **Branch:** `docs/graph1-shortlist-menu-contract`.
+- **Decisions recorded:** Persist and validate the 8–12-place shortlist before
+  calling `get_menu` with `place: "candidate-shortlist"`. Return the complete
+  menu data only in the user-facing candidate response; do not send it to a
+  model prompt. If any proposed place is missing/ineligible, fail the whole
+  request with `422 tool-data-not-found`. Keep the published `place` string
+  argument shape.
+- **Additional privacy boundary:** `search_places` still returns
+  `ticketPriceVnd` on its server-side wire response. The orchestrator must
+  project place data onto an explicit model-safe allowlist and exclude
+  `ticketPriceVnd` and menu prices.
+- **Changed:** F4 specification, LangGraph flow, shared MCP contract,
+  implementation plan, and local Vietnamese files under `knowledge/graph1/`.
+  No application code, tests, database, or migrations were changed.
+- **Code gaps recorded:** `AgentRun` has no candidate-proposal mapping separate
+  from the raw `candidate_pool`; `GetMenuCoreAsync` does not accept
+  `"candidate-shortlist"`; Graph 1 and its Core client/tool-log path are not
+  implemented; run-owner authorization must be verified across the complete
+  orchestration boundary. Graph 1's three calls plus up to nine Graph 2 calls
+  use the full 12-call budget. The team must decide whether Graph 2 reuses the
+  menu snapshot or re-fetches menus after user confirmation.
+- **Validation:** `git diff --check` passed. Documentation-only change; no
+  repository build or test suite was run. No database was contacted.
+- **Suggested commit:** `docs(f4): align candidate menu retrieval with shortlist flow`.
+- **Knowledge note:** Files under `knowledge/` are ignored by Git and remain
+  local to the workspace unless handled separately.
+- **Led to rules-file line:** none.
+
 ## 2026-12-12 — Consolidate Feature 4 MCP contracts and service
 
 - **Tool / model:** Copilot SDK / VS Code coding assistant.
