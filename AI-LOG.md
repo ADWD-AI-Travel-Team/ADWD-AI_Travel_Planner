@@ -692,3 +692,28 @@ recorded in the append-only [PA#3 activity log](docs/AI_LOG/AI_LOG_PA3.md).
   timing are not proved; terminal replay and authorization remain to test.
 - **Evidence:** See [the detailed PA3 log](docs/AI_LOG/AI_LOG_PA3.md) and
   [create tests](tests/AITravelPlanner.ContractTests/Feature4Graph1CreateHttpContractTests.cs).
+
+## 2026-12-13 -- Add group and replay authorization contract tests
+
+- **Parts assisted:** Added seven cases for missing budgets, group membership
+  and replay against the original group.
+- **Validation:** Build succeeded without warnings; the seven focused cases
+  failed before their later assertions because run creation returns `404`.
+- **Limitations:** Terminal replay, atomic rollback, message envelope and
+  deterministic post-commit timing remain open.
+- **Evidence:** See [the detailed PA3 log](docs/AI_LOG/AI_LOG_PA3.md) and
+  [create tests](tests/AITravelPlanner.ContractTests/Feature4Graph1CreateHttpContractTests.cs).
+
+## 2026-12-13 -- Test terminal replay, outbox and the post-commit deadline
+
+- **Parts assisted:** Added terminal replay, outbox rollback/envelope and
+  controllable-clock tests, plus a no-active-group case.
+- **User decision:** Reuse the existing outbox table, use a controllable clock
+  and define a valid failed-state fixture before testing terminal replay.
+- **Validation:** Build succeeded without warnings. The full create class
+  produced 1 passing fixture check and 49 failing cases against the missing
+  endpoint; deeper contract assertions have not yet been reached.
+- **Limitations:** Worker notification, early completion, published messages
+  and real concurrent races still require integration tests.
+- **Evidence:** See [the detailed PA3 log](docs/AI_LOG/AI_LOG_PA3.md) and
+  [Graph 1 decisions](docs/implementation/feature-4-graph1-decisions.md).

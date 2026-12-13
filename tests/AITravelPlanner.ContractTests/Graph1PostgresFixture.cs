@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -123,6 +124,9 @@ public sealed class Graph1PostgresFixture : IAsyncLifetime
                 HandleCookies = false
             });
 
+    public WebApplicationFactory<Program> CreateHost(TimeProvider timeProvider, IInterceptor interceptor)
+        => new Graph1TestHost(postgres.GetConnectionString(), timeProvider, interceptor);
+
     public AppDbContext CreateDbContext()
     {
         var connectionString = postgres.GetConnectionString();
@@ -220,7 +224,11 @@ public sealed class Graph1PostgresFixture : IAsyncLifetime
         await dbContext.SaveChangesAsync();
     }
 
-    private sealed class Graph1TestHost(string connectionString) : WebApplicationFactory<Program>
+    private sealed class Graph1TestHost(
+        string connectionString,
+        TimeProvider? timeProvider = null,
+        IInterceptor? interceptor = null)
+        : WebApplicationFactory<Program>
     {
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
@@ -236,6 +244,16 @@ public sealed class Graph1PostgresFixture : IAsyncLifetime
             builder.ConfigureTestServices(services =>
             {
                 services.RemoveAll<IHostedService>();
+                if (timeProvider is not null)
+                {
+                    services.RemoveAll<TimeProvider>();
+                    services.AddSingleton(timeProvider);
+                }
+
+                if (interceptor is not null)
+                {
+                    services.ConfigureDbContext<AppDbContext>(options => options.AddInterceptors(interceptor));
+                }
             });
         }
     }

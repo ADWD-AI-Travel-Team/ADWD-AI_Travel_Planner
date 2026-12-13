@@ -37,9 +37,12 @@ As of 2026-12-13:
 - The public create contract tests now cover request validation, exact
   starting-place lookup, pending-run response boundaries, in-progress replay,
   concurrent submissions, outbox visibility and the initial wait using a
-  real, isolated PostgreSQL fixture. The 29 original cases and eight new cases
-  fail before their later assertions because the public run endpoint does not
-  exist.
+  real, isolated PostgreSQL fixture. Eight further cases cover group and budget
+  rejection and original-group replay authorization. The 29 original cases,
+  eight replay/outbox/wait cases, eight group/budget/replay cases and four
+  terminal/outbox/timing cases fail before their later assertions because the
+  public run endpoint does not exist. The controlled-clock fixture smoke test
+  passes.
 - Existing MCP HTTP contract tests exercise the earlier shared-secret-only
   contract. The approved Graph 1 capability and fencing requirement changes
   those assumptions; review and update affected fixtures and assertions to
@@ -184,21 +187,19 @@ No shared database or broker is needed. From the contract-test project directory
 use `dotnet build --no-restore` and then
 `dotnet test --no-build --filter "FullyQualifiedName~Feature4Graph1CreateHttpContractTests"`.
 
-The new tests exercise equivalent and changed requests during processing and
-concurrent same-key creation. They check for an unprocessed outbox row whose
-JSON contains the run ID, using the existing outbox scaffold; this is a
-storage-specific test assumption, not a decision about the final outbox
-schema. It does not prove command type, envelope, uniqueness or atomic rollback.
-The wall-clock test requires at least 20 seconds from request start and 19.5
-seconds from observed run visibility, allowing 0.5 seconds for observation;
-it times out 25 seconds after observation. Delayed observation can make this
-test fail even for a correct implementation, and it does not prove an exact
-20-second post-commit deadline. These assertions have not yet been reached.
+The tests exercise equivalent and changed requests, concurrent submissions,
+membership changes and terminal replay. They target a direct command in the
+existing outbox table and inject a PostgreSQL failure to test rollback. A
+controlled-clock test observes the EF commit, advances fake time by three
+seconds before the caller resumes, then checks the 19.999/20-second boundary.
+The older wall-clock test remains an approximate end-to-end check.
 
-Still needed: deterministic post-commit timing and early completion, atomic
-rollback and exact command/envelope tests once the storage boundary is chosen,
-terminal `303` replay, replay authorization and membership changes, successful
-`201`, budget failure and deeper concurrency/race cases.
+The new behavioral assertions have not yet been reached. The post-commit test
+depends on the selected injectable `TimeProvider` and EF transaction seam;
+the terminal fixture requires the planned `failure_code` column. Still needed:
+early completion and successful `201` with a real result notification,
+published RabbitMQ envelope/ACK, rollback and concurrency integration under
+real worker races, and ready/confirmed terminal replay fixtures.
 
 ### Step 1 - Create the run and trusted context
 

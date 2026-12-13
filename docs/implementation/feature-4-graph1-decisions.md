@@ -146,7 +146,16 @@ safe failure code. A GET `200` indicates a successful read, not successful
 planning. Graph 1 GET uses the selected state-specific closed server schemas,
 `warning: null` and an integer `repairCount` from 0 to 2. Persist `failed` and
 its safe code on candidate-stage failure for an existing run; surface and log
-any failure to persist that state.
+any failure to persist that state. Store that code in a nullable
+`agent_runs.failure_code` column and atomically set a non-null safe code with
+`status: "failed"`. This is a design target; the column and migration are not
+implemented yet.
+
+Use an injected `TimeProvider` for the initial wait so tests can control the
+deadline. The test host observes the EF transaction commit and advances fake
+time before the caller resumes, checking that the deadline is measured from
+durable commit rather than from a later wait. This does not replace tests of
+real worker notifications and early completion.
 
 The fingerprint covers the validated dates, daily start/end and exact source
 starting-place ID; dates are represented chronologically and times as `HH:mm`.
@@ -299,8 +308,11 @@ against the actual broker deployment.
 ## Worker dispatch and crash recovery
 
 Create the run and its outgoing command in one database transaction. Dispatch
-the command through an outbox to RabbitMQ; duplicate deliveries must not start
-a second graph for the run. A worker claims a time-limited lease with a fencing
+the `PlanningRequestedIntegrationEvent` through the existing `OutboxMessages`
+table to RabbitMQ. Store the command directly as the outbox payload, with its
+resolvable type, and ensure the existing MediatR outbox processor forwards it
+to the integration-event publisher. Duplicate deliveries must not start a
+second graph for the run. A worker claims a time-limited lease with a fencing
 token, and all result writes must verify that the token is still current.
 
 ACK only after the required result or state is durable. If a claimed worker

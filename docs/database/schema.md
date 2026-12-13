@@ -661,6 +661,7 @@ reconciliation policy, not invented scores for later joiners.
 | run_id | uuid PK |
 | planning_session_id | uuid UQ FK planning_sessions; manual has none |
 | state | text; existing F4 lifecycle states |
+| failure_code | text?; design target: safe error code required when Graph 1 status is `failed` |
 | candidate_pool | jsonb; place IDs returned by the latest successful `search_places` call |
 | candidates | jsonb?; validated candidate proposal with alias scores/reasons/time frames; null until available |
 | candidate_menu_snapshot | jsonb?; complete menus retrieved for the exact persisted candidate proposal; null until retrieved |
@@ -696,6 +697,8 @@ stay verified read-only file/provider snapshots; no duplicate tables required no
 The `candidates` and `candidate_menu_snapshot` columns above are design targets,
 not claims about the deployed database. EF mapping and an additive migration
 source exist; applying the migration requires explicit database approval.
+`failure_code` is also a design target: its EF mapping and migration have not
+yet been created or applied.
 
 ### 3.15 schedules
 

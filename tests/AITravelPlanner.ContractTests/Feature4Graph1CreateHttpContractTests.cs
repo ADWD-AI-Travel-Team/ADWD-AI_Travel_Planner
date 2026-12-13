@@ -1,9 +1,17 @@
+using System.Data.Common;
 using System.Diagnostics;
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using Domain.Entities;
 using Infrastructure.Outbox;
+using Infrastructure.Persistence.Contexts;
+using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Time.Testing;
+using Npgsql;
 
 namespace AITravelPlanner.ContractTests;
 
@@ -103,6 +111,125 @@ public sealed class Feature4Graph1CreateHttpContractTests(Graph1PostgresFixture 
     }
 
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Missing_group_total_or_member_cap_is_rejected_without_creating_a_run(bool missingTotal)
+    {
+        using var client = fixture.CreateClient();
+        using var request = await CreateRequestAsync(client, ValidBody, Guid.NewGuid().ToString("D"));
+        await using var dbContext = fixture.CreateDbContext();
+        var group = await dbContext.Groups.SingleAsync(item => item.GroupId == fixture.GroupId);
+        var membership = await dbContext.GroupMemberships.SingleAsync(item =>
+            item.GroupId == fixture.GroupId && item.AccountId == fixture.AccountId);
+        var originalTotal = group.TotalBudgetVnd;
+        var originalCap = membership.CapVnd;
+        Assert.NotNull(originalTotal);
+        Assert.NotNull(originalCap);
+
+        try
+        {
+            if (missingTotal)
+            {
+                group.TotalBudgetVnd = null;
+            }
+            else
+            {
+                membership.CapVnd = null;
+            }
+
+            await dbContext.SaveChangesAsync();
+            var before = await ReadStateCountsAsync();
+            using var response = await client.SendAsync(request);
+
+            await AssertProblemAsync(response, HttpStatusCode.UnprocessableEntity, "budget-not-configured");
+            Assert.Equal(before, await ReadStateCountsAsync());
+        }
+        finally
+        {
+            group.TotalBudgetVnd = originalTotal;
+            membership.CapVnd = originalCap;
+            await dbContext.SaveChangesAsync();
+        }
+    }
+
+    [Fact]
+    public async Task Missing_cap_for_another_member_is_rejected_without_creating_a_run()
+    {
+        using var client = fixture.CreateClient();
+        using var request = await CreateRequestAsync(client, ValidBody, Guid.NewGuid().ToString("D"));
+        await using var dbContext = fixture.CreateDbContext();
+        var otherMember = await AddSyntheticMemberAsync(dbContext, null);
+
+        try
+        {
+            var before = await ReadStateCountsAsync();
+            using var response = await client.SendAsync(request);
+
+            await AssertProblemAsync(response, HttpStatusCode.UnprocessableEntity, "budget-not-configured");
+            Assert.Equal(before, await ReadStateCountsAsync());
+        }
+        finally
+        {
+            dbContext.GroupMemberships.Remove(otherMember);
+            await dbContext.SaveChangesAsync();
+        }
+    }
+
+    [Fact]
+    public async Task Owner_without_active_group_membership_cannot_create_a_run()
+    {
+        using var client = fixture.CreateClient();
+        using var request = await CreateRequestAsync(client, ValidBody, Guid.NewGuid().ToString("D"));
+        await using var dbContext = fixture.CreateDbContext();
+        var membership = await dbContext.GroupMemberships.SingleAsync(item =>
+            item.GroupId == fixture.GroupId && item.AccountId == fixture.AccountId);
+        dbContext.GroupMemberships.Remove(membership);
+        await dbContext.SaveChangesAsync();
+
+        try
+        {
+            var before = await ReadStateCountsAsync();
+            using var response = await client.SendAsync(request);
+
+            Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+            Assert.True(response.Headers.CacheControl?.NoStore);
+            Assert.Equal(before, await ReadStateCountsAsync());
+        }
+        finally
+        {
+            dbContext.GroupMemberships.Add(membership);
+            await dbContext.SaveChangesAsync();
+        }
+    }
+
+    [Fact]
+    public async Task Owner_without_an_active_group_cannot_create_a_run()
+    {
+        using var client = fixture.CreateClient();
+        using var request = await CreateRequestAsync(client, ValidBody, Guid.NewGuid().ToString("D"));
+        await using var dbContext = fixture.CreateDbContext();
+        var session = await dbContext.Sessions.SingleAsync(item => item.Id == fixture.SessionId);
+        var originalGroupId = session.ActiveGroupId;
+        Assert.Equal(fixture.GroupId, originalGroupId);
+        session.ActiveGroupId = null;
+        await dbContext.SaveChangesAsync();
+
+        try
+        {
+            var before = await ReadStateCountsAsync();
+            using var response = await client.SendAsync(request);
+            Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+            Assert.True(response.Headers.CacheControl?.NoStore);
+            Assert.Equal(before, await ReadStateCountsAsync());
+        }
+        finally
+        {
+            session.ActiveGroupId = originalGroupId;
+            await dbContext.SaveChangesAsync();
+        }
+    }
+
+    [Theory]
     [InlineData(1, "09:00", "21:00")]
     [InlineData(7, "00:00", "23:59")]
     public async Task Valid_boundary_request_returns_a_persisted_pending_run_without_a_worker(
@@ -177,6 +304,189 @@ public sealed class Feature4Graph1CreateHttpContractTests(Graph1PostgresFixture 
             using var document = JsonDocument.Parse(await replayResponse.Content.ReadAsStringAsync());
             Assert.Equal(runId, document.RootElement.GetProperty("runId").GetGuid());
             Assert.Equal(before, await ReadStateCountsAsync());
+        }
+        finally
+        {
+            await CancelAndDisposeResponseAsync(cancellation, initialResponse);
+        }
+    }
+
+    [Fact]
+    public async Task Replay_requires_owner_to_remain_in_original_group()
+    {
+        using var client = fixture.CreateClient();
+        using var cancellation = new CancellationTokenSource();
+        var key = Guid.NewGuid();
+        using var initialRequest = await CreateRequestAsync(client, ValidBody, key.ToString("D"));
+        using var replayRequest = await CreateRequestAsync(client, ValidBody, key.ToString("D"));
+        var initialResponse = client.SendAsync(initialRequest, cancellation.Token);
+
+        try
+        {
+            await WaitForRunAsync(key, initialResponse, cancellation.Token);
+            await using var dbContext = fixture.CreateDbContext();
+            var membership = await dbContext.GroupMemberships.SingleAsync(item =>
+                item.GroupId == fixture.GroupId && item.AccountId == fixture.AccountId);
+            dbContext.GroupMemberships.Remove(membership);
+            await dbContext.SaveChangesAsync();
+
+            try
+            {
+                var before = await ReadStateCountsAsync();
+                using var replayResponse = await client.SendAsync(replayRequest);
+                await AssertProblemAsync(replayResponse, HttpStatusCode.Forbidden, "group-membership-required");
+                using var document = JsonDocument.Parse(await replayResponse.Content.ReadAsStringAsync());
+                Assert.False(document.RootElement.TryGetProperty("candidates", out _));
+                Assert.False(document.RootElement.TryGetProperty("runId", out _));
+                Assert.Equal(before, await ReadStateCountsAsync());
+            }
+            finally
+            {
+                dbContext.GroupMemberships.Add(membership);
+                await dbContext.SaveChangesAsync();
+            }
+        }
+        finally
+        {
+            await CancelAndDisposeResponseAsync(cancellation, initialResponse);
+        }
+    }
+
+    [Fact]
+    public async Task Replay_rejects_changed_original_group_membership()
+    {
+        using var client = fixture.CreateClient();
+        using var cancellation = new CancellationTokenSource();
+        var key = Guid.NewGuid();
+        using var initialRequest = await CreateRequestAsync(client, ValidBody, key.ToString("D"));
+        using var replayRequest = await CreateRequestAsync(client, ValidBody, key.ToString("D"));
+        var initialResponse = client.SendAsync(initialRequest, cancellation.Token);
+
+        try
+        {
+            await WaitForRunAsync(key, initialResponse, cancellation.Token);
+            await using var dbContext = fixture.CreateDbContext();
+            var otherMember = await AddSyntheticMemberAsync(dbContext, 100_000);
+            try
+            {
+                var before = await ReadStateCountsAsync();
+                using var replayResponse = await client.SendAsync(replayRequest);
+                await AssertProblemAsync(replayResponse, HttpStatusCode.Conflict, "planning-context-changed");
+                using var document = JsonDocument.Parse(await replayResponse.Content.ReadAsStringAsync());
+                Assert.False(document.RootElement.TryGetProperty("candidates", out _));
+                Assert.Equal(before, await ReadStateCountsAsync());
+            }
+            finally
+            {
+                dbContext.GroupMemberships.Remove(otherMember);
+                await dbContext.SaveChangesAsync();
+            }
+        }
+        finally
+        {
+            await CancelAndDisposeResponseAsync(cancellation, initialResponse);
+        }
+    }
+
+    [Fact]
+    public async Task Replay_uses_original_group_when_active_group_changes()
+    {
+        using var client = fixture.CreateClient();
+        using var cancellation = new CancellationTokenSource();
+        var key = Guid.NewGuid();
+        using var initialRequest = await CreateRequestAsync(client, ValidBody, key.ToString("D"));
+        using var replayRequest = await CreateRequestAsync(client, ValidBody, key.ToString("D"));
+        var initialResponse = client.SendAsync(initialRequest, cancellation.Token);
+
+        try
+        {
+            var runId = await WaitForRunAsync(key, initialResponse, cancellation.Token);
+            await using var dbContext = fixture.CreateDbContext();
+            var otherGroup = new TravelGroup
+            {
+                CreatorAccountId = fixture.AccountId,
+                Name = "Synthetic alternate group",
+                TotalBudgetVnd = 1_000_000,
+                Memberships =
+                [
+                    new GroupMembership
+                    {
+                        AccountId = fixture.AccountId,
+                        CapVnd = 500_000
+                    }
+                ]
+            };
+            dbContext.Groups.Add(otherGroup);
+            var session = await dbContext.Sessions.SingleAsync(item => item.Id == fixture.SessionId);
+            var originalGroupId = session.ActiveGroupId;
+            Assert.Equal(fixture.GroupId, originalGroupId);
+            session.ActiveGroupId = otherGroup.GroupId;
+            await dbContext.SaveChangesAsync();
+
+            try
+            {
+                var before = await ReadStateCountsAsync();
+                using var replayResponse = await client.SendAsync(replayRequest);
+                await AssertProblemAsync(replayResponse, HttpStatusCode.Conflict, "run-in-progress");
+                using var document = JsonDocument.Parse(await replayResponse.Content.ReadAsStringAsync());
+                Assert.Equal(runId, document.RootElement.GetProperty("runId").GetGuid());
+                Assert.Equal(before, await ReadStateCountsAsync());
+                await using var verificationContext = fixture.CreateDbContext();
+                var runGroupId = await verificationContext.PlanningSessions.AsNoTracking()
+                    .Where(item => item.OwnerAccountId == fixture.AccountId && item.ClientSubmissionId == key)
+                    .Select(item => item.GroupId)
+                    .SingleAsync();
+                Assert.Equal(fixture.GroupId, runGroupId);
+            }
+            finally
+            {
+                session.ActiveGroupId = originalGroupId;
+                await dbContext.SaveChangesAsync();
+            }
+        }
+        finally
+        {
+            await CancelAndDisposeResponseAsync(cancellation, initialResponse);
+        }
+    }
+
+    [Fact]
+    public async Task Replay_of_failed_run_redirects_even_after_twenty_four_hours()
+    {
+        using var client = fixture.CreateClient();
+        using var cancellation = new CancellationTokenSource();
+        var key = Guid.NewGuid();
+        using var initialRequest = await CreateRequestAsync(client, ValidBody, key.ToString("D"));
+        using var replayRequest = await CreateRequestAsync(client, ValidBody, key.ToString("D"));
+        var initialResponse = client.SendAsync(initialRequest, cancellation.Token);
+
+        try
+        {
+            var runId = await WaitForRunAsync(key, initialResponse, cancellation.Token);
+            await using var dbContext = fixture.CreateDbContext();
+            var changed = await dbContext.Database.ExecuteSqlInterpolatedAsync(
+                $"UPDATE agent_runs SET status = {"failed"}, failure_code = {"candidate-dispatch-timeout"} WHERE run_id = {runId}");
+            Assert.Equal(1, changed);
+            var past = DateTimeOffset.UtcNow.AddHours(-25);
+            await dbContext.Database.ExecuteSqlInterpolatedAsync(
+                $"UPDATE planning_sessions SET opened_at = {past} WHERE owner_account_id = {fixture.AccountId} AND client_submission_id = {key}");
+            var before = await ReadStateCountsAsync();
+
+            using var replayResponse = await client.SendAsync(replayRequest);
+
+            Assert.Equal(HttpStatusCode.SeeOther, replayResponse.StatusCode);
+            Assert.True(replayResponse.Headers.CacheControl?.NoStore);
+            Assert.Equal($"/agent/runs/{runId:D}", replayResponse.Headers.Location?.OriginalString);
+            Assert.Equal(before, await ReadStateCountsAsync());
+            using var readRequest = new HttpRequestMessage(HttpMethod.Get, $"/agent/runs/{runId:D}");
+            readRequest.Headers.Add("Cookie", fixture.SessionCookie);
+            using var readResponse = await client.SendAsync(readRequest);
+            Assert.Equal(HttpStatusCode.OK, readResponse.StatusCode);
+            using var document = JsonDocument.Parse(await readResponse.Content.ReadAsStringAsync());
+            Assert.Equal("failed", document.RootElement.GetProperty("status").GetString());
+            Assert.Equal("candidate-dispatch-timeout",
+                document.RootElement.GetProperty("error").GetProperty("code").GetString());
+            Assert.False(document.RootElement.TryGetProperty("candidates", out _));
         }
         finally
         {
@@ -306,6 +616,98 @@ public sealed class Feature4Graph1CreateHttpContractTests(Graph1PostgresFixture 
     }
 
     [Fact]
+    public async Task Outbox_insert_failure_rolls_back_session_members_and_run()
+    {
+        using var client = fixture.CreateClient();
+        using var request = await CreateRequestAsync(client, ValidBody, Guid.NewGuid().ToString("D"));
+        await using var dbContext = fixture.CreateDbContext();
+        var before = await ReadStateCountsAsync();
+        var membersBefore = await dbContext.PlanningMembers.CountAsync();
+
+        try
+        {
+            await dbContext.Database.ExecuteSqlRawAsync(
+                """
+                CREATE SEQUENCE graph1_outbox_failure_attempts;
+                CREATE FUNCTION graph1_reject_outbox() RETURNS trigger LANGUAGE plpgsql AS $$
+                BEGIN
+                    PERFORM nextval('graph1_outbox_failure_attempts');
+                    RAISE EXCEPTION 'synthetic outbox failure';
+                END;
+                $$;
+                CREATE TRIGGER graph1_reject_outbox BEFORE INSERT ON "OutboxMessages"
+                    FOR EACH ROW EXECUTE FUNCTION graph1_reject_outbox();
+                """);
+            var probeId = Guid.NewGuid();
+            var probeTime = DateTime.UtcNow;
+            var failure = await Assert.ThrowsAsync<PostgresException>(async () =>
+                await dbContext.Database.ExecuteSqlInterpolatedAsync(
+                    $"""INSERT INTO "OutboxMessages" ("Id", "Type", "PayLoad", "OccurredOnUtc") VALUES ({probeId}, {"probe"}, {"{}"}, {probeTime})"""));
+            Assert.Equal(PostgresErrorCodes.RaiseException, failure.SqlState);
+            await dbContext.Database.ExecuteSqlRawAsync("ALTER SEQUENCE graph1_outbox_failure_attempts RESTART");
+
+            using var response = await client.SendAsync(request);
+            await dbContext.Database.OpenConnectionAsync();
+            await using var command = dbContext.Database.GetDbConnection().CreateCommand();
+            command.CommandText = "SELECT is_called FROM graph1_outbox_failure_attempts";
+            var failureWasInjected = await command.ExecuteScalarAsync();
+            Assert.True(failureWasInjected is true, "The outbox insert failure was not reached.");
+            await AssertProblemAsync(response, HttpStatusCode.InternalServerError, "internal-error");
+            Assert.Equal(before, await ReadStateCountsAsync());
+            Assert.Equal(membersBefore, await dbContext.PlanningMembers.CountAsync());
+        }
+        finally
+        {
+            await dbContext.Database.ExecuteSqlRawAsync(
+                """
+                DROP TRIGGER IF EXISTS graph1_reject_outbox ON "OutboxMessages";
+                DROP FUNCTION IF EXISTS graph1_reject_outbox();
+                DROP SEQUENCE IF EXISTS graph1_outbox_failure_attempts;
+                """);
+        }
+    }
+
+    [Fact]
+    public async Task Same_key_replay_retains_one_valid_planning_command()
+    {
+        using var client = fixture.CreateClient();
+        using var cancellation = new CancellationTokenSource();
+        var key = Guid.NewGuid();
+        using var initialRequest = await CreateRequestAsync(client, ValidBody, key.ToString("D"));
+        using var replayRequest = await CreateRequestAsync(client, ValidBody, key.ToString("D"));
+        var initialResponse = client.SendAsync(initialRequest, cancellation.Token);
+
+        try
+        {
+            var runId = await WaitForRunAsync(key, initialResponse, cancellation.Token);
+            using var replayResponse = await client.SendAsync(replayRequest);
+            await AssertProblemAsync(replayResponse, HttpStatusCode.Conflict, "run-in-progress");
+
+            await using var dbContext = fixture.CreateDbContext();
+            var messages = await dbContext.OutboxMessages.AsNoTracking().ToArrayAsync();
+            var planningCommand = Assert.Single(messages, message =>
+                message.Type.Split(',')[0].EndsWith("PlanningRequestedIntegrationEvent", StringComparison.Ordinal)
+                && ContainsRunId(message, runId));
+            Assert.Null(planningCommand.ProcessedOnUtc);
+            using var document = JsonDocument.Parse(planningCommand.PayLoad);
+            var root = document.RootElement;
+            Assert.NotEqual(Guid.Empty, RequiredProperty(root, "id").GetGuid());
+            Assert.NotEqual(Guid.Empty, RequiredProperty(root, "correlationId").GetGuid());
+            Assert.Equal(runId, RequiredProperty(root, "runId").GetGuid());
+            Assert.Equal(1, RequiredProperty(root, "schemaVersion").GetInt32());
+            var timestamp = RequiredProperty(root, "creationDate").GetString();
+            Assert.NotNull(timestamp);
+            Assert.True(timestamp.EndsWith("Z", StringComparison.OrdinalIgnoreCase)
+                || timestamp.EndsWith("+00:00", StringComparison.Ordinal));
+            Assert.True(DateTimeOffset.TryParse(timestamp, out var created) && created.Offset == TimeSpan.Zero);
+        }
+        finally
+        {
+            await CancelAndDisposeResponseAsync(cancellation, initialResponse);
+        }
+    }
+
+    [Fact]
     public async Task Pending_creation_waits_for_the_initial_deadline_before_returning_accepted()
     {
         using var client = fixture.CreateClient();
@@ -331,6 +733,161 @@ public sealed class Feature4Graph1CreateHttpContractTests(Graph1PostgresFixture 
         {
             await CancelAndDisposeResponseAsync(cancellation, responseTask);
         }
+    }
+
+    [Fact]
+    public async Task Initial_deadline_uses_twenty_seconds_after_run_and_command_commit()
+    {
+        var key = Guid.NewGuid();
+        bool IsCommitted()
+        {
+            using var dbContext = fixture.CreateDbContext();
+            var session = dbContext.PlanningSessions.AsNoTracking()
+                .Include(item => item.AgentRun)
+                .SingleOrDefault(item => item.OwnerAccountId == fixture.AccountId && item.ClientSubmissionId == key);
+            return session?.AgentRun is not null
+                && dbContext.OutboxMessages.AsNoTracking().AsEnumerable()
+                    .Any(message => ContainsRunId(message, session.AgentRun.RunId));
+        }
+
+        var clock = new ObservedTimeProvider(IsCommitted);
+        var commitObserver = new CommitObserver(IsCommitted, () => clock.Advance(TimeSpan.FromSeconds(3)));
+        await using var host = fixture.CreateHost(clock, commitObserver);
+        using var client = host.CreateClient(new WebApplicationFactoryClientOptions
+        {
+            BaseAddress = new Uri("https://localhost"),
+            AllowAutoRedirect = false,
+            HandleCookies = false
+        });
+        using var cancellation = new CancellationTokenSource();
+        using var request = await CreateRequestAsync(client, ValidBody, key.ToString("D"));
+        var responseTask = client.SendAsync(request, cancellation.Token);
+
+        try
+        {
+            await WaitForRunAsync(key, responseTask, cancellation.Token);
+            await commitObserver.Committed.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.True(await clock.DeadlineRegistered.WaitAsync(TimeSpan.FromSeconds(5)),
+                "The 20-second timer must start after the run and its outbox command are committed.");
+            clock.Advance(TimeSpan.FromMilliseconds(16_999));
+            Assert.NotSame(responseTask, await Task.WhenAny(responseTask, Task.Delay(250)));
+
+            clock.Advance(TimeSpan.FromMilliseconds(1));
+            var response = await responseTask.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
+        }
+        finally
+        {
+            await CancelAndDisposeResponseAsync(cancellation, responseTask);
+        }
+    }
+
+    [Fact]
+    public async Task Test_host_exposes_controlled_time_and_observes_committed_transactions()
+    {
+        var clock = new ObservedTimeProvider(() => true);
+        var observer = new CommitObserver(() => true, () => clock.Advance(TimeSpan.FromSeconds(3)));
+        await using var host = fixture.CreateHost(clock, observer);
+        await using var scope = host.Services.CreateAsyncScope();
+        Assert.Same(clock, scope.ServiceProvider.GetRequiredService<TimeProvider>());
+        var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var before = clock.GetUtcNow();
+        await using var transaction = await dbContext.Database.BeginTransactionAsync();
+
+        await transaction.CommitAsync();
+
+        await observer.Committed.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(before.AddSeconds(3), clock.GetUtcNow());
+        var delay = Task.Delay(TimeSpan.FromSeconds(20), clock);
+        clock.Advance(TimeSpan.FromMilliseconds(19_999));
+        Assert.False(delay.IsCompleted);
+        clock.Advance(TimeSpan.FromMilliseconds(1));
+        await delay.WaitAsync(TimeSpan.FromSeconds(5));
+    }
+
+    private sealed class ObservedTimeProvider(Func<bool> isCommitted) : TimeProvider
+    {
+        private readonly FakeTimeProvider clock = new(DateTimeOffset.UtcNow);
+        private readonly TaskCompletionSource<bool> deadlineRegistered =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public Task<bool> DeadlineRegistered => deadlineRegistered.Task;
+
+        public override DateTimeOffset GetUtcNow() => clock.GetUtcNow();
+        public override long GetTimestamp() => clock.GetTimestamp();
+        public override long TimestampFrequency => clock.TimestampFrequency;
+        public override TimeZoneInfo LocalTimeZone => clock.LocalTimeZone;
+
+        public void Advance(TimeSpan amount) => clock.Advance(amount);
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            if (dueTime > TimeSpan.Zero && dueTime <= TimeSpan.FromSeconds(20)
+                && period == Timeout.InfiniteTimeSpan && isCommitted())
+            {
+                var timer = clock.CreateTimer(callback, state, dueTime, period);
+                deadlineRegistered.TrySetResult(true);
+                return timer;
+            }
+
+            return clock.CreateTimer(callback, state, dueTime, period);
+        }
+    }
+
+    private sealed class CommitObserver(Func<bool> isCommitted, Action afterCommit) : DbTransactionInterceptor
+    {
+        private int observed;
+        private readonly TaskCompletionSource committed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public Task Committed => committed.Task;
+
+        public override void TransactionCommitted(DbTransaction transaction, TransactionEndEventData eventData)
+            => Observe();
+
+        public override Task TransactionCommittedAsync(
+            DbTransaction transaction,
+            TransactionEndEventData eventData,
+            CancellationToken cancellationToken = default)
+        {
+            Observe();
+            return Task.CompletedTask;
+        }
+
+        private void Observe()
+        {
+            if (Volatile.Read(ref observed) == 0 && isCommitted() && Interlocked.Exchange(ref observed, 1) == 0)
+            {
+                afterCommit();
+                committed.TrySetResult();
+            }
+        }
+    }
+
+    private async Task<GroupMembership> AddSyntheticMemberAsync(
+        AppDbContext dbContext,
+        long? cap)
+    {
+        var accountId = Guid.NewGuid();
+        var userName = $"graph1-{accountId:N}";
+        dbContext.Users.Add(new User
+        {
+            Id = accountId,
+            UserName = userName,
+            NormalizedUserName = userName.ToUpperInvariant(),
+            Email = $"{userName}@example.test",
+            NormalizedEmail = $"{userName.ToUpperInvariant()}@EXAMPLE.TEST",
+            PasswordHash = "synthetic-fixture-not-a-login",
+            DisplayName = "Synthetic member",
+            Status = "active"
+        });
+        var membership = new GroupMembership
+        {
+            GroupId = fixture.GroupId,
+            AccountId = accountId,
+            CapVnd = cap
+        };
+        dbContext.GroupMemberships.Add(membership);
+        await dbContext.SaveChangesAsync();
+        return membership;
     }
 
     private async Task<Guid> WaitForRunAsync(
@@ -384,6 +941,10 @@ public sealed class Feature4Graph1CreateHttpContractTests(Graph1PostgresFixture 
         using var document = JsonDocument.Parse(message.PayLoad);
         return ContainsRunId(document.RootElement, runId);
     }
+
+    private static JsonElement RequiredProperty(JsonElement element, string name)
+        => Assert.Single(element.EnumerateObject(),
+            property => property.Name.Equals(name, StringComparison.OrdinalIgnoreCase)).Value;
 
     private static bool ContainsRunId(JsonElement element, Guid runId)
     {

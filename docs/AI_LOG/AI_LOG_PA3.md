@@ -2678,3 +2678,53 @@
   assertions remain unverified until the endpoint is implemented.
 - **Evidence:** `tests/AITravelPlanner.ContractTests/Feature4Graph1CreateHttpContractTests.cs`
   and `docs/implementation/feature-4-graph1-implementation-plan.md`.
+
+## 2026-12-13 -- Add group and replay authorization contract tests
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Task given:** Complete the remaining group/budget, replay authorization,
+  outbox/transaction and timing test groups before Step 1.
+- **Changed:** Added seven cases for missing total, missing owner cap, missing
+  another member's cap, absent active-group membership, replay after the owner
+  leaves or the member set changes, and replay after switching active group.
+  Synthetic group mutations are restored in the isolated fixture.
+- **Validation:** `dotnet build --no-restore` in the contract-test project
+  succeeded with zero warnings. A focused `dotnet test --no-build` run
+  executed seven cases; four received `404` instead of `403` or `422`, and
+  three replay setups received `404` before a run could be observed.
+- **Limitations:** Later assertions are not yet reached. Valid terminal-state
+  replay, atomic rollback and envelope checks, and exact post-commit timing
+  remain pending; their test mechanisms require the unresolved storage,
+  terminal-state and clock boundaries. No production code was changed.
+- **Evidence:** `tests/AITravelPlanner.ContractTests/Feature4Graph1CreateHttpContractTests.cs`
+  and `docs/implementation/feature-4-graph1-implementation-plan.md`.
+
+## 2026-12-13 -- Test terminal replay, outbox and the post-commit deadline
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Task given:** Continue the four test groups before implementing Step 1.
+- **User decision:** Selected the existing outbox table, an injectable fake
+  clock with post-commit synchronization, and a valid failed-state fixture.
+- **Changed:** Added a no-active-group case, terminal replay after 24 hours,
+  outbox failure/rollback and command-envelope checks, and a fake-clock
+  deadline test. The test host's EF commit observer advances fake time before
+  the caller resumes; a fixture smoke test checks that this wiring works.
+  Documented direct command storage in the existing outbox and a future
+  `agent_runs.failure_code` column. Added the fake-time testing dependency.
+- **Validation:** `dotnet build --no-restore` in the contract-test project
+  succeeded with zero warnings. Running the complete create-test class gave
+  1 passing fixture check and 49 failing contract cases. The outbox failpoint
+  probe successfully raised its synthetic error, but the actual request never
+  reached the failpoint; the absent endpoint returned `404`. The remaining
+  failures likewise occur before the intended deep behavioral assertions.
+- **Limitations:** The failed-state fixture expects the future `failure_code`
+  migration; no production code or migration was added. The clock test depends
+  on the selected injected clock and EF transaction seam. Early completion
+  through a worker result, published RabbitMQ envelope/ACK, ready/confirmed
+  replay and real cross-process races remain untested. Migrations and fault
+  injection ran only in the disposable PostgreSQL test container.
+- **Evidence:** `tests/AITravelPlanner.ContractTests/Feature4Graph1CreateHttpContractTests.cs`,
+  `tests/AITravelPlanner.ContractTests/Graph1PostgresFixture.cs`,
+  `tests/AITravelPlanner.ContractTests/AITravelPlanner.ContractTests.csproj`,
+  `docs/implementation/feature-4-graph1-decisions.md` and
+  `docs/database/schema.md`.
