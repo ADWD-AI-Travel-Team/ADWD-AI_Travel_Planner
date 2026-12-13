@@ -1994,3 +1994,21 @@
 - **Evidence:** `docs/contract/feature-4/graph1-candidates.md`,
   `docs/contract/feature-4/post-mcp-tools.md` and
   `docs/implementation/feature-4-graph1-decisions.md`.
+
+## 2026-12-13 -- Define Graph 1 planning-data projection
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Task given:** Continue Graph 1 contract review by proposing the structure
+  of the planning data supplied to the model.
+- **User decision:** Approved the illustrated trip, member and place fields;
+  excluded visited-place history from prompts, without filtering visited places.
+- **Changed:** Added the approved projection and its sources to the candidate
+  contract; aligned the MCP contract, flow, decisions and implementation plan.
+  Distinguished planning data from instructions and repair feedback.
+- **Validation:** Documentation-only change; the JSON example was parsed and
+  `git diff --check` was used. No application tests or database operations ran.
+- **Limitations:** Field bounds and scoring with empty interests remain open;
+  no Graph 1 implementation or contract tests were added.
+- **Evidence:** `docs/contract/feature-4/graph1-candidates.md`,
+  `docs/contract/feature-4/post-mcp-tools.md` and
+  `docs/implementation/feature-4-graph1-decisions.md`.

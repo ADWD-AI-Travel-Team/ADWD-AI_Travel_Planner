@@ -38,7 +38,9 @@ projection must exclude `priceLevel`, opening hours and information derived
 from opening hours, in addition to `ticketPriceVnd` and all menu data and
 prices. These fields remain available to trusted code where applicable; this
 restriction does not change the `search_places` wire response or filters.
-The exact allowed Graph 1 fields remain under review in the
+Graph 1 also excludes `visitedPlaceIds`, `startingPlaceId` and place descriptions
+from prompts; previously visited places remain eligible. The approved
+planning-data fields and remaining open bounds are in the
 [candidate contract](graph1-candidates.md). Any later model prompt must
 continue to receive only explicitly permitted fields. Tests must inspect
 prompts as well as projections; a tool returning a field does not authorize

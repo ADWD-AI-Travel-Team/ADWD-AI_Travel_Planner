@@ -34,8 +34,11 @@ Graph state passes run context, profiles, search results and proposal data
 between nodes. It is not automatically persisted and must not be sent wholesale
 to the model. Build an explicit prompt allowlist: exclude identities, secrets,
 budgets, prices, menus, `priceLevel`, opening hours and information derived
-from opening hours. These exclusions do not change trusted tool responses or
-filters. The exact remaining allowed fields are still under review. The model
+from opening hours. The user also excluded `visitedPlaceIds`,
+`startingPlaceId` and place descriptions from Graph 1 prompts; this does not
+filter out visited places. These exclusions do not change trusted tool responses
+or filters. The approved planning-data fields and outstanding bounds are in the
+[candidate contract](../contract/feature-4/graph1-candidates.md). The model
 must not read the database directly.
 
 Call `get_profile` with `{"member":"group"}`. `search_places` persists a pool

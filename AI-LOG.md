@@ -293,3 +293,14 @@ recorded in the append-only [PA#3 activity log](docs/AI_LOG/AI_LOG_PA3.md).
   remain under review; no Graph 1 implementation was added.
 - **Evidence:** See [the detailed PA3 log](docs/AI_LOG/AI_LOG_PA3.md) and
   [working candidate contract](docs/contract/feature-4/graph1-candidates.md).
+
+## 2026-12-13 -- Define Graph 1 planning-data projection
+
+- **Parts assisted:** Documented the approved trip, member and place fields
+  provided to Graph 1 and aligned the related planning documents.
+- **User decision:** Approved the proposed structure and excluded visited-place
+  history from model prompts without filtering visited places.
+- **Limitations:** Input bounds and scoring for empty interests remain open;
+  this is not an implemented model integration.
+- **Evidence:** See [the detailed PA3 log](docs/AI_LOG/AI_LOG_PA3.md) and
+  [working candidate contract](docs/contract/feature-4/graph1-candidates.md).

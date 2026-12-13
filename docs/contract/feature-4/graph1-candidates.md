@@ -126,19 +126,55 @@ must not receive menu data, prices, budgets, internal identities or secrets.
 Slots can consequently suggest a time when a place is closed; the framework is
 not opening-hours validation or a feasible itinerary.
 
-An initial projection is proposed, not yet a complete approved closed schema:
-trip dates and daily window; run-scoped traveler aliases and relevant interests;
-and each place's ID, public name, category, district, interest tags and
-indoor/outdoor classification. Remaining fields and exact shapes need review.
-Gemini Free experiments use synthetic data only: aliases do not make real
-profiles synthetic. Tests must inspect actual prompts and verify excluded data
-does not leak through projection or other prompt content.
+The approved planning-data projection has this shape:
+
+```json
+{
+  "trip": {
+    "dates": ["2026-12-20"],
+    "dailyWindow": {"startTime": "09:00", "endTime": "21:00"}
+  },
+  "members": [
+    {"travelerAlias": "traveler-1", "interests": ["history", "coffee"]}
+  ],
+  "places": [
+    {
+      "placeId": "p001",
+      "name": "City History Museum",
+      "category": "museum",
+      "district": "District 3",
+      "interests": ["history", "culture"],
+      "indoorOutdoor": "indoor"
+    }
+  ]
+}
+```
+
+This example is abbreviated: actual places come from the current search pool
+of up to 50. Dates and the daily window come from the validated run; members,
+aliases and interests come from its frozen profile snapshot; place fields come
+from checked search results. The two `interests` arrays respectively describe a
+traveler's interests and catalog tags. Empty member interests are valid, but
+how to score them remains open.
+
+Do not pass through `visitedPlaceIds`, `startingPlaceId`, place descriptions,
+other source fields or the whole graph state. Previously visited places remain
+eligible; excluding their history from the prompt does not implement a backend
+filter. Text values are untrusted data, not model instructions. Instructions,
+output schema and any repair feedback are separate from this planning-data
+projection and must not introduce excluded data into prompts.
+
+The approved fields and structure are not yet a complete closed schema: field
+bounds and empty-interest scoring need review. Gemini Free experiments use
+synthetic data only; aliases do not make real profiles synthetic. Tests must
+inspect actual prompts and verify excluded data does not leak through the
+projection or other prompt content.
 
 ## 5. Open before implementation and contract tests
 
 - Define the exact closed schemas and remaining field and array bounds for the
   proposal, framework and public response.
-- Review the remaining allowed model-input fields and their exact shape.
+- Define model-input field bounds and how to score a member with no interests.
 - Specify failure and repair behavior for malformed output or invalid
   references, and the relationship between stored proposal and response.
 

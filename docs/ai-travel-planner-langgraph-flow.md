@@ -69,7 +69,7 @@ flowchart TD
 | 1 | `load_context` | Backend loads authenticated user, group members, budgets, and interests. |
 | 2 | `get_profile` | Get interests and previously visited places. |
 | 3 | `search_places` | Search checked places by type, district, opening hours, and price level. |
-| 4 | `score_candidates` | LLM scores places against member interests and an allowlisted place-summary projection. Omit prices, `priceLevel`, opening hours and derived opening information from Graph 1 prompts even when present in trusted context. |
+| 4 | `score_candidates` | LLM scores places against member interests and the approved [planning-data projection](contract/feature-4/graph1-candidates.md#4-graph-1-model-input-boundary). Exclude prices, `priceLevel`, opening data, visited history, starting place and place descriptions from Graph 1 prompts. |
 | 5 | `generate_day_framework` | LLM proposes 8–12 places and a morning/afternoon/evening framework. Validate every place ID against the search result, then persist the shortlist. |
 | 6 | `get_menu` | Make one bulk `get_menu` call with `place: "candidate-shortlist"` for the persisted shortlist. It retrieves the complete menus before the user confirms. |
 | 7 | `save_candidates` | Enrich the user-facing candidate response with the retrieved menus and persist the menu snapshot privately. The validated shortlist is already persisted before `get_menu`. Do not send menu results or prices back into a model prompt. ASP.NET controls access and confirmation state. |
