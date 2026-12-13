@@ -57,9 +57,8 @@ it, and it must never be supplied by the model as part of `arguments`.
 
 Calls from a browser, an end user, or any other client are forbidden. The
 Python PlannerAgent is the only intended caller. Python authenticates to Core
-by sending a server-only `X-MCP-Secret-Key` header. The existing handler uses a
-shared MCP service secret from backend environment/secret configuration; the
-Graph 1 target below requires a credential authorized for the worker role.
+by sending a server-only `X-MCP-Secret-Key` header. The handler requires the
+dedicated Graph 1 worker credential, distinct from the legacy MCP secret.
 
 The MCP secret is transport authentication for the trusted Python service. It
 does not itself select a user or group and does not replace run authorization.
@@ -70,9 +69,9 @@ The selected Graph 1 boundary additionally uses a worker-role credential in
 fence for writes, including the tool-slot reservation performed by each
 authorized tool call. Use `X-Lease-Id` and `X-Fencing-Token` for these calls.
 Capability issuance and renewal are specified in the
-[internal contract](graph1-internal-operations.md). This is a target design;
-the existing handler and shared secret are not evidence that these protections
-or worker-role separation are already implemented.
+[internal contract](graph1-internal-operations.md). The handler now enforces
+this boundary, but worker integration, renewal and recovery remain incomplete.
+Existing shared-secret-only clients must be updated before deployment.
 
 ### Wire conventions
 

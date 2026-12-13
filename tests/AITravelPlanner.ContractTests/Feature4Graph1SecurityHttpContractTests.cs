@@ -277,6 +277,8 @@ public sealed class Feature4Graph1SecurityHttpContractTests
                 configuration.AddInMemoryCollection(new Dictionary<string, string?>
                 {
                     ["Auth:FrontendOrigin"] = "https://frontend.example",
+                    ["Graph1:WorkerSecret"] = WorkerSecret,
+                    ["MCP:SecretKey"] = "distinct-test-mcp-secret",
                     ["ConnectionStrings:DefaultConnection"] =
                         "Host=127.0.0.1;Database=graph1_contract_tests;Username=test;Password=test"
                 });

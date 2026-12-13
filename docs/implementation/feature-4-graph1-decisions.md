@@ -140,6 +140,13 @@ using the database clock; late messages cannot start a failed run. A claim
 before the deadline continues under lease and active-execution limits. Outbox
 publication retries do not retry models or tools. Queue waiting and the HTTP
 deadline do not reset the 90-second active budget.
+
+The user selected PostgreSQL `track_commit_timestamp` to preserve the exact
+post-commit dispatch deadline. It must be enabled and verified separately in
+each deployment; a database restart is required to change this setting. An
+unavailable commit timestamp must fail closed rather than use a pre-commit
+approximation. Test containers may enable it in isolation; this decision does
+not authorize a shared-database configuration change.
 For Graph 1, GET returns candidate data only in ready or confirmed state;
 confirmed state includes the saved selection, while failed state includes a
 safe failure code. A GET `200` indicates a successful read, not successful
@@ -148,8 +155,9 @@ planning. Graph 1 GET uses the selected state-specific closed server schemas,
 its safe code on candidate-stage failure for an existing run; surface and log
 any failure to persist that state. Store that code in a nullable
 `agent_runs.failure_code` column and atomically set a non-null safe code with
-`status: "failed"`. This is a design target; the column and migration are not
-implemented yet.
+`status: "failed"`. The column and migration now exist; the failed-state
+invariant and transition are not yet implemented. The migration has only been
+applied to disposable test databases.
 
 Use an injected `TimeProvider` for the initial wait so tests can control the
 deadline. The test host observes the EF transaction commit and advances fake
@@ -361,6 +369,7 @@ Public Graph 1 responses use `Cache-Control: no-store`. Creation and
 confirmation POSTs require CSRF validation and an allowed Origin when supplied;
 confirmation does not require an idempotency key.
 
-Graph 1, run creation, proposal/snapshot writers and confirmation remain
-unimplemented. Verify them with focused node and contract tests, authorization
+Graph 1 execution, the public creation flow, proposal/snapshot writers and
+confirmation remain unimplemented; a run-creation service exists without a
+production caller. Verify them with focused node and contract tests, authorization
 and idempotency tests, and isolated PostgreSQL/RabbitMQ integration tests.

@@ -1,5 +1,7 @@
 using System.Data;
+using System.Text.Json;
 using AITravelPlanner.Infrastructure.Graph1;
+using Domain.Entities;
 using Microsoft.EntityFrameworkCore;
 
 namespace AITravelPlanner.ContractTests;
@@ -36,6 +38,101 @@ public sealed class Feature4Graph1ActiveGroupReaderTests(Graph1PostgresFixture f
         var member = Assert.Single(result.Value.Memberships);
         Assert.Equal(fixture.AccountId, member.AccountId);
         Assert.Equal(500_000, member.CapVnd);
+    }
+
+    [Fact]
+    public async Task Context_freezes_each_members_profile_cap_and_distinct_visited_place_ids()
+    {
+        await using var dbContext = fixture.CreateDbContext();
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead);
+        var otherId = Guid.NewGuid();
+        dbContext.Users.Add(new User
+        {
+            Id = otherId,
+            UserName = $"graph1-{otherId:N}",
+            NormalizedUserName = $"GRAPH1-{otherId:N}",
+            Email = $"{otherId:N}@example.test",
+            NormalizedEmail = $"{otherId:N}@EXAMPLE.TEST",
+            PasswordHash = "synthetic-fixture-not-a-login",
+            DisplayName = "Synthetic second member",
+            Interests = JsonSerializer.SerializeToElement(new[] { "art", "food" })
+        });
+        dbContext.GroupMemberships.Add(new GroupMembership
+        {
+            GroupId = fixture.GroupId,
+            AccountId = otherId,
+            CapVnd = 0
+        });
+        var placeId = await dbContext.Places.Where(place => place.SourcePlaceId == "p001")
+            .Select(place => place.Id).SingleAsync();
+        dbContext.CheckIns.AddRange(
+            new CheckIn { AccountId = otherId, PlaceId = placeId, LocalDate = new DateOnly(2026, 12, 1) },
+            new CheckIn { AccountId = otherId, PlaceId = placeId, LocalDate = new DateOnly(2026, 12, 2) });
+        await dbContext.SaveChangesAsync();
+
+        var reader = new Graph1ActiveGroupReader(dbContext);
+        var result = await reader.ReadContextForCreationAsync(fixture.AccountId, fixture.SessionId, CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(fixture.GroupId, result.Value.GroupId);
+        Assert.Equal(1_000_000, result.Value.TotalBudgetVnd);
+        Assert.Equal(2, result.Value.Members.Count);
+        Assert.Equal(2, result.Value.Members.Select(member => member.TravelerAlias).Distinct().Count());
+        var other = Assert.Single(result.Value.Members, member => member.AccountId == otherId);
+        Assert.Equal(0, other.CapVnd);
+        Assert.Equal(new[] { "art", "food" }, other.Interests);
+        Assert.Equal(new[] { "p001" }, other.VisitedPlaceIds);
+        var owner = Assert.Single(result.Value.Members, member => member.AccountId == fixture.AccountId);
+        Assert.Equal(new[] { "history" }, owner.Interests);
+        Assert.Empty(owner.VisitedPlaceIds);
+        var reread = await reader.ReadContextForCreationAsync(fixture.AccountId, fixture.SessionId, CancellationToken.None);
+        Assert.True(reread.IsSuccess);
+        Assert.Equal(
+            result.Value.Members.Select(member => (member.AccountId, member.TravelerAlias)),
+            reread.Value.Members.Select(member => (member.AccountId, member.TravelerAlias)));
+    }
+
+    [Fact]
+    public async Task Context_read_does_not_change_when_profile_is_edited_concurrently()
+    {
+        await using var dbContext = fixture.CreateDbContext();
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead);
+        var reader = new Graph1ActiveGroupReader(dbContext);
+        var first = await reader.ReadContextForCreationAsync(fixture.AccountId, fixture.SessionId, CancellationToken.None);
+        await using var writer = fixture.CreateDbContext();
+        var owner = await writer.Users.SingleAsync(user => user.Id == fixture.AccountId);
+        var originalInterests = owner.Interests.Clone();
+
+        try
+        {
+            owner.Interests = JsonSerializer.SerializeToElement(new[] { "changed" });
+            await writer.SaveChangesAsync();
+            var second = await reader.ReadContextForCreationAsync(fixture.AccountId, fixture.SessionId, CancellationToken.None);
+
+            Assert.True(first.IsSuccess);
+            Assert.True(second.IsSuccess);
+            Assert.Equal(new[] { "history" }, Assert.Single(first.Value.Members).Interests);
+            Assert.Equal(new[] { "history" }, Assert.Single(second.Value.Members).Interests);
+        }
+        finally
+        {
+            owner.Interests = originalInterests;
+            await writer.SaveChangesAsync();
+        }
+    }
+
+    [Fact]
+    public async Task Context_read_rejects_malformed_profile_instead_of_fabricating_interests()
+    {
+        await using var dbContext = fixture.CreateDbContext();
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead);
+        var owner = await dbContext.Users.SingleAsync(user => user.Id == fixture.AccountId);
+        owner.Interests = JsonSerializer.SerializeToElement(new object[] { "history", 42 });
+        await dbContext.SaveChangesAsync();
+        var reader = new Graph1ActiveGroupReader(dbContext);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            reader.ReadContextForCreationAsync(fixture.AccountId, fixture.SessionId, CancellationToken.None));
     }
 
     [Fact]

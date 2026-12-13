@@ -16,6 +16,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Quartz;
 using AITravelPlanner.Application.Mcp;
 using AITravelPlanner.Infrastructure.Mcp;
@@ -29,6 +30,8 @@ public static class DependencyInjection
     public static IServiceCollection AddInfrastructureDependencies(this IServiceCollection services)
     {
         services.AddDataProtection();
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddScoped<Graph1CommitClock>();
         services.AddDbContext<AppDbContext>((serviceProvider, options) =>
         {
             var configuration = serviceProvider.GetRequiredService<IConfiguration>();
@@ -40,16 +43,28 @@ public static class DependencyInjection
             }
 
             options.UseNpgsql(connectionString);
+            options.AddInterceptors(serviceProvider.GetRequiredService<Graph1CommitClock>());
         });
 
         services.AddScoped<IUnitOfWork, UnitOfWork>();
         services.AddScoped<IMemberProfileRepository, MemberProfileRepository>();
         services.AddScoped<IPlaceRepository, PlaceRepository>();
         services.AddScoped<IPlaceCatalog, EfPlaceCatalog>();
+        services.AddScoped<TravelMatrixReader>();
         services.AddScoped<IPlaceDatasetImporter, PlaceDatasetImporter>();
         services.AddScoped<IGroupService, GroupService>();
         services.AddScoped<IMcpToolService, McpToolService>();
         services.AddScoped<IGraph1ActiveGroupReader, Graph1ActiveGroupReader>();
+        services.AddScoped<IGraph1StartingPlaceValidator, Graph1StartingPlaceValidator>();
+        services.AddScoped<IGraph1RunCreator, Graph1RunCreator>();
+        services.AddScoped<IGraph1RunContextReader, Graph1RunContextReader>();
+        services.AddScoped<IGraph1WorkerClaims, Graph1WorkerClaims>();
+        services.AddScoped<IGraph1McpGuard, Graph1McpGuard>();
+        services.AddScoped<IGraph1ProposalWriter, Graph1ProposalWriter>();
+        services.AddScoped<IGraph1CandidateCompletion, Graph1CandidateCompletion>();
+        services.AddScoped<IGraph1RunAccess, Graph1RunAccess>();
+        services.AddScoped<IGraph1FailureRecorder, Graph1FailureRecorder>();
+        services.AddScoped<IGraph1RepairReservations, Graph1RepairReservations>();
         services.AddOptions<RabbitMqOptions>().BindConfiguration("RabbitMQ");
         services.AddSingleton<IEventBus, RabbitMqEventBus>();
         services.AddScoped<IIntegrationEventPublisher, IntegrationEventPublisher>();
@@ -62,6 +77,15 @@ public static class DependencyInjection
             quartz.AddTrigger(options => options
                 .ForJob(jobKey)
                 .WithIdentity($"{jobKey.Name}-trigger")
+                .StartNow()
+                .WithSimpleSchedule(schedule => schedule
+                    .WithInterval(TimeSpan.FromSeconds(5))
+                    .RepeatForever()));
+            var recoveryKey = new JobKey(nameof(Graph1RecoveryJob));
+            quartz.AddJob<Graph1RecoveryJob>(options => options.WithIdentity(recoveryKey));
+            quartz.AddTrigger(options => options
+                .ForJob(recoveryKey)
+                .WithIdentity($"{recoveryKey.Name}-trigger")
                 .StartNow()
                 .WithSimpleSchedule(schedule => schedule
                     .WithInterval(TimeSpan.FromSeconds(5))

@@ -23,6 +23,7 @@ public sealed class Graph1PostgresFixture : IAsyncLifetime
         .WithDatabase("graph1_contract")
         .WithUsername("graph1_test")
         .WithPassword(Guid.NewGuid().ToString("N"))
+        .WithCommand("-c", "track_commit_timestamp=on")
         .WithCreateParameterModifier(parameters =>
         {
             var bindings = parameters.HostConfig?.PortBindings

@@ -4,10 +4,10 @@ using System.Text;
 using System.Text.Json;
 using AITravelPlanner.WebApi.Abstractions;
 using AITravelPlanner.Application.Mcp;
+using AITravelPlanner.Application.Graph1;
 using Domain.Shared;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.Extensions.Options;
 using MediatR;
 
 namespace AITravelPlanner.WebApi.Controllers;
@@ -16,7 +16,8 @@ namespace AITravelPlanner.WebApi.Controllers;
 public sealed class McpToolsController(
     ISender sender,
     IMcpToolService toolService,
-    IOptions<McpToolOptions> options) : ApiController(sender)
+    IGraph1McpGuard guard,
+    IConfiguration configuration) : ApiController(sender)
 {
     private const string SecretHeader = "X-MCP-Secret-Key";
 
@@ -26,14 +27,25 @@ public sealed class McpToolsController(
     {
         Response.Headers.CacheControl = "no-store";
 
-        if (!Request.Headers.TryGetValue(SecretHeader, out var secretHeader)
+        var workerSecret = configuration["Graph1:WorkerSecret"];
+        var mcpSecret = configuration["MCP:SecretKey"];
+        if (!Request.IsHttps || string.IsNullOrWhiteSpace(workerSecret)
+            || (!string.IsNullOrWhiteSpace(mcpSecret) && FixedTimeEquals(workerSecret, mcpSecret))
+            || !Request.Headers.TryGetValue(SecretHeader, out var secretHeader)
             || secretHeader.Count != 1
-            || string.IsNullOrWhiteSpace(options.Value.SecretKey)
-            || !FixedTimeEquals(secretHeader[0] ?? string.Empty, options.Value.SecretKey))
+            || !FixedTimeEquals(secretHeader[0] ?? string.Empty, workerSecret)
+            || !Request.Headers.TryGetValue("X-Run-Capability", out var capability)
+            || capability.Count != 1 || string.IsNullOrWhiteSpace(capability[0])
+            || !Request.Headers.TryGetValue("X-Lease-Id", out var leaseHeader)
+            || leaseHeader.Count != 1 || !Guid.TryParseExact(leaseHeader[0], "D", out var leaseId)
+            || !Request.Headers.TryGetValue("X-Fencing-Token", out var fenceHeader)
+            || fenceHeader.Count != 1
+            || !long.TryParse(fenceHeader[0], NumberStyles.None, CultureInfo.InvariantCulture, out var fence)
+            || fence < 1)
         {
             return HandleMcpFailure(Result.Failure(CreateError(
                 "unauthenticated",
-                "A valid MCP server secret is required.")));
+                "A valid worker credential, capability and lease are required.")));
         }
 
         if (!Request.HasJsonContentType())
@@ -63,7 +75,8 @@ public sealed class McpToolsController(
                 return InvalidToolRequest("A canonical runId is required.");
             }
 
-            var attempt = await toolService.RegisterAttemptAsync(runId, cancellationToken);
+            var credentials = new Graph1McpCredentials(runId, leaseId, fence, capability[0]!);
+            var attempt = await guard.ReserveAsync(credentials, cancellationToken);
             if (!attempt.IsSuccess)
                 return HandleMcpFailure(attempt);
 
@@ -81,95 +94,109 @@ public sealed class McpToolsController(
             }
 
             var toolName = toolNameElement.GetString();
+            var authorization = await guard.BeginOperationAsync(
+                credentials, cancellationToken, lockCatalog: toolName == "get_menu");
+            if (authorization.IsFailure)
+                return HandleMcpFailure(authorization);
+            IActionResult response;
             try
             {
-                object result;
-                switch (toolName)
-                {
-                    case "get_travel_time":
-                        if (!TryParseTravelArguments(arguments, out var travel))
-                            return InvalidToolRequest("The get_travel_time arguments are invalid.");
-                        var travelResult = await toolService.GetTravelTimeAsync(runId, travel!, cancellationToken);
-                        if (!travelResult.IsSuccess)
-                            return HandleMcpFailure(travelResult);
-                        result = travelResult.Value;
-                        break;
-                    case "get_weather":
-                        if (!TryParseWeatherArguments(arguments, out var weather))
-                            return InvalidToolRequest("The get_weather arguments are invalid.");
-                        var weatherResult = await toolService.GetWeatherAsync(runId, weather!, cancellationToken);
-                        if (!weatherResult.IsSuccess)
-                            return HandleMcpFailure(weatherResult);
-                        result = weatherResult.Value;
-                        break;
-                    case "compute_cost":
-                        if (!TryParseScheduleArguments(arguments, out var costDays))
-                            return InvalidToolRequest("The compute_cost arguments are invalid.");
-                        var costResult = await toolService.ComputeCostAsync(runId, costDays!, cancellationToken);
-                        if (!costResult.IsSuccess)
-                            return HandleMcpFailure(costResult);
-                        result = costResult.Value;
-                        break;
-                    case "validate_plan":
-                        if (!TryParseScheduleArguments(arguments, out var validationDays))
-                            return InvalidToolRequest("The validate_plan arguments are invalid.");
-                        var validationResult = await toolService.ValidatePlanAsync(runId, validationDays!, cancellationToken);
-                        if (!validationResult.IsSuccess)
-                            return HandleMcpFailure(validationResult);
-                        result = validationResult.Value;
-                        break;
-                    case "get_profile":
-                        if (!TryParseProfileArguments(arguments, out var member))
-                            return InvalidToolRequest("The get_profile arguments are invalid.");
-                        var profileResult = await toolService.GetProfileAsync(
-                            runId,
-                            member!,
-                            cancellationToken);
-                        if (!profileResult.IsSuccess)
-                            return HandleMcpFailure(profileResult);
-                        result = profileResult.Value;
-                        break;
-                    case "search_places":
-                        if (!TryParsePlaceSearchArguments(arguments, out var searchRequest))
-                            return InvalidToolRequest("The search_places arguments are invalid.");
-                        var searchResult = await toolService.SearchPlacesAsync(
-                            runId,
-                            searchRequest!,
-                            cancellationToken);
-                        if (!searchResult.IsSuccess)
-                            return HandleMcpFailure(searchResult);
-                        result = searchResult.Value;
-                        break;
-                    case "get_menu":
-                        if (!TryParseMenuArguments(arguments, out var place))
-                            return InvalidToolRequest("The get_menu arguments are invalid.");
-                        var menuResult = await toolService.GetMenuAsync(
-                            runId,
-                            place!,
-                            cancellationToken);
-                        if (!menuResult.IsSuccess)
-                            return HandleMcpFailure(menuResult);
-                        result = menuResult.Value;
-                        break;
-                    default:
-                        return InvalidToolRequest("Unsupported toolName.");
-                }
-
-                return Ok(new { toolName, result });
+                response = await DispatchToolAsync(runId, toolName, arguments, cancellationToken);
             }
-            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            catch
             {
+                await guard.CompleteOperationAsync(false, CancellationToken.None);
                 throw;
             }
+
+            var completion = await guard.CompleteOperationAsync(response is OkObjectResult, cancellationToken);
+            return completion.IsSuccess ? response : HandleMcpFailure(completion);
         }
+    }
+
+    private async Task<IActionResult> DispatchToolAsync(
+        Guid runId, string? toolName, JsonElement arguments, CancellationToken cancellationToken)
+    {
+        object result;
+        switch (toolName)
+        {
+            case "get_travel_time":
+                if (!TryParseTravelArguments(arguments, out var travel))
+                    return InvalidToolRequest("The get_travel_time arguments are invalid.");
+                var travelResult = await toolService.GetTravelTimeAsync(runId, travel!, cancellationToken);
+                if (!travelResult.IsSuccess)
+                    return HandleMcpFailure(travelResult);
+                result = travelResult.Value;
+                break;
+            case "get_weather":
+                if (!TryParseWeatherArguments(arguments, out var weather))
+                    return InvalidToolRequest("The get_weather arguments are invalid.");
+                var weatherResult = await toolService.GetWeatherAsync(runId, weather!, cancellationToken);
+                if (!weatherResult.IsSuccess)
+                    return HandleMcpFailure(weatherResult);
+                result = weatherResult.Value;
+                break;
+            case "compute_cost":
+                if (!TryParseScheduleArguments(arguments, out var costDays))
+                    return InvalidToolRequest("The compute_cost arguments are invalid.");
+                var costResult = await toolService.ComputeCostAsync(runId, costDays!, cancellationToken);
+                if (!costResult.IsSuccess)
+                    return HandleMcpFailure(costResult);
+                result = costResult.Value;
+                break;
+            case "validate_plan":
+                if (!TryParseScheduleArguments(arguments, out var validationDays))
+                    return InvalidToolRequest("The validate_plan arguments are invalid.");
+                var validationResult = await toolService.ValidatePlanAsync(runId, validationDays!, cancellationToken);
+                if (!validationResult.IsSuccess)
+                    return HandleMcpFailure(validationResult);
+                result = validationResult.Value;
+                break;
+            case "get_profile":
+                if (!TryParseProfileArguments(arguments, out var member))
+                    return InvalidToolRequest("The get_profile arguments are invalid.");
+                var profileResult = await toolService.GetProfileAsync(
+                    runId,
+                    member!,
+                    cancellationToken);
+                if (!profileResult.IsSuccess)
+                    return HandleMcpFailure(profileResult);
+                result = profileResult.Value;
+                break;
+            case "search_places":
+                if (!TryParsePlaceSearchArguments(arguments, out var searchRequest))
+                    return InvalidToolRequest("The search_places arguments are invalid.");
+                var searchResult = await toolService.SearchPlacesAsync(
+                    runId,
+                    searchRequest!,
+                    cancellationToken);
+                if (!searchResult.IsSuccess)
+                    return HandleMcpFailure(searchResult);
+                result = searchResult.Value;
+                break;
+            case "get_menu":
+                if (!TryParseMenuArguments(arguments, out var place))
+                    return InvalidToolRequest("The get_menu arguments are invalid.");
+                var menuResult = await toolService.GetMenuAsync(
+                    runId,
+                    place!,
+                    cancellationToken);
+                if (!menuResult.IsSuccess)
+                    return HandleMcpFailure(menuResult);
+                result = menuResult.Value;
+                break;
+            default:
+                return InvalidToolRequest("Unsupported toolName.");
+        }
+
+        return Ok(new { toolName, result });
     }
 
     private static bool FixedTimeEquals(string left, string right)
     {
-        var leftBytes = Encoding.UTF8.GetBytes(left);
-        var rightBytes = Encoding.UTF8.GetBytes(right);
-        return leftBytes.Length == rightBytes.Length
-            && CryptographicOperations.FixedTimeEquals(leftBytes, rightBytes);
+        var leftBytes = SHA256.HashData(Encoding.UTF8.GetBytes(left));
+        var rightBytes = SHA256.HashData(Encoding.UTF8.GetBytes(right));
+        return CryptographicOperations.FixedTimeEquals(leftBytes, rightBytes);
     }
 
     private ObjectResult InvalidToolRequest(string detail)
@@ -195,8 +222,11 @@ public sealed class McpToolsController(
         => errorCode switch
         {
             "https://ai-travel.example/problems/unauthenticated" => StatusCodes.Status401Unauthorized,
+            "https://ai-travel.example/problems/run-capability-invalid" => StatusCodes.Status403Forbidden,
+            "https://ai-travel.example/problems/lease-not-current" => StatusCodes.Status409Conflict,
             "https://ai-travel.example/problems/run-not-found" => StatusCodes.Status404NotFound,
             "https://ai-travel.example/problems/planning-context-changed" => StatusCodes.Status409Conflict,
+            "https://ai-travel.example/problems/proposal-not-current" => StatusCodes.Status409Conflict,
             "https://ai-travel.example/problems/candidate-proposal-not-ready" => StatusCodes.Status409Conflict,
             "https://ai-travel.example/problems/no-confirmed-selection" => StatusCodes.Status409Conflict,
             "https://ai-travel.example/problems/tool-data-not-found" => StatusCodes.Status422UnprocessableEntity,

@@ -26,6 +26,10 @@ public sealed class TravelGroupConfiguration : IEntityTypeConfiguration<TravelGr
         builder.Property(group => group.Revision)
             .HasColumnName("revision")
             .HasDefaultValue(1L);
+        builder.Property(group => group.Graph1MembershipRevision)
+            .HasColumnName("graph1_membership_revision")
+            .HasDefaultValue(0L)
+            .ValueGeneratedOnAddOrUpdate();
         builder.Property(group => group.CreatedAt)
             .HasColumnName("created_at")
             .HasColumnType("timestamp with time zone");

@@ -9,4 +9,9 @@ public interface IGraph1ActiveGroupReader
         Guid accountId,
         Guid sessionId,
         CancellationToken cancellationToken);
+
+    Task<Result<Graph1CreationContext>> ReadContextForCreationAsync(
+        Guid accountId,
+        Guid sessionId,
+        CancellationToken cancellationToken);
 }

@@ -2,8 +2,11 @@ using System.Data.Common;
 using System.Text.Json;
 using System.Globalization;
 using AITravelPlanner.Application.Mcp;
+using AITravelPlanner.Application.Graph1;
+using AITravelPlanner.Infrastructure.Graph1;
 using AITravelPlanner.Application.Places;
 using AITravelPlanner.Domain.Places;
+using AITravelPlanner.Infrastructure.Places;
 using Domain.Entities;
 using Domain.Shared;
 using Infrastructure.Persistence.Contexts;
@@ -16,8 +19,10 @@ namespace AITravelPlanner.Infrastructure.Mcp;
 public sealed class McpToolService(
     AppDbContext dbContext,
     IPlaceCatalog placeCatalog,
+    IGraph1McpGuard guard,
     IOptions<McpToolOptions> options,
-    IWebHostEnvironment environment) : IMcpToolService
+    IWebHostEnvironment environment,
+    TravelMatrixReader matrixReader) : IMcpToolService
 {
     private const int OutdoorRainRiskThresholdPercent = 60;
 
@@ -62,6 +67,9 @@ public sealed class McpToolService(
                 InvalidToolRequest("The place argument is invalid.")));
         }
 
+        if (dbContext.Database.CurrentTransaction is null || !guard.HasCatalogLock)
+            throw new InvalidOperationException("A guarded transaction is required for candidate menu staging.");
+
         var run = await CaptureResultAsync(() => LoadRunAsync(runId, cancellationToken));
         if (run.IsFailure)
             return Result.Failure<McpMenuResult>(run.Error);
@@ -74,7 +82,25 @@ public sealed class McpToolService(
         if (catalog.IsFailure)
             return Result.Failure<McpMenuResult>(catalog.Error);
 
-        return CandidateMenu.Build(placeIds.Value, catalog.Value);
+        var menu = CandidateMenu.Build(placeIds.Value, catalog.Value);
+        if (menu.IsFailure)
+            return menu;
+
+        var trackedRun = await dbContext.AgentRuns.SingleAsync(item => item.RunId == runId, cancellationToken);
+        if (trackedRun.CandidateProposalVersion is not { } version || trackedRun.StagedProposalVersion is not null)
+        {
+            return Result.Failure<McpMenuResult>(ToDomainError(
+                new McpToolError(409, "proposal-not-current", "The candidate proposal is not available for staging.")));
+        }
+
+        var ids = placeIds.Value.ToHashSet(StringComparer.Ordinal);
+        var selected = catalog.Value.Where(item => ids.Contains(item.SourcePlaceId)).ToArray();
+        trackedRun.StagedProposalVersion = version;
+        trackedRun.StagedMenuSnapshot = Graph1CandidateSnapshot.Menu(menu.Value);
+        trackedRun.StagedCatalogSnapshot = Graph1CandidateSnapshot.Catalog(selected);
+        trackedRun.StagedCatalogFingerprint = Graph1CandidateSnapshot.Fingerprint(selected);
+        await dbContext.SaveChangesAsync(cancellationToken);
+        return menu;
     }
 
     private async Task RegisterAttemptCoreAsync(Guid runId, CancellationToken cancellationToken)
@@ -345,7 +371,7 @@ public sealed class McpToolService(
             record.OpeningHours is null ? null : ToMcpOpeningHours(record.OpeningHours),
             new McpPlanningEligibility(true, []));
 
-    private static Dictionary<string, IReadOnlyList<McpOpeningPeriod>> ToMcpOpeningHours(
+    internal static Dictionary<string, IReadOnlyList<McpOpeningPeriod>> ToMcpOpeningHours(
         WeeklyOpeningHours hours)
     {
         var dayNames = new (string Name, DayOfWeek Day)[]
@@ -754,92 +780,9 @@ public sealed class McpToolService(
     {
         try
         {
-            await using var stream = File.OpenRead(
-                ResolveDataPath(options.TravelTimeMatrixPath, "travel_time_matrix.json"));
-            var root = await JsonSerializer.DeserializeAsync<JsonElement>(
-                stream,
-                cancellationToken: cancellationToken);
-            if (root.ValueKind != JsonValueKind.Object
-                || !root.TryGetProperty("place_ids", out var placeIdsElement)
-                || !root.TryGetProperty("minutes", out var minutesElement)
-                || placeIdsElement.ValueKind != JsonValueKind.Array
-                || minutesElement.ValueKind != JsonValueKind.Array)
-            {
-                throw new McpToolError(
-                    503,
-                    "tool-data-unavailable",
-                    "The authoritative travel matrix is unavailable.");
-            }
-
-            var placeIds = placeIdsElement.EnumerateArray()
-                .Select(item => item.ValueKind == JsonValueKind.String ? item.GetString() : null)
-                .ToArray();
-            if (placeIds.Any(string.IsNullOrWhiteSpace)
-                || placeIds.Distinct(StringComparer.Ordinal).Count() != placeIds.Length)
-            {
-                throw new McpToolError(503, "tool-data-unavailable", "The authoritative travel matrix is unavailable.");
-            }
-            var indexes = placeIds
-                .Select((placeId, index) => (placeId: placeId!, index))
-                .ToDictionary(entry => entry.placeId, entry => entry.index, StringComparer.Ordinal);
-            var minutes = new int?[placeIds.Length][];
-
-            var rowIndex = 0;
-            foreach (var rowElement in minutesElement.EnumerateArray())
-            {
-                if (rowIndex >= placeIds.Length || rowElement.ValueKind != JsonValueKind.Array)
-                {
-                    throw new McpToolError(
-                        503,
-                        "tool-data-unavailable",
-                        "The authoritative travel matrix is unavailable.");
-                }
-
-                var row = new int?[placeIds.Length];
-                var columnIndex = 0;
-                foreach (var valueElement in rowElement.EnumerateArray())
-                {
-                    if (columnIndex >= placeIds.Length
-                        || valueElement.ValueKind != JsonValueKind.Null
-                            && (valueElement.ValueKind != JsonValueKind.Number
-                                || !valueElement.TryGetInt32(out var value)
-                                || value < 0))
-                    {
-                        throw new McpToolError(
-                            503,
-                            "tool-data-unavailable",
-                            "The authoritative travel matrix is unavailable.");
-                    }
-                    row[columnIndex] = valueElement.ValueKind == JsonValueKind.Number
-                        ? valueElement.GetInt32()
-                        : null;
-                    columnIndex++;
-                }
-                if (columnIndex != placeIds.Length)
-                    throw new McpToolError(503, "tool-data-unavailable", "The authoritative travel matrix is unavailable.");
-
-                minutes[rowIndex] = row;
-                rowIndex++;
-            }
-
-            if (placeIds.Length == 0 || rowIndex != placeIds.Length)
-            {
-                throw new McpToolError(
-                    503,
-                    "tool-data-unavailable",
-                    "The authoritative travel matrix is unavailable.");
-            }
-
-            return new TravelMatrix(indexes, minutes);
+            return await matrixReader.ReadAsync(cancellationToken);
         }
-        catch (McpToolError)
-        {
-            throw;
-        }
-        catch (Exception exception) when (
-            exception is IOException
-            or UnauthorizedAccessException
-            or JsonException)
+        catch (TravelMatrixUnavailableException)
         {
             throw new McpToolError(
                 503,
@@ -1236,9 +1179,6 @@ public sealed class McpToolService(
             error.Code);
 
     private sealed record AliasContext(string Alias, Guid AccountId);
-    private sealed record TravelMatrix(
-        IReadOnlyDictionary<string, int> PlaceIndexes,
-        int?[][] Minutes);
     private sealed record WeatherSource(
         IReadOnlyDictionary<string, IReadOnlyList<int>> Days,
         IReadOnlyList<(string Date, string Name)> Holidays);

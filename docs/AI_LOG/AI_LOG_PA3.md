@@ -2757,3 +2757,157 @@
   `tests/AITravelPlanner.ContractTests/Feature4Graph1ValidationTests.cs`,
   `tests/AITravelPlanner.ContractTests/Feature4Graph1ActiveGroupReaderTests.cs`
   and `docs/implementation/feature-4-graph1-implementation-plan.md`.
+
+## 2026-12-13 -- Read Graph 1 member context
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Task given:** Continue implementing Step 1.
+- **Changed:** Extended the existing transactional active-group reader to
+  assemble the validated budget, per-member cap, stable run-context alias,
+  ordered interests and distinct place IDs from nondeleted check-ins. Invalid
+  profile JSON fails explicitly. The resulting context is in memory only and
+  retains account IDs for trusted server-side persistence, not model input.
+- **Validation:** In the contract-test project, `dotnet build --no-restore`
+  succeeded with zero warnings and focused Graph 1 validation and reader
+  tests passed, including profile changes during a repeatable-read transaction.
+  Existing migrations ran only in a disposable PostgreSQL test container.
+- **Limitations:** No production caller, profile persistence, catalog/matrix
+  lookup, creation/outbox transaction, replay or internal capability boundary
+  was added. Snapshot consistency is not commit-time authorization or a proof
+  against membership races. Step 1 remains incomplete; the transaction and
+  recovery mechanics need to be specified and verified against actual writers.
+- **Evidence:** `src/Infrastructure/Graph1/Graph1ActiveGroupReader.cs`,
+  `src/Application/Graph1/Graph1CreationContext.cs` and
+  `tests/AITravelPlanner.ContractTests/Feature4Graph1ActiveGroupReaderTests.cs`.
+
+## 2026-12-13 -- Implement Graph 1 creation services
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Task given:** Complete Step 1 and its verification.
+- **User decision:** Approved applying new Step 1 migrations only to disposable
+  PostgreSQL test containers with synthetic data, not shared databases.
+- **Changed:** Extracted the existing travel-matrix parser for reuse; added
+  exact catalog/matrix starting-place lookup; stored frozen member context,
+  run and command in a single transaction; added original-group replay
+  authorization and bounded retries for database transaction conflicts. Added
+  a database-maintained membership revision guard, worker lease fields and a
+  capability-checked internal context endpoint with a separate worker secret.
+- **Validation:** `dotnet build --no-restore` succeeded without warnings.
+  The combined Graph 1, MCP HTTP and group HTTP filtered run passed 121 cases;
+  MCP/group HTTP suites use fake services. Isolated PostgreSQL tests covered
+  duplicate submissions, rollback, one insertion race and a seeded-lease
+  context read; OpenAPI was checked in the test host. `dotnet ef migrations
+  has-pending-model-changes` reported none. Two new migrations ran only in
+  the approved disposable test databases.
+- **Limitations:** The focused MCP capability security test failed: a request
+  with only the old shared secret returned `200` rather than `401`. Capability
+  issuance/claim, MCP fencing, public create/read/confirmation, broker
+  integration and the worker remain unfinished. The new creator has no
+  production caller and the context test seeds lease data. Existing HTTP create
+  tests still target a missing endpoint; the full Step 1 gate is not met.
+  Tests do not yet prove every group writer, delete/race or outbox publication.
+- **Evidence:** `src/Infrastructure/Graph1/Graph1RunCreator.cs`,
+  `src/Infrastructure/Graph1/Graph1RunContextReader.cs`,
+  `src/Infrastructure/Persistence/Migrations/20261213170143_AddGraph1MembershipGuard.cs`,
+  `src/Infrastructure/Persistence/Migrations/20261213170735_AddGraph1WorkerLease.cs`,
+  `tests/AITravelPlanner.ContractTests/Feature4Graph1RunCreatorTests.cs` and
+  `tests/AITravelPlanner.ContractTests/Feature4Graph1RunContextHttpTests.cs`.
+
+## 2026-12-14 -- Start Graph 1 MVP proposal validation
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Task given:** Implement a runnable Graph 1 MVP while keeping essential
+  security and validation.
+- **Changed:** Added a Core validator for the closed proposal, candidate-pool
+  references, per-member scores, neutral scores for empty interests, reason
+  length and day-framework references.
+- **Validation:** `dotnet build --no-restore` succeeded without warnings;
+  10 focused proposal-validator cases passed.
+- **Limitations:** The validator is not yet connected to a proposal writer.
+  Graph 1 is not yet runnable; snapshots, confirmation, worker and public APIs
+  are still required.
+- **Evidence:** `src/Application/Graph1/Graph1ProposalValidator.cs` and
+  `tests/AITravelPlanner.ContractTests/Feature4Graph1ProposalValidatorTests.cs`.
+
+## 2026-12-14 -- Stage and complete Graph 1 candidates
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **User decisions:** Approved Graph 1 MVP migrations in disposable PostgreSQL
+  test containers only, plus the minimal internal failure/repair protocol.
+- **Changed:** Added a versioned proposal writer and a staging migration.
+  `get_menu` stages trusted catalog/menu snapshots under a catalog lock.
+  Candidate completion rechecks the fingerprint and atomically publishes
+  snapshots and ready status, with a matching-proposal repeat handled
+  idempotently under a still-current lease.
+- **Validation:** Build succeeded without warnings; 58 selected cases passed,
+  including a real temporary PostgreSQL claim, proposal, staging and
+  completion. The migration ran only in the approved disposable container.
+- **Limitations:** Catalog-change race tests, public endpoints, confirmation,
+  failure/repair operations and the real worker are not finished.
+  The selected cases do not prove an end-to-end Graph 1 run.
+- **Evidence:** `src/Infrastructure/Graph1/Graph1ProposalWriter.cs`,
+  `src/Infrastructure/Graph1/Graph1CandidateCompletion.cs`,
+  `tests/AITravelPlanner.ContractTests/Feature4Graph1RunContextHttpTests.cs`.
+
+## 2026-12-14 -- Renew worker leases
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Changed:** Added a lease renewal endpoint requiring the worker credential,
+  run capability, current lease and fence; expired leases cannot be revived.
+- **Validation:** Build succeeded without warnings and 58 selected cases
+  passed, including valid renewal and stale-fence rejection against a
+  disposable PostgreSQL container.
+- **Limitations:** The worker does not yet send heartbeats; timeout recovery
+  and the full Graph 1 flow remain incomplete.
+
+## 2026-12-13 -- Add initial claim and MCP lease boundary
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Task given:** Continue Step 1 and the approved dependent work without
+  exposing a success-shaped placeholder.
+- **Changed:** Persisted an immutable dispatch intent in the creation
+  transaction. Initial claim checks its commit timestamp, issues a capability
+  and exclusive lease, and records the late-claim timeout. MCP now requires a
+  separate worker credential, capability, lease and fence; it reserves a slot
+  before argument validation and protects tool execution with a database
+  transaction. Updated the existing tool test fixtures for the new boundary.
+- **Validation:** `dotnet build --no-restore` succeeded with zero warnings.
+  The combined focused run passed 66 tests. Real PostgreSQL tests covered
+  concurrent claims, invalid capability, stale fence, malformed arguments and
+  concurrent reservation of the final slot. MCP tool-only tests use a test
+  guard; they are not evidence of real authorization. New migrations were
+  applied only in approved disposable PostgreSQL containers.
+- **Limitations:** Public create/read/confirmation, lease renewal, proactive
+  timeout and expired-worker recovery, broker integration and the worker
+  remain incomplete. The legacy shared-secret-only MCP clients must be
+  updated; the new boundary is not yet end-to-end verified. Enabling
+  `track_commit_timestamp` on shared databases requires separate approval.
+- **Evidence:** `src/Infrastructure/Graph1/Graph1WorkerClaims.cs`,
+  `src/Infrastructure/Graph1/Graph1McpGuard.cs` and
+  `tests/AITravelPlanner.ContractTests/Feature4Graph1RunContextHttpTests.cs`.
+
+## 2026-12-14 -- Graph 1 synthetic MVP implementation (working branch)
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Task:** Implement an urgently needed Graph 1 MVP, with Gemini restricted to
+  synthetic data and migrations applied only to isolated test PostgreSQL.
+- **Produced:** Core create/read/confirmation, claim and lease, capability and
+  tool guards, bounded repair reservations, proposal validation, catalog/menu
+  staging, failure and timeout recovery; a synthetic-only Python LangGraph
+  worker; additive EF migrations and focused tests.
+- **Validation:** PostgreSQL contract tests use a disposable container with
+  `track_commit_timestamp=on`. A separate synthetic end-to-end test passed from
+  public create through outbox, RabbitMQ, Python worker and confirmation with
+  a fake model; the standalone RabbitMQ round-trip also passed. The .NET build
+  passed without warnings; 182 selected Graph 1/MCP contract cases passed, plus
+  a separate ownership/membership test. Python Ruff passed and 16 tests passed
+  with its opt-in RabbitMQ test skipped in the regular run.
+- **Limitations:** A live synthetic Gemini call has not been verified. The
+  wall-clock worker cap is not the full
+  active-time ledger and standalone fixture setup remain incomplete. No new
+  migration or PostgreSQL setting was
+  applied to a shared database.
+- **Human feedback:** Synthetic-only Gemini, isolated test migration, and a
+  90-second wall-clock bound from claim for the synthetic MVP were approved;
+  further implementation review remains pending.
+- **Suggested commit:** `feat(graph1): add synthetic candidate discovery mvp`.

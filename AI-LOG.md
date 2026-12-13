@@ -44,6 +44,9 @@ this is not a blanket claim that every task was manually reviewed or unchanged.
 PA#3 Feature 1 contract-drafting and fixed-dataset documentation entries are
 recorded in the append-only [PA#3 activity log](docs/AI_LOG/AI_LOG_PA3.md).
 
+The current Graph 1 synthetic MVP work and its remaining verification gaps are
+also recorded in the [PA#3 activity log](docs/AI_LOG/AI_LOG_PA3.md).
+
 ## 2026-12-12 — Indoor/outdoor search filter
 
 - **Tool / model:** Copilot SDK / VS Code coding assistant.
@@ -730,3 +733,51 @@ recorded in the append-only [PA#3 activity log](docs/AI_LOG/AI_LOG_PA3.md).
   Step 1 is not complete.
 - **Evidence:** See [the detailed PA3 log](docs/AI_LOG/AI_LOG_PA3.md) and
   [implementation plan](docs/implementation/feature-4-graph1-implementation-plan.md).
+
+## 2026-12-13 -- Read Graph 1 member context
+
+- **Parts assisted:** Extended the transactional group reader to assemble
+  member aliases, caps, interests and visited-place IDs in memory.
+- **Limitations:** No snapshot is persisted and the remaining Step 1
+  transaction, replay and worker authorization are not implemented.
+- **Evidence:** See [the detailed PA3 log](docs/AI_LOG/AI_LOG_PA3.md).
+
+## 2026-12-13 -- Implement Graph 1 creation services
+
+- **Parts assisted:** Added starting-place validation, atomic run/context/outbox
+  creation, replay authorization, membership race protection and an internal
+  capability-checked context read.
+- **Validation:** Build succeeded without warnings and 121 focused tests
+  passed. The separate MCP capability security test still fails.
+- **Limitations:** The public API, capability issuance and MCP fencing remain
+  incomplete; Step 1's full gate is not met. New migrations were applied only
+  to approved disposable test containers.
+- **Evidence:** See [the detailed PA3 log](docs/AI_LOG/AI_LOG_PA3.md) and
+  [implementation plan](docs/implementation/feature-4-graph1-implementation-plan.md).
+
+## 2026-12-13 -- Add initial claim and MCP lease boundary
+
+- **Parts assisted:** Added immutable dispatch intent, initial claim, capability
+  issuance and MCP lease/fence checks with atomic tool-slot reservation.
+- **Validation:** Build succeeded without warnings; 66 focused tests passed,
+  including PostgreSQL-backed concurrent claim and last-slot tests. MCP tool
+  contract fixtures use a test guard and do not prove the real security boundary.
+- **Limitations:** Step 1 is not complete. Public endpoints, lease renewal,
+  watchdog, broker/worker integration and later-step dependencies remain open.
+  Migrations ran only in approved disposable PostgreSQL test containers.
+- **Evidence:** See [the detailed PA3 log](docs/AI_LOG/AI_LOG_PA3.md).
+
+## 2026-12-14 -- Start Graph 1 MVP validation
+
+- Added Core proposal schema and reference validation; build and 10 focused
+  test cases passed.
+- The validator is not yet wired to persistence; Graph 1 remains incomplete.
+- See [the detailed PA3 log](docs/AI_LOG/AI_LOG_PA3.md).
+
+## 2026-12-14 -- Stage and complete Graph 1 candidates
+
+- Added versioned proposal storage and trusted snapshot staging/completion.
+- Build and 58 selected tests passed; the new migration ran only in an
+  approved disposable PostgreSQL container. The worker and public flow remain
+  incomplete.
+- See [the detailed PA3 log](docs/AI_LOG/AI_LOG_PA3.md).

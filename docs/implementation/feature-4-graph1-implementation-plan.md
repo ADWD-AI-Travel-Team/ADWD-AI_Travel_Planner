@@ -16,38 +16,29 @@ Do not start Graph 2 or return a schedule in this delivery. The
 [MCP contract](../contract/feature-4/post-mcp-tools.md) describe the intended
 behavior. This plan is not evidence that a step has been implemented or tested.
 
-As of 2026-12-13:
+Current working-branch status:
 
-- The three Core handlers exist; HTTP contract tests use fake services, and
-  their database-backed integration has not been established by those tests.
-- `AgentRun` maps the pool, proposal, snapshot, confirmation and counters.
-  The additive proposal/snapshot migration was applied to the configured
-  Supabase database; verify schema state separately in every other environment.
-  Catalog display snapshot storage is not yet implemented.
-- PlannerAgent has a placeholder graph and RabbitMQ scaffold, but no real
-  Graph 1, MCP client, model integration, run writer or confirmation flow.
-  The planning-request handler currently returns without running a graph.
-- Neither the public run endpoints nor the trusted internal context and
-  persistence boundary are implemented. The current service secret is not
-  evidence of run-owner authorization.
-- The first Graph 1 HTTP security contract tests now cover public session,
-  CSRF and Origin checks, internal worker authentication and the MCP
-  capability boundary. They are intentionally red against the current
-  implementation; see the PA3 AI log for the observed results.
-- The public create contract tests now cover request validation, exact
-  starting-place lookup, pending-run response boundaries, in-progress replay,
-  concurrent submissions, outbox visibility and the initial wait using a
-  real, isolated PostgreSQL fixture. Eight further cases cover group and budget
-  rejection and original-group replay authorization. The 29 original cases,
-  eight replay/outbox/wait cases, eight group/budget/replay cases and four
-  terminal/outbox/timing cases fail before their later assertions because the
-  public run endpoint does not exist. The controlled-clock fixture smoke test
-  passes.
-- Existing MCP HTTP contract tests exercise the earlier shared-secret-only
-  contract. The approved Graph 1 capability and fencing requirement changes
-  those assumptions; review and update affected fixtures and assertions to
-  preserve their original tool coverage when integrating the new boundary.
-  Do not disable or weaken the existing tests.
+- Public run creation, read and candidate confirmation are wired to PostgreSQL.
+  Run creation commits its dispatch intent and outbox command atomically.
+- Core supports worker claim, renewable fenced leases, tool and repair
+  reservations, validated proposals, trusted catalog/menu staging, completion
+  and safe failures. A recovery job fails expired dispatches and leases.
+- PlannerAgent has an opt-in LangGraph worker using a fixed synthetic Gemini
+  prompt. It rejects nonfixture input before a provider call; it is not a
+  real-traveler solution.
+- Isolated PostgreSQL tests exercise public create through confirmation,
+  concurrent confirmation, catalog change, lease and recovery. An opt-in
+  end-to-end test also exercised the public API, outbox, RabbitMQ and the real
+  Python worker through confirmation using a fake synthetic model. Python
+  provider tests use mocked HTTP transports; no live Gemini call was tested.
+- The worker has a durable 90-second wall-clock cap after claim, but the
+  specified   active-time ledger across phases and clock-anomaly handling remain
+  unimplemented. The user accepted this timing simplification for the synthetic
+  MVP, not as full contract compliance. A standalone synthetic fixture setup
+  also remains open.
+- New migrations were applied only to disposable PostgreSQL test containers.
+  Existing deployments must be verified separately; no new migration or
+  `track_commit_timestamp` change has been applied to a shared database.
 
 ## 2. Invariants and boundaries
 
@@ -203,18 +194,31 @@ real worker races, and ready/confirmed terminal replay fixtures.
 
 ### Step 1 - Create the run and trusted context
 
-**Progress (2026-12-13):** Request parsing, versioned fingerprint generation,
-group/budget validation and a transactional active-group reader are implemented
-as foundations only. They are not yet connected to an endpoint or a run-creation
-workflow. The reader requires a repeatable-read or serializable transaction;
-its snapshot does not by itself protect authorization or membership changes
-through the eventual creation commit.
+**Progress (2026-12-13):** Request, group/budget and catalog/matrix validation,
+frozen member context, atomic session/run/outbox creation and owner-scoped
+replay are implemented as services. A database membership guard and bounded
+transaction-conflict retries protect the tested creation races. Internal
+context reads require a separate `Graph1:WorkerSecret`, HTTPS, a valid hashed
+capability and current lease, and recheck the original group. Initial claim
+issues a run-scoped capability and checks the five-minute deadline using the
+commit timestamp. MCP requests reserve tool slots and execute under a verified
+lease and fence; database-backed tests cover claim exclusivity, invalid
+capability, stale fencing and a concurrent last-slot reservation.
 
-The catalog/matrix lookup, profile and alias snapshots, atomic creation and
-outbox, persisted replay and conflict handling, and authenticated run-context
-boundary remain to be implemented. Step 1 and its gate are not complete.
-The focused validation and reader tests pass; existing HTTP create contract
-tests still target an endpoint that does not exist.
+These services are not connected to public creation; recovery
+and broker delivery are not implemented. Existing shared-secret-only MCP
+clients need migration to the worker credential and lease headers. The Step 1
+gate also references public read and
+confirmation paths delivered in later steps, so it remains incomplete. The new
+migrations were applied only to approved disposable test databases, not to
+shared environments.
+
+**MVP progress (2026-12-14):** Core validates and stores a versioned proposal,
+stages trusted menu/catalog data during `get_menu`, and commits matching
+snapshots on completion after a catalog recheck. Current leases can be renewed.
+The ready transition has been
+exercised in a disposable PostgreSQL test. Catalog race coverage, public
+confirmation, real worker and end-to-end execution are still outstanding.
 
 **Likely touchpoints:** existing `PlanningSession`, `PlanningMember` and
 `AgentRun` entities and mappings; ASP.NET application/infrastructure services;

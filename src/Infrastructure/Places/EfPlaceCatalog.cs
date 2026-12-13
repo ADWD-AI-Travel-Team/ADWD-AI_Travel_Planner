@@ -5,6 +5,7 @@ using AITravelPlanner.Domain.Places;
 using Domain.Entities;
 using Infrastructure.Persistence.Contexts;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 
 namespace AITravelPlanner.Infrastructure.Places;
 
@@ -18,20 +19,23 @@ public sealed class EfPlaceCatalog(AppDbContext dbContext) : IPlaceCatalog
     {
         try
         {
-            await using var transaction = await dbContext.Database.BeginTransactionAsync(
-                System.Data.IsolationLevel.RepeatableRead,
-                cancellationToken);
-            var places = await dbContext.Places
-                .AsNoTracking()
-                .Where(place => place.DeletedAt == null)
-                .Include(place => place.MenuItems.Where(item => item.DeletedAt == null))
-                .Include(place => place.Photos.Where(photo => photo.DeletedAt == null))
-                .AsSplitQuery()
-                .ToArrayAsync(cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
+            if (dbContext.Database.CurrentTransaction is { } currentTransaction)
+            {
+                if (currentTransaction.GetDbTransaction().IsolationLevel is not
+                    (System.Data.IsolationLevel.RepeatableRead or System.Data.IsolationLevel.Serializable))
+                {
+                    throw new InvalidOperationException("A consistent transaction is required for catalog reads.");
+                }
+                return await ReadWithinTransactionAsync(cancellationToken);
+            }
 
-            return places.Select(ToCatalogRecord).ToArray();
+            await using var transaction = await dbContext.Database.BeginTransactionAsync(
+                System.Data.IsolationLevel.RepeatableRead, cancellationToken);
+            var places = await ReadWithinTransactionAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            return places;
         }
+
         catch (DbException exception)
         {
             throw new PlaceCatalogUnavailableException("The place catalog could not be read.", exception);
@@ -40,6 +44,19 @@ public sealed class EfPlaceCatalog(AppDbContext dbContext) : IPlaceCatalog
         {
             throw new PlaceCatalogUnavailableException("The place catalog could not be read.", exception);
         }
+    }
+
+    private async Task<IReadOnlyList<PlaceCatalogRecord>> ReadWithinTransactionAsync(
+        CancellationToken cancellationToken)
+    {
+        var places = await dbContext.Places
+            .AsNoTracking()
+            .Where(place => place.DeletedAt == null)
+            .Include(place => place.MenuItems.Where(item => item.DeletedAt == null))
+            .Include(place => place.Photos.Where(photo => photo.DeletedAt == null))
+            .AsSplitQuery()
+            .ToArrayAsync(cancellationToken);
+        return places.Select(ToCatalogRecord).ToArray();
     }
 
     private static PlaceCatalogRecord ToCatalogRecord(Place place)
