@@ -3,9 +3,9 @@
 ## 1. High-level design
 
 Use **two separate LangGraph executions** with the candidate proposal, menu
-snapshot, and human confirmation stored as JSONB in PostgreSQL for the run.
-This is the target design; writing the proposal and menu snapshot is not yet
-implemented:
+snapshot, catalog snapshot and human confirmation persisted for the run.
+This is the target design; writing the proposal and snapshots is not yet
+implemented, and catalog snapshot storage remains to be designed:
 
 - **Graph 1 – Candidate Discovery:** Collect and rank places, then wait for the user to confirm.
 - **Graph 2 – Itinerary Planning:** Generate the schedule, calculate costs, validate constraints, and repair violations.
@@ -23,7 +23,7 @@ flowchart TD
     D --> E[LLM scores and proposes shortlist]
     E --> F[Validate shortlist references]
     F --> G[get_menu for persisted shortlist]
-    G --> H[Enrich response and persist menu snapshot; do not send menus back to model]
+    G --> H[Persist matching catalog and menu snapshots; do not send menus back to model]
     H --> I[User pins/removes places]
     I --> J{User confirms?}
     J -- No --> I
@@ -72,7 +72,7 @@ flowchart TD
 | 4 | `score_candidates` | LLM scores places against member interests and the approved [planning-data projection](contract/feature-4/graph1-candidates.md#4-graph-1-model-input-boundary). Exclude prices, `priceLevel`, opening data, visited history, starting place and place descriptions from Graph 1 prompts. |
 | 5 | `generate_day_framework` | LLM proposes 8–12 places and a morning/afternoon/evening framework. Validate every place ID against the search result, then persist the shortlist. |
 | 6 | `get_menu` | Make one bulk `get_menu` call with `place: "candidate-shortlist"` for the persisted shortlist. It retrieves the complete menus before the user confirms. |
-| 7 | `save_candidates` | Enrich the user-facing candidate response with the retrieved menus and persist the menu snapshot privately. The validated shortlist is already persisted before `get_menu`. Do not send menu results or prices back into a model prompt. ASP.NET controls access and confirmation state. |
+| 7 | `save_candidates` | Persist matching catalog and menu snapshots and transition to ready atomically; use these snapshots for the candidate response and authorized later reads. The validated shortlist is already persisted before `get_menu`. Do not send menu results or prices back into a model prompt. ASP.NET controls access and confirmation state. |
 
 This adds one Graph 1 tool call: the expected candidate phase uses three calls
 (`get_profile`, `search_places`, and bulk `get_menu`). With up to nine tool
@@ -91,8 +91,12 @@ orchestration must not assume a spare call.
       "name": "City History Museum",
       "category": "museum",
       "district": "District 1",
+      "address": "Example address 1",
       "priceLevel": 2,
-      "openingHours": "09:00-17:00",
+      "openingHours": {
+        "mon": [], "tue": [], "wed": [], "thu": [], "fri": [], "sat": [],
+        "sun": [{"opensAt": "09:00", "closesAt": "17:00"}]
+      },
       "indoorOutdoor": "indoor",
       "menuItems": [
         {
@@ -125,8 +129,12 @@ orchestration must not assume a spare call.
       "name": "Riverside Botanical Garden",
       "category": "park",
       "district": "District 3",
+      "address": "Example address 2",
       "priceLevel": 1,
-      "openingHours": "06:00-18:00",
+      "openingHours": {
+        "mon": [], "tue": [], "wed": [], "thu": [], "fri": [], "sat": [],
+        "sun": [{"opensAt": "06:00", "closesAt": "18:00"}]
+      },
       "indoorOutdoor": "outdoor",
       "menuItems": [
         {
@@ -165,8 +173,12 @@ orchestration must not assume a spare call.
       "name": "Local Food Market",
       "category": "market",
       "district": "District 5",
+      "address": "Example address 3",
       "priceLevel": 2,
-      "openingHours": "07:00-20:00",
+      "openingHours": {
+        "mon": [], "tue": [], "wed": [], "thu": [], "fri": [], "sat": [],
+        "sun": [{"opensAt": "07:00", "closesAt": "20:00"}]
+      },
       "indoorOutdoor": "indoor",
       "menuItems": [
         {
@@ -186,7 +198,7 @@ orchestration must not assume a spare call.
         {
           "travelerAlias": "traveler-1",
           "score": 8,
-          "reason": "The market's food stalls match this traveler's stated interest in local cuisine."
+          "reason": "The market category matches this traveler's stated interest in local culture."
         },
         {
           "travelerAlias": "traveler-2",
@@ -196,7 +208,7 @@ orchestration must not assume a spare call.
         {
           "travelerAlias": "traveler-3",
           "score": 8,
-          "reason": "The cooking demonstration matches this traveler's stated interest in local culture."
+          "reason": "The market category matches this traveler's stated interest in local culture."
         }
       ]
     }
@@ -632,7 +644,7 @@ Core still resolves and authorizes the `runId` and trusted planning context.
 | `repair_itinerary_node(state)` | Ask the model to repair a schema-valid itinerary using the current violations; enforce the shared two-repair limit. |
 | `save_draft_node(state)` | Ask ASP.NET to persist the completed draft and return the draft, cost summary, counters, and warning. |
 
-RabbitMQ messages should carry a schema version, command type, `messageId`, `correlationId`, and `runId`. The worker must be idempotent for redelivered messages so a retry cannot launch duplicate graph execution or persist duplicate results. Core owns run-scoped proposal and menu JSONB persistence and authorizes access; never accept a client-controlled storage path. A model must never receive RabbitMQ credentials, ASP.NET service credentials, internal member IDs, or authorization tokens.
+Graph 1 command and result messages use `id`, `creationDate`, `schemaVersion`, `correlationId` and `runId`; result messages add an outcome and, on failure, a safe error code. They carry no private planning data or capability. An authenticated worker obtains a run-scoped capability through an internal claim against a pending command; a command ID is not a secret or proof of delivery. The selected design uses a transactional outbox, worker lease and fencing; expired claimed-worker leases fail the run instead of automatically rerunning the graph. ACK requires durable state, and stale workers must not persist results. Exact message validation, role authentication and recovery transactions remain open; see the [Graph 1 decisions](implementation/feature-4-graph1-decisions.md). Core owns run-scoped proposal and menu JSONB persistence and authorizes access; never accept a client-controlled storage path. A model must never receive RabbitMQ credentials, ASP.NET service credentials, internal member IDs, or authorization tokens.
 
 ## 9. Step 4 itinerary JSON format
 

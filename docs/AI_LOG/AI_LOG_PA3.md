@@ -2012,3 +2012,566 @@
 - **Evidence:** `docs/contract/feature-4/graph1-candidates.md`,
   `docs/contract/feature-4/post-mcp-tools.md` and
   `docs/implementation/feature-4-graph1-decisions.md`.
+
+## 2026-12-13 -- Define neutral scores and reason bounds
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Task given:** Continue resolving Graph 1 contract decisions.
+- **User decision:** Use score `5` and an explanation when a member has no
+  interests; require reasons of 1-300 Unicode characters after trimming.
+- **Changed:** Recorded the scoring and reason rules, validation limitations
+  and focused future tests. Updated an F4 example that referred to a catalog
+  description excluded from Graph 1 prompts.
+- **Validation:** Documentation-only change; `git diff --check` was used.
+  No application tests or database operations ran.
+- **Limitations:** Other schema bounds and exact repair semantics remain open;
+  no Graph 1 implementation or contract tests were added.
+- **Evidence:** `docs/contract/feature-4/graph1-candidates.md`,
+  `docs/Specs/feature-4-agent-through-seven-tools.md` and
+  `docs/implementation/feature-4-graph1-implementation-plan.md`.
+
+## 2026-12-13 -- Define Graph 1 error format
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Task given:** Continue Graph 1 contract review by choosing the error
+  representation for HTTP failures and failed run reads.
+- **User decision:** Use MCP-style Problem Details for HTTP failures and a safe
+  `error.code` in a `200` GET of a failed run.
+- **Changed:** Documented the error fields, safe details and authorized
+  `run-in-progress` extension. Distinguished the public tool-budget error from
+  the MCP endpoint's own limit response.
+- **Validation:** Documentation-only change; `git diff --check` was used.
+  No application tests or database operations ran.
+- **Limitations:** Error type URIs and remaining code mappings are open; no
+  implementation or contract tests were added.
+- **Evidence:** `docs/contract/feature-4/graph1-candidates.md`,
+  `docs/Specs/feature-4-agent-through-seven-tools.md` and
+  `docs/contract/feature-4/post-mcp-tools.md`.
+
+## 2026-12-13 -- Define Graph 1 GET schemas
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Task given:** Continue Graph 1 contract review by completing the run GET
+  response shapes and failure-state persistence behavior.
+- **User decision:** Approve state-specific closed server schemas, null Graph 1
+  warnings, `repairCount` from 0 to 2 and persisted safe failure codes.
+- **Changed:** Documented each Graph 1 state, client handling of additive
+  fields and explicit reporting if failure-state persistence fails.
+- **Validation:** Documentation-only change; `git diff --check` was used.
+  No application tests or database operations ran.
+- **Limitations:** Crash recovery and Graph 2 schemas remain open; no
+  implementation or contract tests were added.
+- **Evidence:** `docs/Specs/feature-4-agent-through-seven-tools.md`,
+  `docs/contract/feature-4/graph1-candidates.md` and
+  `docs/implementation/feature-4-graph1-decisions.md`.
+
+## 2026-12-13 -- Define Graph 1 crash recovery
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Task given:** Continue Graph 1 contract review by choosing behavior for
+  RabbitMQ redelivery and a worker crash during graph execution.
+- **User decision:** Use transactional outbox and worker lease/fencing; fail
+  an interrupted claimed run instead of automatically rerunning it.
+- **Changed:** Documented durable ACK, stale-write rejection, the
+  `worker-interrupted` failure code and focused integration-test expectations.
+- **Validation:** Documentation-only change; `git diff --check` was used.
+  No application tests, migrations or database operations ran.
+- **Limitations:** Lease duration, transactions, envelopes and failure HTTP
+  mapping remain open; no implementation or contract tests were added.
+- **Evidence:** `docs/implementation/feature-4-graph1-decisions.md`,
+  `docs/implementation/feature-4-graph1-implementation-plan.md` and
+  `docs/ai-travel-planner-langgraph-flow.md`.
+
+## 2026-12-13 -- Define Graph 1 concurrency invariants
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Task given:** Continue Graph 1 contract review by addressing concurrent
+  group, profile, catalog and duplicate-request changes.
+- **User decision:** Approve consistent context creation, atomic readiness
+  checks, protected authorization and consistent catalog/menu capture.
+- **Changed:** Documented invariants, the same-key loser behavior and
+  integration-test expectations without assuming existing locks are enough.
+- **Validation:** Documentation-only change; `git diff --check` was used.
+  No application tests, migrations or database operations ran.
+- **Limitations:** Exact isolation, locking or versioning and writer coverage
+  need design and PostgreSQL race tests; no implementation was added.
+- **Evidence:** `docs/implementation/feature-4-graph1-decisions.md`,
+  `docs/implementation/feature-4-graph1-implementation-plan.md` and
+  `docs/contract/feature-4/graph1-candidates.md`.
+
+## 2026-12-13 -- Define worker authorization boundary
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Task given:** Continue Graph 1 contract review by choosing how PlannerAgent
+  is authorized to access a particular run.
+- **User decision:** Require service authentication, a time-limited
+  run-scoped capability and active lease/fencing for writes.
+- **Changed:** Documented trusted identity resolution, capability isolation,
+  safe handling and focused future authorization tests.
+- **Validation:** Documentation-only change; `git diff --check` was used.
+  No application tests, migrations or database operations ran.
+- **Limitations:** Token issuance/renewal, operation scopes and endpoints remain
+  open; no implementation or security verification was performed.
+- **Evidence:** `docs/implementation/feature-4-graph1-decisions.md`,
+  `docs/implementation/feature-4-graph1-implementation-plan.md` and
+  `docs/contract/feature-4/post-mcp-tools.md`.
+
+## 2026-12-13 -- Bound Graph 1 model input
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Task given:** Continue Graph 1 contract review by choosing a resource limit
+  for model planning-data input.
+- **User decision:** Limit the serialized UTF-8 projection to 262,144 bytes;
+  return `503 model-input-too-large` without truncation or a model call.
+- **Changed:** Recorded the byte measurement scope, existing source bounds and
+  boundary-test expectations.
+- **Validation:** Documentation-only change; `git diff --check` was used.
+  No application tests or database operations ran.
+- **Limitations:** The byte limit does not prove provider token/context
+  compatibility; no implementation or contract tests were added.
+- **Evidence:** `docs/contract/feature-4/graph1-candidates.md`,
+  `docs/Specs/feature-4-agent-through-seven-tools.md` and
+  `docs/implementation/feature-4-graph1-implementation-plan.md`.
+
+## 2026-12-13 -- Define Graph 1 error codes
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Task given:** Continue Graph 1 contract review by choosing remaining
+  validation, access, confirmation and worker failure codes.
+- **User decision:** Approved the proposed HTTP status and code mappings,
+  including insufficient candidates and worker interruption.
+- **Changed:** Documented the selected codes and distinguished public Graph 1
+  errors from MCP-specific errors.
+- **Validation:** Documentation-only change; `git diff --check` was used.
+  No application tests or database operations ran.
+- **Limitations:** Problem type URIs and any remaining mappings need review;
+  no implementation or contract tests were added.
+- **Evidence:** `docs/Specs/feature-4-agent-through-seven-tools.md`,
+  `docs/contract/feature-4/graph1-candidates.md` and
+  `docs/implementation/feature-4-graph1-decisions.md`.
+
+## 2026-12-13 -- Define Graph 1 HTTP conventions
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Task given:** Continue Graph 1 contract review by choosing shared public
+  HTTP security, caching and problem-type conventions.
+- **User decision:** Approve CSRF and Origin checks for both POST endpoints,
+  no-store for all responses and the existing placeholder MCP type URI pattern.
+- **Changed:** Documented those conventions, confirmation's lack of a
+  required idempotency key and focused HTTP test expectations.
+- **Validation:** Documentation-only change; `git diff --check` was used.
+  No application tests or database operations ran.
+- **Limitations:** No endpoint, security check or contract test was added.
+- **Evidence:** `docs/Specs/feature-4-agent-through-seven-tools.md`,
+  `docs/contract/feature-4/graph1-candidates.md` and
+  `docs/implementation/feature-4-graph1-implementation-plan.md`.
+
+## 2026-12-13 -- Define confirmation schema
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Task given:** Continue Graph 1 contract review by completing the
+  confirmation request and response rules.
+- **User decision:** Require both selection and pin arrays, permit empty pins,
+  preserve their order and allow only one concurrent valid confirmation.
+- **Changed:** Documented the closed request/response and validation and
+  concurrency rules, plus focused future tests.
+- **Validation:** Documentation-only change; `git diff --check` was used.
+  No application tests or database operations ran.
+- **Limitations:** Graph 2 behavior and implementation remain future work; no
+  confirmation endpoint or contract tests were added.
+- **Evidence:** `docs/Specs/feature-4-agent-through-seven-tools.md`,
+  `docs/implementation/feature-4-graph1-decisions.md` and
+  `docs/implementation/feature-4-graph1-implementation-plan.md`.
+
+## 2026-12-13 -- Define Graph 1 internal responsibilities
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Task given:** Continue Graph 1 contract review by assigning responsibilities
+  across PlannerAgent, Core and the existing MCP tools.
+- **User decision:** Keep internal run operations separate from the seven MCP
+  tools; Core validates proposals and controls trusted menu/catalog data.
+- **Changed:** Documented lease/context operations, trusted completion,
+  monotonic counters and the single `get_menu` call.
+- **Validation:** Documentation-only change; `git diff --check` was used.
+  No application tests, migrations or database operations ran.
+- **Limitations:** Endpoint payloads and trusted result staging still need
+  design; no implementation or contract tests were added.
+- **Evidence:** `docs/implementation/feature-4-graph1-decisions.md`,
+  `docs/implementation/feature-4-graph1-implementation-plan.md` and
+  `docs/contract/feature-4/graph1-candidates.md`.
+
+## 2026-12-13 -- Define Graph 1 message envelope
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Task given:** Continue Graph 1 contract review by choosing a minimal
+  RabbitMQ command and result notification envelope.
+- **User decision:** Approve existing `id` and `creationDate` naming with
+  version, correlation and run identifiers, and a safe result outcome.
+- **Changed:** Documented message contents, deduplication, durability and
+  exclusion of private planning data and credentials.
+- **Validation:** Documentation-only change; `git diff --check` was used.
+  No application tests, broker or database operations ran.
+- **Limitations:** Capability delivery, message name and broker/outbox details
+  remain open; no implementation or contract tests were added.
+- **Evidence:** `docs/implementation/feature-4-graph1-decisions.md`,
+  `docs/ai-travel-planner-langgraph-flow.md` and
+  `docs/implementation/feature-4-graph1-implementation-plan.md`.
+
+## 2026-12-13 -- Define worker claim bootstrap
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Task given:** Continue Graph 1 contract review by choosing how a worker
+  obtains a run-scoped capability without embedding credentials in messages.
+- **User decision:** Approve service-authenticated claim of a pending command,
+  followed by atomic lease and run/lease-bound capability issuance.
+- **Changed:** Documented the initial claim exception, expiration and renewal,
+  the trusted worker-role assumption and future authorization tests.
+- **Validation:** Documentation-only change; `git diff --check` was used.
+  No application tests, broker or database operations ran.
+- **Limitations:** Role authentication, capability format and duration remain
+  open; no implementation or security verification was performed.
+- **Evidence:** `docs/implementation/feature-4-graph1-decisions.md`,
+  `docs/ai-travel-planner-langgraph-flow.md` and
+  `docs/implementation/feature-4-graph1-implementation-plan.md`.
+
+## 2026-12-13 -- Define trusted candidate staging
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Task given:** Continue Graph 1 contract review by choosing how trusted
+  menu and catalog values survive the interval before the ready commit.
+- **User decision:** Stage both data sets in Core during the only `get_menu`
+  call; fail on a relevant catalog change instead of calling it again.
+- **Changed:** Documented staging durability, protected completion, the public
+  `candidate-catalog-changed` error and catalog race-test expectations.
+- **Validation:** Documentation-only change; `git diff --check` was used.
+  No application tests, migrations or database operations ran.
+- **Limitations:** Exact storage and catalog version/locking remain open; the
+  existing `get_menu` handler does not yet implement staging.
+- **Evidence:** `docs/contract/feature-4/post-mcp-tools.md`,
+  `docs/contract/feature-4/graph1-candidates.md` and
+  `docs/implementation/feature-4-graph1-decisions.md`.
+
+## 2026-12-13 -- Define worker lease timing
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Task given:** Continue Graph 1 contract review by choosing initial worker
+  lease and heartbeat timing.
+- **User decision:** Use a 30-second lease and roughly 10-second heartbeats;
+  capabilities cannot outlive the lease.
+- **Changed:** Documented database-clock checks, expiration, recovery and
+  separation from the 90-second active-run budget.
+- **Validation:** Documentation-only change; `git diff --check` was used.
+  No application tests, broker or database operations ran.
+- **Limitations:** Values need infrastructure validation and transaction/race
+  tests; no implementation or migration was added.
+- **Evidence:** `docs/implementation/feature-4-graph1-decisions.md` and
+  `docs/implementation/feature-4-graph1-implementation-plan.md`.
+
+## 2026-12-13 -- Define asynchronous run acceptance
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Task given:** Continue Graph 1 contract review by choosing initial POST
+  behavior when the worker does not finish within the HTTP wait.
+- **User decision:** Wait up to 20 seconds after durable run/outbox creation;
+  return `202` with run ID and GET location if still collecting.
+- **Changed:** Documented the closed acceptance body, readiness distinction,
+  unchanged in-progress replay and future timeout tests.
+- **Validation:** Documentation-only change; `git diff --check` was used.
+  No application tests, broker or database operations ran.
+- **Limitations:** Unclaimed-command deadline remains open; no implementation
+  or contract tests were added.
+- **Evidence:** `docs/Specs/feature-4-agent-through-seven-tools.md`,
+  `docs/implementation/feature-4-graph1-decisions.md` and
+  `docs/implementation/feature-4-graph1-implementation-plan.md`.
+
+## 2026-12-13 -- Bound command claim wait
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Task given:** Continue Graph 1 contract review by preventing unclaimed
+  commands from leaving accepted runs collecting indefinitely.
+- **User decision:** Use a five-minute unclaimed deadline and a
+  `candidate-dispatch-timeout` failure.
+- **Changed:** Documented database-clock checks, claim/timeout exclusivity,
+  late-message behavior and the distinction from lease/active-time limits.
+- **Validation:** Documentation-only change; `git diff --check` was used.
+  No application tests, broker or database operations ran.
+- **Limitations:** Watchdog implementation and operational timing validation
+  remain open; no implementation or contract tests were added.
+- **Evidence:** `docs/Specs/feature-4-agent-through-seven-tools.md`,
+  `docs/implementation/feature-4-graph1-decisions.md` and
+  `docs/implementation/feature-4-graph1-implementation-plan.md`.
+
+## 2026-12-13 -- Define run key lifetime
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Task given:** Continue Graph 1 contract review by choosing the lifetime
+  of the run creation idempotency key.
+- **User decision:** Keep the owner/key binding while the planning session is
+  retained instead of expiring it after 24 hours.
+- **Changed:** Documented the binding lifetime and the separation from session
+  retention and key reuse after deletion.
+- **Validation:** Documentation-only change; `git diff --check` was used.
+  No application tests or database operations ran.
+- **Limitations:** Session deletion policy remains outside this decision; no
+  implementation or contract tests were added.
+- **Evidence:** `docs/Specs/feature-4-agent-through-seven-tools.md`,
+  `docs/implementation/feature-4-graph1-decisions.md` and
+  `src/Infrastructure/Persistence/Configurations/PlanningSessionConfiguration.cs`.
+
+## 2026-12-13 -- Define run creation request
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Task given:** Continue Graph 1 contract review by completing the public
+  run creation request schema.
+- **User decision:** Approve required closed request fields, ascending
+  consecutive dates, same-day times through `23:59` and exact place lookup.
+- **Changed:** Documented request validation and focused future tests without
+  adding a past-date restriction.
+- **Validation:** Documentation-only change; `git diff --check` was used.
+  No application tests or database operations ran.
+- **Limitations:** No public run endpoint or contract tests were implemented.
+- **Evidence:** `docs/Specs/feature-4-agent-through-seven-tools.md`,
+  `docs/implementation/feature-4-graph1-decisions.md` and
+  `src/Domain/Entities/PlanningSession.cs`.
+
+## 2026-12-13 -- Draft Graph 1 internal operations
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Task given:** Continue Graph 1 contract review by choosing internal
+  run-management operation paths.
+- **User decision:** Approve separate claim, renewal, context, proposal,
+  completion and failure operations.
+- **Changed:** Added a working internal contract and linked it from the
+  decisions and implementation plan.
+- **Validation:** Documentation-only change; `git diff --check` was used.
+  No application tests, migrations or database operations ran.
+- **Limitations:** Wire schemas, authentication details and accounting remain
+  open; no endpoints or contract tests were implemented.
+- **Evidence:** `docs/contract/feature-4/graph1-internal-operations.md`,
+  `docs/implementation/feature-4-graph1-decisions.md` and
+  `docs/implementation/feature-4-graph1-implementation-plan.md`.
+
+## 2026-12-13 -- Define run budget reservations
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Task given:** Continue Graph 1 contract review by choosing how to reserve
+  and persist tool-call and repair budgets.
+- **User decision:** Count authorized malformed tool attempts and each
+  reserved repair, but audit blocked requests separately at the tool limit.
+- **Changed:** Reconciled MCP and internal contract language and documented
+  authorization, atomicity and future budget tests.
+- **Validation:** Documentation-only change; `git diff --check` was used.
+  No application tests or database operations ran.
+- **Limitations:** Repair wire operation and active-time accounting remain open;
+  no implementation or contract tests were added.
+- **Evidence:** `docs/contract/feature-4/post-mcp-tools.md`,
+  `docs/contract/feature-4/graph1-internal-operations.md` and
+  `docs/implementation/feature-4-graph1-decisions.md`.
+
+## 2026-12-13 -- Define active-time accounting
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Task given:** Continue Graph 1 contract review by defining what counts
+  toward the shared 90-second active execution budget.
+- **User decision:** Count active processing and provider wait, exclude
+  queue/user/client waits, and reject results arriving after the deadline.
+- **Changed:** Documented durable non-overlapping accounting, crash behavior
+  and focused future timing tests.
+- **Validation:** Documentation-only change; `git diff --check` was used.
+  No application tests, broker or database operations ran.
+- **Limitations:** Cross-process clock synchronization and accounting protocol
+  need design; no implementation or contract tests were added.
+- **Evidence:** `docs/contract/feature-4/graph1-internal-operations.md`,
+  `docs/Specs/feature-4-agent-through-seven-tools.md` and
+  `docs/implementation/feature-4-graph1-implementation-plan.md`.
+
+## 2026-12-13 -- Define candidate data fields
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Task given:** Continue resolving candidate proposal and response contracts.
+- **User decision:** Approve the closed proposal with the same stored JSON
+  structure and seven catalog display fields in successful responses.
+- **Changed:** Documented the approved fields and sources; updated candidate
+  response examples and removed example model reasons based on unseen menu data.
+- **Validation:** Documentation-only change; updated JSON examples were parsed
+  and `git diff --check` was used. No application tests or database operations
+  ran.
+- **Limitations:** Full response schema, catalog consistency and repair
+  semantics remain open; no implementation or contract tests were added.
+- **Evidence:** `docs/contract/feature-4/graph1-candidates.md`,
+  `docs/Specs/feature-4-agent-through-seven-tools.md` and
+  `docs/ai-travel-planner-langgraph-flow.md`.
+
+## 2026-12-13 -- Snapshot candidate catalog fields
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Task given:** Continue Graph 1 contract review by deciding how catalog data
+  behaves when an existing candidate result is read after catalog changes.
+- **User decision:** Store the approved catalog fields as a snapshot associated
+  with the proposal and menu snapshot, and reuse it for authorized reads.
+- **Changed:** Documented atomic readiness, historical snapshot semantics and
+  future tests for changed catalog data and inconsistent capture.
+- **Validation:** Documentation-only change; `git diff --check` was used.
+  No application tests, migrations or database operations ran.
+- **Limitations:** The precise snapshot transaction and concurrency mechanism
+  remains open; no Graph 1 implementation or contract tests were added.
+- **Evidence:** `docs/contract/feature-4/graph1-candidates.md`,
+  `docs/implementation/feature-4-graph1-decisions.md` and
+  `docs/implementation/feature-4-graph1-implementation-plan.md`.
+
+## 2026-12-13 -- Define candidate repair behavior
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Task given:** Continue Graph 1 contract review by defining what happens
+  when the model produces an invalid candidate proposal.
+- **User decision:** Use bounded repair with sanitized feedback and return
+  `502 candidate-repair-limit` if available repairs are exhausted.
+- **Changed:** Documented validation before persistence and menu retrieval,
+  explicit failure, shared limits and the distinction between a stored
+  proposal and a ready candidate result. Added focused future test cases.
+- **Validation:** Documentation-only change; `git diff --check` was used.
+  No application tests or database operations ran.
+- **Limitations:** Timeout mapping and run recovery remain open; no Graph 1
+  implementation or contract tests were added.
+- **Evidence:** `docs/contract/feature-4/graph1-candidates.md`,
+  `docs/Specs/feature-4-agent-through-seven-tools.md` and
+  `docs/implementation/feature-4-graph1-implementation-plan.md`.
+
+## 2026-12-13 -- Define candidate-stage limit errors
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Task given:** Continue Graph 1 contract review by choosing error mappings
+  when the provider or run limits prevent a ready candidate result.
+- **User decision:** Approve explicit `503 provider-unavailable`,
+  `504 candidate-time-limit` and `503 candidate-tool-limit` mappings.
+- **Changed:** Documented the mappings, retained MCP-specific tool errors and
+  clarified that completing with exactly 12 calls is allowed; call 13 is not.
+- **Validation:** Documentation-only change; `git diff --check` was used.
+  No application tests or database operations ran.
+- **Limitations:** The complete error envelope, other mappings and run recovery
+  remain open; no implementation or contract tests were added.
+- **Evidence:** `docs/contract/feature-4/graph1-candidates.md`,
+  `docs/Specs/feature-4-agent-through-seven-tools.md` and
+  `docs/implementation/feature-4-graph1-implementation-plan.md`.
+
+## 2026-12-13 -- Define completed run replay
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Task given:** Continue Graph 1 contract review by choosing behavior for
+  repeated run creation with the same idempotency key and request.
+- **User decision:** Return `303 See Other` to the run GET endpoint once
+  processing ends; GET reports a safe failure code for failed runs.
+- **Changed:** Documented replay for ready, confirmed and failed runs, repeated
+  authorization and the use of a new key to start a new attempt after failure.
+- **Validation:** Documentation-only change; `git diff --check` was used.
+  No application tests or database operations ran.
+- **Limitations:** Exact GET response, canonical fingerprint and stuck-run
+  recovery remain open; no implementation or contract tests were added.
+- **Evidence:** `docs/Specs/feature-4-agent-through-seven-tools.md`,
+  `docs/implementation/feature-4-graph1-decisions.md` and
+  `docs/implementation/feature-4-graph1-implementation-plan.md`.
+
+## 2026-12-13 -- Define run request fingerprint
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Task given:** Continue Graph 1 contract review by defining semantic request
+  comparison for run creation with an idempotency key.
+- **User decision:** Fingerprint validated dates, daily window and exact
+  starting-place ID; replay uses the original group even after an active-group
+  change and rechecks authorization.
+- **Changed:** Documented canonical values, validation before normalization
+  and the distinction between replay and a new-key run for another group.
+- **Validation:** Documentation-only change; `git diff --check` was used.
+  No application tests or database operations ran.
+- **Limitations:** Atomic fingerprint storage and concurrent same-key handling
+  remain open; no implementation or contract tests were added.
+- **Evidence:** `docs/Specs/feature-4-agent-through-seven-tools.md`,
+  `docs/implementation/feature-4-graph1-decisions.md` and
+  `docs/implementation/feature-4-graph1-implementation-plan.md`.
+
+## 2026-12-13 -- Define Graph 1 read states
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Task given:** Continue Graph 1 contract review by defining the run GET
+  response at each stage of the candidate flow.
+- **User decision:** Approve common fields and state-specific collecting,
+  awaiting-confirmation, confirmed and failed fields.
+- **Changed:** Documented candidate visibility, confirmed selection, safe
+  failure codes and the meaning of GET `200`; aligned decisions and plan.
+- **Validation:** Documentation-only change; `git diff --check` was used.
+  No application tests or database operations ran.
+- **Limitations:** Full error/warning shapes, response closure and access after
+  group-membership changes remain open; no implementation or tests were added.
+- **Evidence:** `docs/Specs/feature-4-agent-through-seven-tools.md`,
+  `docs/contract/feature-4/graph1-candidates.md` and
+  `docs/implementation/feature-4-graph1-decisions.md`.
+
+## 2026-12-13 -- Define run owner access
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Task given:** Continue Graph 1 contract review by deciding access when the
+  run owner is no longer a member of the original group.
+- **User decision:** Require original-group membership on reads, confirmation
+  and replay; use `401`, `404` and `403` for the specified access failures.
+- **Changed:** Documented authorization order, active-group independence and
+  owner-scoped replay keys, with focused future authorization tests.
+- **Validation:** Documentation-only change; `git diff --check` was used.
+  No application tests or database operations ran.
+- **Limitations:** Changes to other group members and worker behavior remain
+  open; no implementation or contract tests were added.
+- **Evidence:** `docs/Specs/feature-4-agent-through-seven-tools.md`,
+  `docs/implementation/feature-4-graph1-decisions.md` and
+  `docs/implementation/feature-4-graph1-implementation-plan.md`.
+
+## 2026-12-13 -- Handle changed run membership
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Task given:** Continue Graph 1 contract review by deciding what happens
+  when the original group's member set differs from the frozen run context.
+- **User decision:** Return `409 planning-context-changed` without candidate
+  data for reads, confirmation and replay; use a new key to start a new run.
+- **Changed:** Documented member-set comparison after owner authorization and
+  added focused future tests. Interest and budget edits do not alter the
+  existing snapshot.
+- **Validation:** Documentation-only change; `git diff --check` was used.
+  No application tests or database operations ran.
+- **Limitations:** Concurrent membership changes and worker publication still
+  require design; no implementation or contract tests were added.
+- **Evidence:** `docs/Specs/feature-4-agent-through-seven-tools.md`,
+  `docs/implementation/feature-4-graph1-decisions.md` and
+  `docs/implementation/feature-4-graph1-implementation-plan.md`.
+
+## 2026-12-13 -- Define candidate 201 response schema
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Task given:** Continue Graph 1 contract review by defining the exact
+  successful candidate response structure.
+- **User decision:** Approve required root, candidate, score, framework, menu
+  and hours fields; use `warning: null` for ordinary `201`.
+- **Changed:** Documented a closed server schema and client handling of
+  additive response fields; aligned F4, decisions and implementation plan.
+- **Validation:** Documentation-only change; `git diff --check` was used.
+  No application tests or database operations ran.
+- **Limitations:** GET/error schemas and list ordering remain open; no
+  implementation or contract tests were added.
+- **Evidence:** `docs/contract/feature-4/graph1-candidates.md`,
+  `docs/Specs/feature-4-agent-through-seven-tools.md` and
+  `docs/implementation/feature-4-graph1-implementation-plan.md`.
+
+## 2026-12-13 -- Define candidate response ordering
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Task given:** Continue Graph 1 contract review by choosing the order of
+  candidate response lists.
+- **User decision:** Preserve model candidate and slot order, use stable alias
+  order for scores, chronological framework days and tool/source order for
+  menus and opening hours.
+- **Changed:** Documented consistent ordering across initial and later reads
+  and clarified that ordering does not validate a ranking or itinerary.
+- **Validation:** Documentation-only change; `git diff --check` was used.
+  No application tests or database operations ran.
+- **Limitations:** The implementation and corresponding contract tests remain
+  future work.
+- **Evidence:** `docs/contract/feature-4/graph1-candidates.md`,
+  `docs/Specs/feature-4-agent-through-seven-tools.md` and
+  `docs/implementation/feature-4-graph1-decisions.md`.

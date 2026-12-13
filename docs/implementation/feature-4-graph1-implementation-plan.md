@@ -5,8 +5,8 @@
 Deliver candidate discovery through saved human confirmation:
 
 1. Authenticate the owner and create a run with a frozen planning context.
-2. Run Graph 1 to obtain and validate a shortlist, then retrieve and persist its
-   matching menu snapshot.
+2. Run Graph 1 to obtain and validate a shortlist, then persist its matching
+   menu and catalog snapshots.
 3. Return candidates for review. Save the owner's selected and pinned places
    and report confirmation saved.
 
@@ -23,6 +23,7 @@ As of 2026-12-13:
 - `AgentRun` maps the pool, proposal, snapshot, confirmation and counters.
   The additive proposal/snapshot migration was applied to the configured
   Supabase database; verify schema state separately in every other environment.
+  Catalog display snapshot storage is not yet implemented.
 - PlannerAgent has a placeholder graph and RabbitMQ scaffold, but no real
   Graph 1, MCP client, model integration, run writer or confirmation flow.
   The planning-request handler currently returns without running a graph.
@@ -48,8 +49,9 @@ As of 2026-12-13:
   use synthetic data only; do not send real profiles or other sensitive
   information to an external provider.
 - Persist a validated proposal before the single `get_menu` shortlist call.
-  Persist the complete matching snapshot and transition to ready atomically.
-  Confirmation is accepted only for an owner-authorized ready run.
+  Persist the complete matching menu and catalog snapshots and transition to
+  ready atomically. Confirmation is accepted only for an owner-authorized ready
+  run.
 - Share the run's 12 attempted tool calls, two repair rounds and 90 seconds of
   active execution across phases and retries. User waiting time is excluded.
   No automatic tool retry; never reset limits on recovery.
@@ -83,24 +85,60 @@ the whole path.
 **Work**
 
 1. Use the agreed `scores` field name in the proposal and public response.
-   Define the exact closed model proposal, stored JSON and public response
-   separately. The user selected `dayFramework` rather than per-candidate
+   The user approved the proposal's closed object structure, the same stored
+   JSON structure and seven catalog fields for the `201` response. Catalog and
+   menu snapshots are reused on later authorized reads; define their transaction
+   and concurrency strategy and remaining bounds. The successful `201` and
+   Graph 1 GET server schemas and list ordering are selected.
+   The user selected `dayFramework` rather than per-candidate
    `suggestedTimeOfDay` and approved its date, slot, uniqueness and unassigned
    candidate rules. The user approved the Graph 1 planning-data projection and
-   excluded visited-place history; define remaining bounds and empty-interest
-   scoring. See the
+   excluded visited-place history. Empty member interests use a neutral score
+   of 5; reasons have a 1-300 Unicode code-point limit after trimming. Define
+   the remaining bounds. Invalid candidate output uses bounded repair and
+   `502 candidate-repair-limit` on exhaustion. The timeout and tool-limit
+   mappings are selected; finalize other error and recovery mappings. See the
    [working candidate contract](../contract/feature-4/graph1-candidates.md).
 2. Specify HTTP request/response and error details for run creation, read and
    save-only confirmation, including CSRF/origin policy and owner access.
-   `POST /agent/runs` returns `201` only after a candidate result is ready.
-3. Define canonical idempotency fingerprinting, authorization on replay and
-   behavior for in-progress, completed and failed runs. The selected
-   in-progress behavior is `409 run-in-progress` with authorized `runId`.
-4. Define versioned command/reply envelopes, correlation, durable publication,
-   worker idempotency, timeout/recovery, and how replies relate to the `201`
-   and `GET` contracts. Decide how to prevent duplicate execution after crashes.
+   The owner must still belong to the run's original group for reads,
+   confirmation and replay; a changed member set returns
+   `409 planning-context-changed`. Public HTTP follows the selected CSRF,
+   Origin, no-store and MCP-style Problem Details conventions; define
+   remaining error mappings and worker concurrency handling.
+   The initial POST waits up to 20 seconds after durable creation, returns `201`
+   only when ready, or `202` with a GET location while still collecting.
+   An unclaimed command times out after 5 minutes, with race-safe claim/failure.
+3. Implement fingerprinting over validated dates, daily window and exact
+   starting-place ID, and authorize replay against the run's original group.
+   In-progress replay is `409 run-in-progress` with authorized `runId`;
+   after processing ends, replay is `303` to the run's GET endpoint, including
+   for failed runs. The key stays bound while the session is retained, without
+   a 24-hour expiry. The Graph 1 GET state-specific schemas are selected; define
+   atomic storage/concurrent same-key handling and stuck-run recovery.
+4. Define exact command/reply validation, result message name and how replies
+   relate to `201` and `GET`. The selected minimal envelope uses `id`,
+   `creationDate`, `schemaVersion`, `correlationId` and `runId`; result messages
+   add an outcome and safe failure code. Messages carry no capability; define
+   the detailed claim protocol separately. The selected design uses outbox, lease
+   and fencing, durable ACK, and fail-closed recovery (`worker-interrupted`)
+   rather than automatically rerunning a graph after a claimed worker crashes.
+   The public worker-interrupted mapping is `503`. The initial lease is 30
+   seconds with roughly 10-second heartbeats; define and test transactions.
 5. Specify authenticated internal operations to read context, persist proposals
    and commit snapshots; define ownership, state transitions and concurrency.
+   The selected boundary requires service authentication and a time-limited
+   run-scoped capability, plus the active lease and fencing token for writes.
+   Core independently validates and persists proposals and controls trusted
+   menu/catalog data; the worker requests completion without supplying
+   authoritative snapshot values. Core stages trusted results during the
+   single `get_menu` call and rejects relevant changes before ready commit.
+   The initial worker claim uses service authentication and a matching pending
+   command to obtain its lease/capability; the command ID is not a secret or
+   proof of broker delivery. Capability lifetime must not exceed its lease.
+   Define role authentication, issuance/renewal details, operation scopes,
+   exact schemas and staging/versioning storage. The selected paths are in the
+   [internal contract](../contract/feature-4/graph1-internal-operations.md).
    A secret and `runId` alone must not grant access.
 
 **Gate:** API, JSON shapes, errors and recovery are unambiguous and reviewed;
@@ -119,18 +157,27 @@ and authorization mechanisms where applicable.
    interests and visited-place IDs from trusted server data. Assign stable
    aliases scoped to the run; freeze the required profile and budget snapshots.
 2. Validate input, catalog/matrix starting place, membership and budget readiness.
-   Create session, members and run atomically. Choose and test the isolation or
-   concurrency strategy so simultaneous group changes cannot produce a mixed
-   snapshot.
+   Read the group, profile and budget context from a consistent database view;
+   create the session, members, run and outgoing command atomically. Choose
+   and test the isolation or concurrency strategy so simultaneous changes
+   cannot produce a mixed snapshot.
 3. Store the owner-scoped UUID submission key and canonical request fingerprint.
-   Enforce same-key replay and changed-request conflict under concurrent calls.
+   Enforce same-key replay and changed-request conflict under concurrent calls;
+   a losing submission reads the existing run rather than creating another.
 4. Add the authenticated internal read boundary for minimum run context;
-   preserve ownership and current membership rules.
+   enforce the reviewed run-scoped capability, ownership and current
+   membership rules.
 
 **Gate:** focused tests cover invalid dates/window/place, unauthenticated or
 unauthorized access, missing budgets, stable aliases and profile snapshots;
 isolated PostgreSQL tests cover rollback, concurrent duplicate keys and group
-changes. No endpoint reports candidate success merely because a run was stored.
+changes. Cover malformed, unordered and nonconsecutive dates, `24:00` and
+overnight windows, missing/unknown request fields and exact starting-place IDs.
+Verify the owner leaving the original group denies reads, replay and
+confirmation without exposing run data; changing active group alone does not.
+Verify other member-set changes return `409` on all three operations without
+exposing stale candidate data, including concurrent changes.
+No endpoint reports candidate success merely because a run was stored.
 
 ### Step 2 - Proposal, snapshot and user confirmation
 
@@ -142,10 +189,15 @@ and shared eligibility logic.
 
 1. Validate the complete proposal schema and reference set against the current
    candidate pool and member aliases. Save the proposal before menu retrieval.
-2. Store the full menu response and set `awaiting_candidate_confirmation` in
-   one transaction conditioned on the same proposal/pool. A stale search,
-   changed proposal or concurrent worker must not leave a mismatched snapshot
-   or ready state.
+2. Store the full menu response and approved catalog snapshot and set
+   `awaiting_candidate_confirmation` in one transaction conditioned on the
+   same proposal/pool, current owner and frozen member set, and a consistent
+   catalog view. A changed context, stale search, changed proposal,
+   inconsistent catalog/menu data or concurrent worker must not leave
+   mismatched snapshots or a ready state. Verify protection against relevant
+   group and catalog writers, including relevant insertions and deletions;
+   do not hold locks over model calls. Stage trusted source data during the
+   one `get_menu` call rather than accepting worker-supplied prices.
 3. Implement owner-only candidate confirmation: 1-12 distinct selected IDs from
    the proposal, distinct pins within that selection, and a matching snapshot.
    Save selection and `candidates_confirmed` atomically; duplicate is `409`.
@@ -154,9 +206,14 @@ and shared eligibility logic.
 **Gate:** tests cover invalid schema, 7/8/12/13 IDs, duplicate/out-of-pool IDs,
 missing/unknown aliases, omitted/extra/duplicate dates, empty frameworks,
 repeated or unknown framework IDs, unassigned selectable candidates, stale
-proposals, snapshot mismatch and rollback.
+proposals, snapshot mismatch and rollback. Verify later reads preserve both
+snapshots and approved ordering after catalog changes, and inconsistent
+capture cannot become ready.
+Cover neutral scores for members with empty interests and blank,
+boundary-length and overlong reasons.
 Confirmation tests cover nonowner, invalid selection/pins, missing snapshot,
-duplicate/concurrent confirmation and the exact `200` response with no draft.
+missing/null arrays, empty pins, preserved order, duplicate/concurrent
+confirmation and the exact `200` response with no draft.
 Use real PostgreSQL in isolated integration tests for transaction and race
 claims.
 
@@ -186,7 +243,14 @@ PlannerAgent tests.
 logging, invalid provider output and prompt allowlisting. Inspect generated
 prompts to prove prices, menus, `priceLevel`, opening data and derived opening
 information, visited history, starting place, descriptions, secrets and real
-identities are excluded, including from repair prompts.
+identities are excluded, including from repair prompts. Test invalid, expired,
+wrong-run and wrong-operation capabilities and stale write fencing. Verify the
+serialized projection at 262,144 and 262,145 UTF-8 bytes, including no model
+call or silent truncation for an over-limit input. Test unauthorized and
+unknown-command claims, exclusive lease grant, expiration and renewal.
+Cover authorized malformed calls consuming slots, unauthorized calls not
+changing counters, blocked call auditing, concurrent slot reservation and
+repair reservation before a failed provider call.
 
 ### Step 4 - Implement candidate discovery graph
 
@@ -209,8 +273,13 @@ node/schema modules only as needed, and `src/PlannerAgent/tests/test_graph.py`.
 
 **Gate:** fake-model/tool tests verify node order, exact tool calls, no menu
 call before proposal persistence, bounded repairs, limits, propagation of
-errors and no success on failed snapshot commit. Graph terminates waiting for
-the user, without starting Graph 2.
+errors and no success on failed snapshot commit. Cover invalid output, sanitized
+repair feedback, exhausted candidate repairs, and a valid stored proposal whose
+subsequent menu or snapshot step fails. Check the distinct candidate-stage
+provider, time and tool-limit errors, including completion after exactly 12
+calls without a thirteenth. Verify active-time accumulation, excluded queue/user
+wait, overlap handling and rejection of results after the deadline. Graph
+terminates waiting for the user, without starting Graph 2.
 
 ### Step 5 - Connect worker and public APIs
 
@@ -220,9 +289,11 @@ PlannerAgent messaging, dispatch and handlers; API contract tests.
 **Work**
 
 1. Implement reviewed command and correlated reply contracts. Persist run
-   creation and dispatch reliably using the selected transaction/outbox
-   strategy. Do not acknowledge successful processing before durable result
-   handling; handle redelivery, crash and timeout without duplicate graph work.
+   creation and outgoing command together, and publish via the outbox. Claim a
+   lease with a fencing token, and require it for result writes. Do not ACK
+   before durable state; deduplicate deliveries. On expired claimed-worker
+   leases, fail the run with `worker-interrupted` rather than automatically
+   rerunning the graph. Reject stale worker writes.
 2. Implement `POST /agent/runs`, `GET /agent/runs/{runId}` and the save-only
    confirmation endpoint. Preserve authentication, CSRF, ownership, no-store
    behavior and exact response/error contracts.
@@ -230,9 +301,14 @@ PlannerAgent messaging, dispatch and handlers; API contract tests.
    as documented; do not infer graph success from a RabbitMQ ACK.
 
 **Gate:** HTTP contract tests use the real controller pipeline and controlled
-services. Isolated RabbitMQ/PostgreSQL tests prove correlation, redelivery,
-retry/recovery and no duplicate runs or confirmations. A request returns `201`
-only after proposal and matching snapshot are ready.
+services. Isolated RabbitMQ/PostgreSQL tests prove correlation, durable
+publication and ACK, duplicate delivery, fail-closed expired-lease recovery,
+stale-write rejection, claim versus 5-minute timeout and no duplicate runs or
+confirmations. A request
+returns `201` only after proposal and matching snapshots are ready. Verify
+the 20-second initial wait and `202` without candidate data when still
+collecting, CSRF/Origin rejection and `no-store` on successes, errors and
+replay redirects.
 
 ### Step 6 - End-to-end verification and handoff
 

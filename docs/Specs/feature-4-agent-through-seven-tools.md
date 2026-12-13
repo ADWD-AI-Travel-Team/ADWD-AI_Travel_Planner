@@ -79,7 +79,10 @@ These rules are normative and may not be weakened in an implementation or test.
 5. After confirmation, the model builds a schedule JSON using only the confirmed candidates and their persisted menu snapshot. The graph does not call `get_menu` again; Save-time validation checks current catalog data.
 6. Backend code runs `compute_cost` and `validate_plan`. If the plan is invalid, the model may repair it, up to 2 repair rounds. Each repair uses the same tool-call and time budgets.
 7. The agent returns an unsaved draft. The user reviews and may edit it. The draft is never shared by this feature; pressing Save invokes F6, which validates the final submitted revision again.
-8. If the 12-call or 90-second limit is reached, the backend returns the best available draft with a red warning. The warning means the agent stopped early; it does not mean the draft passed validation or was saved.
+8. If the 12-call or 90-second limit is reached, the backend returns a best
+available draft with a red warning only when the relevant phase's contract
+allows it. Before Graph 1 is ready, return an explicit failure instead. A
+warning does not mean a draft passed validation or was saved.
 
 The implementation may use the model provider's native function calling, or the brief's fallback in which backend code calls tools in a fixed order and the model scores places and proposes the day frame. In either implementation, model-visible data comes only from the user request and tool outputs, and every tool call is subject to this contract.
 
@@ -90,6 +93,23 @@ The implementation may use the model provider's native function calling, or the 
 - These rules implement R5. They are more specific than UI or model-prompt conventions.
 - Agent endpoints require a valid authenticated session. A missing session returns `401`.
 - The server derives the account, active group, membership, interests, and budgets from authenticated server state. Tool arguments and request bodies cannot select another user or group.
+- For Graph 1 run reads, confirmation and replay, authorize the owner against
+  the run's original group, not the current active group. An unauthenticated
+  caller receives `401`. A missing run or a non-owner accessing a run ID
+  receives `404`; an owner who is no longer in the original group receives
+  `403` without run data. Changing active group alone does not remove access.
+  Replay keys are owner-scoped: another owner's identical key is not a match
+  and must not reveal that owner's run.
+- After checking owner membership, compare the original group's current member
+  set with the run's frozen member set for reads, confirmation and replay. If
+  they differ, return `409 planning-context-changed` without candidate data,
+  snapshots or confirmation. A new run for the changed group needs a new key.
+  If the sets match, continue normally. Later interest or budget edits do not
+  alter the run snapshot; existing budget validation remains applicable.
+  Protect these checks against concurrent membership changes. Before committing
+  ready state, Core must recheck owner and member set within the transaction
+  that protects that transition. The exact isolation/locking strategy must be
+  reviewed and verified against the actual writers.
 - The model and tool schemas never receive `accountId`, `groupId`, email, display name, session cookie, access token, or API key. Group members are represented to the model using run-scoped aliases such as `traveler-1`.
 - The model-visible prompt contains only the user's trip request, checked place summaries/tool results needed to score or frame places, and member interests. It does not contain account/group IDs, names, emails, account member IDs, budgets, catalog/menu prices, raw profiles, or secrets. Prices, budgets, travel times, opening data, weather, holidays, cost summaries, and validation results are consumed or applied by backend code and are not copied into model prompt text as a substitute for the tools.
 - For Graph 1, also exclude `priceLevel` and information derived from opening
@@ -106,6 +126,24 @@ The implementation may use the model provider's native function calling, or the 
 - Tool argument objects use closed JSON schemas (`additionalProperties: false`). Every argument is validated before execution. Identity and group context are injected as trusted server-side context, never accepted as tool arguments.
 - Tool-call results and run logs contain no secrets or direct account identifiers. Access to run details and logs is restricted to the run owner and authorized operations staff.
 
+### Public HTTP conventions
+
+- Every Graph 1 response, including errors and `303`, uses
+  `Cache-Control: no-store`; JSON uses UTF-8. Clients may ignore additive
+  response fields.
+- Both run creation and candidate confirmation require `X-CSRF-TOKEN`. If
+  `Origin` is present, it must exactly match the configured frontend origin.
+  A missing/invalid token or disallowed origin returns
+  `403 security-validation-failed` without changing state. GET does not
+  require a CSRF token.
+- Run creation requires the selected canonical UUID `Idempotency-Key`;
+  confirmation does not require that header and duplicate confirmation remains
+  a `409`.
+- Graph 1 Problem Details `type` is
+  `https://ai-travel.example/problems/{code}`, consistent with the MCP URI
+  convention. The `.example` domain is a placeholder identifier, not a claim
+  that a documentation page is reachable.
+
 ### `POST /agent/runs`
 
 Starts candidate collection for a new plan.
@@ -117,6 +155,64 @@ a second run; reusing it with different request content returns `409`. Replay
 must recheck authorization. If a matching run is still processing, return
 `409 run-in-progress` with its `runId` in the Problem Details extension so
 the authorized owner can check its status with `GET /agent/runs/{runId}`.
+For the same key and semantic request after processing ends, including ready,
+confirmed or failed runs, return `303 See Other` with
+`Location: /agent/runs/{runId}`. Do not create or rerun a run. The authorized
+client reads its current state through GET; a failed run exposes a safe failure
+code there. To start a new attempt after failure, use a new key. Recheck
+authorization on replay and on GET.
+
+The owner-scoped key remains associated with the existing run for as long as
+its planning session is retained; it does not expire after 24 hours. Starting a
+new run, including after failure, requires a new key. Session deletion,
+retention and key reuse after deletion are outside this contract decision.
+
+Compare request semantics using a fingerprint of the validated `dates`,
+`dailyWindow.startTime`, `dailyWindow.endTime` and `startingPlaceId`. Represent
+validated dates chronologically and times as `HH:mm`; compare the starting
+place ID exactly as resolved from the source. JSON property order and whitespace
+do not change the fingerprint. Validation occurs before canonicalization;
+normalization must not make an invalid request valid.
+
+The active group is not part of the request body or fingerprint. On replay,
+use and authorize the existing run's original group context even if the caller
+has since changed active group; never retarget the run. Creating a run for the
+new active group requires a new key. Fingerprint storage and concurrent
+same-key handling must enforce these rules atomically and remain to be designed.
+
+Graph 1 HTTP failures use `application/problem+json` with `type`, `title`,
+`status`, `detail`, `instance` and stable `code`, following the
+[MCP error convention](../contract/feature-4/post-mcp-tools.md). The HTTP
+status and `status` agree. Details must not reveal raw model output,
+profiles, credentials or exceptions. `run-in-progress` additionally includes
+the authorized `runId`. Remaining error codes are still open.
+
+Selected Graph 1 error codes, in addition to the candidate-stage limits
+defined below:
+
+| HTTP | Code | Condition |
+| --- | --- | --- |
+| `400` | `invalid-json` | The request body cannot be parsed as JSON. |
+| `400` | `invalid-agent-request` | The run-creation body or header is invalid. |
+| `400` | `invalid-candidate-confirmation` | The confirmation body is invalid. |
+| `401` | `unauthenticated` | No valid session. |
+| `403` | `group-membership-required` | The run owner has left the run's original group. |
+| `403` | `security-validation-failed` | CSRF token is missing/invalid or Origin is disallowed. |
+| `404` | `run-not-found` | The run does not exist or is not owned by the caller. |
+| `404` | `starting-place-not-found` | The run's requested starting place is unknown. |
+| `409` | `idempotency-key-reused` | The same owner/key is reused for different request content. |
+| `409` | `candidate-confirmation-already-recorded` | The run has already been confirmed. |
+| `409` | `candidate-proposal-not-ready` | Confirmation cannot proceed because the run or matching snapshots are not ready. |
+| `409` | `candidate-catalog-changed` | Relevant catalog data changed between staging and the ready commit. |
+| `422` | `budget-not-configured` | Group total or a member cap is missing. |
+| `422` | `insufficient-candidates` | A completed search has fewer than eight eligible places. |
+| `503` | `worker-interrupted` | A claimed worker was interrupted before completion. |
+| `503` | `candidate-dispatch-timeout` | The command was not claimed within its waiting deadline. |
+| `500` | `internal-error` | An unexpected internal failure; details must be safe. |
+
+`run-in-progress`, `planning-context-changed` and the candidate-stage codes
+retain their previously specified statuses. Specific MCP errors keep the MCP
+contract's mappings.
 
 Request:
 
@@ -133,27 +229,80 @@ Request:
 
 Rules:
 
+- The request is a closed object requiring `dates`, `dailyWindow` and
+  `startingPlaceId`. `dailyWindow` is closed and requires `startTime` and
+  `endTime`. Missing, null, wrong-type or unknown fields return `400`.
 - The request contains no `userId`, `accountId`, or `groupId`.
 - The backend resolves the active group from the authenticated server session. It must contain the caller and have a configured total and a cap for every current member. A one-member group is valid when its creator has configured both the group total and their own cap.
 - A group may be bound to multiple agent or manual planning sessions. Each request creates a distinct session bound to the current group context; an active-group change never retargets an existing session.
 - At planning-session creation, persist the resolved member set and budget context as the session-start snapshot. F6 later rejects changed membership with `409 planning-context-changed`; cap/total changes are revalidated against current values at Save.
-- `dates` is a contiguous sequence of 1–7 unique HCMC local dates. Times are `HH:mm` in `Asia/Ho_Chi_Minh`; the end time must be later than the start time.
-- `startingPlaceId` must resolve to a known catalog or travel-matrix location.
+- `dates` contains 1–7 valid local dates in exact `yyyy-MM-dd` format, strictly
+  increasing and consecutive. No additional prohibition on past dates is
+  selected here.
+- Times are exact `HH:mm` in `Asia/Ho_Chi_Minh`, from `00:00` through `23:59`.
+  The end must be later than the start on the same day; `24:00` and overnight
+  windows are not accepted by this public request.
+- `startingPlaceId` must be a nonblank string and match a known catalog or
+  travel-matrix location exactly. Do not silently trim or alter it. Malformed
+  input returns `400`; a well-formed but unknown ID returns
+  `404 starting-place-not-found`.
 - Unknown fields, including the removed `budgetMode` and `personalBudgetVnd` properties, return `400`.
 
 Responses:
 
 - `201`: candidate proposal is ready; response includes a `runId` and 8–12 candidates.
-- `200`: a time/tool limit was reached after a best available result was produced; response includes a red warning and the best available draft.
+- `202`: the run and outgoing command are durably committed but the run is
+  still collecting candidates after the initial request's wait. Return
+  `{ "runId": "...", "status": "collecting_candidates" }` and
+  `Location: /agent/runs/{runId}`. This means accepted, not candidate-ready;
+  the status may change immediately after the response is built.
+- `303`: an authorized replay refers to an existing run that is no longer
+  processing; `Location` identifies the GET endpoint for its current state.
+- `200`: a time/tool limit was reached after an eligible best available draft
+  was produced in a phase whose contract permits it. Graph 1 must not return a
+  success-shaped candidate response before its proposal and matching snapshots
+  are ready.
 - `400`: malformed JSON, unknown properties, or invalid dates/times.
 - `401`: no session.
 - `403`: no valid active group membership.
 - `422 budget-not-configured`: the active group's total or a current member's cap is not configured; reject before creating a run or calling a model.
 - `404`: starting place is unknown.
 - `409`: the idempotency key was reused with different request content, or a
-  matching request is still processing (`run-in-progress`, with `runId`).
-- `422`: a completed candidate search found fewer than 8 eligible candidates; no place may be invented to fill the list. If a limit stops an incomplete search first, return the limit response with the best schema-valid result, or an explicit failure if none exists.
-- `502` or `503`: the model provider failed or was unavailable before a usable candidate result existed. Return an explicit error; do not fabricate a successful draft.
+  matching request is still processing (`run-in-progress`, with `runId`), or
+  the original group's member set changed (`planning-context-changed`).
+- `422 insufficient-candidates`: a completed candidate search found fewer than 8 eligible candidates;
+  no place may be invented to fill the list. If a limit stops an incomplete
+  search first, return the applicable explicit candidate-stage limit error.
+- `503 provider-unavailable`: the model provider is unavailable or its quota
+  is exhausted before a candidate result is ready; do not retry automatically.
+- `503 model-input-too-large`: the serialized UTF-8 Graph 1 planning-data
+  projection exceeds 262,144 bytes; do not truncate it or call the model.
+- `502 candidate-repair-limit`: the Graph 1 proposal remains invalid after the
+  available repair rounds. See the [candidate contract](../contract/feature-4/graph1-candidates.md).
+- `504 candidate-time-limit`: the active time limit expires before Graph 1 is ready.
+- `503 candidate-tool-limit`: another tool call is needed after the 12-call
+  budget is exhausted; call 13 is not executed. Completing with exactly 12
+  calls remains allowed.
+- `503 worker-interrupted`: a claimed worker was interrupted before completing
+  the run; do not automatically rerun it.
+
+After committing the initial run and outbox command, the creation request waits
+up to 20 seconds of wall-clock time for completion. If the run becomes ready,
+return `201`; if it fails, return its applicable error; if it is still
+collecting when the wait ends, return `202` as above. The `202` server body is
+a closed object with only `runId` and `status`; clients may ignore additive
+fields. Recheck authorization and membership before returning run data. This
+20-second HTTP wait does not reset or replace the separate 90-second active
+execution budget. Same-key in-progress replay remains `409`; it does not
+replay `202`.
+
+If the command is still unclaimed 5 minutes after the run/outbox commit, fail
+the run with `candidate-dispatch-timeout` (`503` if the initial HTTP request
+can still return it). Claim and timeout must be mutually exclusive and checked
+using the database clock. A command that arrives after failure must not launch
+the graph. Once claimed before the deadline, the run follows the lease and
+active execution limits instead. The recovery process records the timeout when
+infrastructure is available; detection need not occur at exactly 5 minutes.
 
 Successful candidate response:
 
@@ -164,11 +313,22 @@ Successful candidate response:
   "candidates": [
     {
       "placeId": "place-123",
+      "name": "City History Museum",
+      "category": "museum",
+      "district": "District 3",
+      "address": "Example address",
+      "indoorOutdoor": "indoor",
+      "openingHours": {
+        "mon": [], "tue": [], "wed": [],
+        "thu": [{"opensAt": "09:00", "closesAt": "17:00"}],
+        "fri": [], "sat": [], "sun": []
+      },
+      "priceLevel": 2,
       "scores": [
         {
           "travelerAlias": "traveler-1",
           "score": 8,
-          "reason": "The catalog description and the member's stated interest both indicate a history focus."
+          "reason": "The museum category matches the member's stated interest in history."
         }
       ],
       "menuItems": [
@@ -193,7 +353,25 @@ Successful candidate response:
 }
 ```
 
-The model-generated candidate proposal is validated before menu retrieval and does not contain `menuItems`; the server enriches the user-facing response from the trusted `get_menu` result. Candidate results contain exactly 8–12 distinct eligible places in an ordinary successful run. Each candidate has one score from 0 through 10 and one evidence-based sentence per current trip member. The shortlist contains no model-invented place or menu identifier. The enriched menus are for the user-facing candidate review and are not added to a later model prompt.
+This example is abbreviated; a successful proposal contains 8–12 candidates.
+The model-generated candidate proposal is validated before menu retrieval and
+does not contain `menuItems` or catalog display fields. The server enriches
+the response with catalog fields and the trusted `get_menu` snapshot. The
+approved display fields and remaining questions are in the
+[candidate contract](../contract/feature-4/graph1-candidates.md). Each candidate
+has one score and reason per current trip member. The shortlist contains no
+model-invented place or menu identifier. Menus are not added to a model prompt.
+The `201` output uses the closed server-side schema in that contract, with
+`status: "awaiting_candidate_confirmation"` and `warning: null`. Clients
+should ignore unknown response fields for forward compatibility.
+Candidate and slot order preserve the model proposal, scores follow stable
+member alias order, framework days are chronological, and menu items follow
+`get_menu` order. Later authorized reads reproduce the same ordering; the
+candidate and slot order do not imply a verified ranking or itinerary.
+Persist the approved catalog display fields and complete menu snapshot against
+the same proposal before transitioning to ready; the initial response and
+authorized later reads use these historical snapshots, not live enrichment.
+The snapshot must not be treated as proof that current catalog data is unchanged.
 
 ### `POST /agent/runs/{runId}/candidate-confirmations`
 
@@ -212,21 +390,33 @@ Request:
 
 Rules:
 
+- The request is a closed object requiring both `selectedPlaceIds` and
+  `pinnedPlaceIds` arrays. Missing, null or unknown fields return `400`; do
+  not substitute an empty array.
 - `selectedPlaceIds` contains 1–12 distinct IDs from this run's candidate proposal.
-- `pinnedPlaceIds` is a subset of `selectedPlaceIds`. Every pinned place must appear in the generated draft; every candidate omitted from `selectedPlaceIds` must not appear.
+- `pinnedPlaceIds` may be empty; its distinct IDs must be a subset of
+  `selectedPlaceIds`. Every pinned place must appear in the generated draft;
+  every candidate omitted from `selectedPlaceIds` must not appear.
 - A place outside the candidate proposal returns `400`; this endpoint cannot add a candidate.
-- Confirmation requires an available menu snapshot matching the current proposal.
+- Confirmation requires available menu and catalog snapshots matching the
+  current proposal.
 - Confirmation is accepted once. A duplicate confirmation returns `409`.
 - Persist the selection and the `candidates_confirmed` status atomically.
+- Preserve the submitted order of each array in storage and subsequent reads;
+  this does not define itinerary order.
+- For concurrent valid confirmations of the same run, only one succeeds; the
+  other receives `409 candidate-confirmation-already-recorded`.
 
 Responses:
 
-- `200`: returns `{ "runId": "...", "status": "candidates_confirmed", "confirmation": { "selectedPlaceIds": [...], "pinnedPlaceIds": [...] } }` after the selection is saved.
+- `200`: returns `{ "runId": "...", "status": "candidates_confirmed", "confirmation": { "selectedPlaceIds": [...], "pinnedPlaceIds": [...] } }` after the selection is saved. The server response and nested `confirmation` are closed objects; clients may ignore additive fields.
 - `400`: malformed body, duplicate IDs, selected/pinned mismatch, or an ID not in this run's shortlist.
 - `401`: no session.
 - `403`: run owner is no longer a member of its group.
 - `404`: run does not exist or caller is not its owner.
-- `409`: candidates have already been confirmed, the matching menu snapshot is unavailable, or the run is not awaiting confirmation.
+- `409`: candidates have already been confirmed, a matching snapshot is
+  unavailable, the run is not awaiting confirmation, or membership has changed
+  (`planning-context-changed`).
 
 No schedule is built by this endpoint in the Graph 1 delivery. A later Graph 2
 contract must describe how generation starts and how its result is returned.
@@ -235,9 +425,35 @@ contract must describe how generation starts and how its result is returned.
 
 Returns the current run result to its owner.
 
-- `200`: run status, candidate proposal or schedule draft, repair count, and any warning.
+- `200`: the run was read successfully; it does not mean planning succeeded.
 - `401`: no session.
+- `403`: the owner is no longer a member of the run's original group.
 - `404`: run is missing or caller is not its owner.
+- `409 planning-context-changed`: current membership differs from the frozen
+  member set; no candidate result or confirmation is returned.
+
+For Graph 1, every authorized `200` has `runId`, `status`, `repairCount` and
+`warning`. `repairCount` is an integer from 0 to 2 and `warning` is null.
+Additional fields depend on the state:
+
+| State | Additional fields |
+| --- | --- |
+| `collecting_candidates` | None; no `candidates` or `dayFramework` because the result is not ready. |
+| `awaiting_candidate_confirmation` | `candidates` and `dayFramework` from the proposal and matching snapshots. |
+| `candidates_confirmed` | The same candidate data and `confirmation` with saved `selectedPlaceIds` and `pinnedPlaceIds`; no schedule. |
+| `failed` | `error: {"code": "..."}` containing a safe failure code; no incomplete proposal or menu. |
+
+Authorization and the member-set comparison are checked on every read. The
+server emits only the fields listed for each Graph 1 state and uses the
+candidate and framework structures from the `201` contract. The confirmation
+object contains only `selectedPlaceIds` and `pinnedPlaceIds`; the failed error
+object contains only `code`. Clients should ignore unknown response fields for
+forward compatibility. Graph 2 states and warnings remain to be specified.
+
+On a Graph 1 failure before readiness, persist `failed` with its safe error code
+for an existing run. If that state cannot be persisted, surface and log the
+persistence failure rather than claiming success. Crash recovery and concurrent
+state transitions remain to be designed.
 
 Run status values are `collecting_candidates`, `awaiting_candidate_confirmation`, `candidates_confirmed`, `generating_schedule`, `draft`, `limit_reached`, and `failed`. A draft returned with `limit_reached` is not considered validated or saved.
 
@@ -283,6 +499,11 @@ Candidate output requires:
 
 - 8–12 distinct `placeId` values from tool results.
 - For each place and each run-scoped traveler alias, an integer score from 0 through 10 and exactly one concise evidence-based sentence.
+- Each `reason` is 1–300 Unicode code points after trimming. If a member has
+  no interests, the model must use a neutral score of `5` for that member on
+  every candidate and explain that interests were not provided. The backend
+  checks the score and reason format; schema validation cannot prove the
+  reason's meaning. Display the reason with the placeholder score.
 - A `dayFramework` grouping candidate references by run date and broad
   morning, afternoon and evening slots. Do not generate a separate
   `suggestedTimeOfDay` per candidate.
@@ -306,13 +527,35 @@ Schedule output requires:
 
 Schema-validation errors are shown to the model as repair feedback and count toward the repair-round limit. They are never passed to `validate_plan` as valid schedules.
 
+For Graph 1, send sanitized error types and locations with the allowed planning
+input, not raw invalid model output or excluded data. Do not persist or display
+an invalid candidate proposal or call `get_menu` for it. If repairs are
+exhausted, return the explicit candidate repair error; if the active time limit
+expires before readiness, return `504 candidate-time-limit`. The run recovery
+contract remains open.
+
 ### Run limits and warnings
 
 - These limits implement R4 and must be enforced in orchestration, never by prompt instructions or frontend timers.
-- **Tool calls:** at most 12 invocations of the seven tools for one run, across candidate collection, schedule generation, and all repairs. Each attempted invocation counts, including malformed calls and tool errors. UI reads and the user's candidate confirmation do not count as tool calls.
+- **Tool calls:** at most 12 authorized attempts of the seven tools for one run,
+  across candidate collection, schedule generation, and all repairs. Reserve
+  each slot before validating arguments or executing; malformed attempts and
+  tool errors consume a slot. Unauthorized requests do not change the counter.
+  At the limit, further requests are rejected and audited without executing or
+  increasing the reserved count beyond 12. UI reads and confirmation do not
+  count as tool calls.
 - **Repair rounds:** at most 2 model repair cycles across the complete run. A cycle is one model revision after the initial candidate/schedule output in response to schema or tool validation feedback. Candidate-stage and schedule-stage repairs share this same cap; every tool call within a repair cycle still counts toward the 12-call maximum.
-- **Execution time:** at most 90 seconds of active backend/model/tool execution for one run. The timer begins on `POST /agent/runs`, pauses while waiting for the user's candidate confirmation, and resumes when later Graph 2 processing starts. Waiting time in the UI is excluded; all active time across both phases and repairs is included.
-- When a tool-call or time limit stops the run, return the best available candidate proposal or schema-valid schedule draft, set `status` to `limit_reached`, and include a visible red warning with code `TOOL_CALL_LIMIT` or `TIME_LIMIT`. If no usable result exists, return an explicit failure instead of a fabricated draft.
+- **Execution time:** at most 90 seconds of accumulated active execution for one
+  run. Count Core/worker processing, tool calls, provider wait and repair from
+  the initial POST onward; exclude outbox/queue wait, user-confirmation wait
+  and client GET/replay wait. Persist segments without double-counting overlaps.
+  Graph 2 shares the remaining budget. A result arriving after the active
+  deadline must not commit. The clock/accounting protocol remains to be designed.
+- When a tool-call or time limit stops the run, return an eligible best
+  available result with `status: "limit_reached"` and a red `TOOL_CALL_LIMIT`
+  or `TIME_LIMIT` warning only where the phase contract permits it. Before
+  Graph 1 readiness, return an explicit failure rather than a candidate response
+  without both snapshots. Candidate-stage limit errors use the mappings above.
 - If two repairs do not produce a schema-valid and tool-validated schedule, return the best available draft with `status: "limit_reached"` and warning code `REPAIR_LIMIT`, including known violations.
 - A red-warning draft is always private and unsaved. The normal F6 Save validator must run on the final user-edited version before any sharing.
 - Limits are enforced in backend orchestration, not by prompt instructions or frontend timers.

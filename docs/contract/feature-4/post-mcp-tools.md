@@ -64,6 +64,12 @@ The MCP secret is transport authentication for the trusted Python service. It
 does not itself select a user or group and does not replace run authorization.
 Core must still verify that `runId` belongs to the authorized planning run and
 its server-resolved owner/context before every tool call.
+The selected Graph 1 internal-boundary design additionally requires a
+time-limited run-scoped capability alongside service authentication, with a
+current lease and fencing token for result writes. Its token format and exact
+operation contracts remain to be designed; this does not claim that the
+existing MCP handler already enforces it. See
+[Graph 1 decisions](../../implementation/feature-4-graph1-decisions.md).
 
 ### Wire conventions
 
@@ -286,13 +292,22 @@ call; the tool must not trust a list of IDs supplied in `arguments`. After user
 confirmation, Graph 2 filters the persisted menu snapshot by the confirmed
 selection and does not call `get_menu` again.
 
+For the selected Graph 1 design, Core reads the shortlist menus and approved
+catalog fields from a consistent database view and durably stages them against
+the run, proposal and current lease during this single tool call. A staging
+failure makes the tool call fail; it must not return success. The tool response
+shape below is unchanged and the staged data is not a ready candidate result.
+This staging behavior is not yet implemented.
+
 The target storage is private PostgreSQL JSONB on the run: `candidates` for the
 validated proposal and `candidate_menu_snapshot` for the complete matching menu
 result. These fields are mapped in `AgentRun`; the corresponding migration must
 be reviewed and applied separately before use against a database.
 The candidate response must not be marked ready for confirmation until the
-snapshot is persisted against the same proposal; failures must not produce a
-partial or success-shaped result.
+menu snapshot and the approved catalog display snapshot are persisted against
+the same proposal. The catalog snapshot's storage and concurrency mechanism
+remain to be designed; it is not part of the existing menu snapshot mapping.
+Failures must not produce a partial or success-shaped result.
 
 Result:
 
@@ -578,9 +593,12 @@ a live forecast.
 The orchestration layer must also enforce R4 across this endpoint and model
 calls:
 
-- increment the per-run tool-call count before or atomically with each attempt;
-- reject malformed and unsupported calls at call 13 or later without executing
-  the tool;
+- after service/run authorization, atomically reserve a tool-call slot before
+  validating arguments or executing the tool; malformed and unsupported
+  attempts consume a slot;
+- reserve at most 12 slots per run. At the limit, reject and audit further
+  requests without executing a tool or incrementing the reserved-slot counter
+  beyond 12. Unauthorized requests must not change the run counter;
 - share the 90-second active-time budget with model calls and repairs;
 - apply no more than 2 repair rounds to candidate or schedule model output;
 - return `TOOL_CALL_LIMIT`, `TIME_LIMIT`, or `REPAIR_LIMIT` only for private

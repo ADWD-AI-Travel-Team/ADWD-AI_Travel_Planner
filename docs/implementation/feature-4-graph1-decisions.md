@@ -41,13 +41,30 @@ or filters. The approved planning-data fields and outstanding bounds are in the
 [candidate contract](../contract/feature-4/graph1-candidates.md). The model
 must not read the database directly.
 
+The serialized UTF-8 Graph 1 planning-data projection is limited to 262,144
+bytes. An over-limit projection fails with `503 model-input-too-large` before
+the model call, without truncation. Provider token and context limits must still
+be verified independently.
+
 Call `get_profile` with `{"member":"group"}`. `search_places` persists a pool
 of up to 50 IDs. Validate the model proposal against a closed schema and the
 current pool before saving: it must contain 8-12 unique candidate IDs, scores
 and reasons for all run-scoped aliases, and a valid day framework. The score
-list is named `scores` in both the proposal and public response. Check
+list is named `scores` in both the proposal and public response. The closed
+proposal and stored JSON share the same structure; the `201` response adds
+approved catalog fields and snapshot menu items. The catalog and menu snapshots
+are bound to the proposal and used for authorized later reads. They are
+historical, not proof of current catalog validity. The `201` server response
+has the closed schema in the candidate contract; clients should ignore unknown
+response fields for forward compatibility. Candidate and slot ordering follows
+the proposal, scores follow stable alias order, dates are chronological, and
+menus follow tool order; later reads reproduce the same order. Check
 references and field constraints; schema compliance alone cannot prove that a
-model's reasons are grounded. The user chose `dayFramework` as the sole
+model's reasons are grounded. Reasons must be 1-300 Unicode code points after
+trimming. If a member has no interests, each score for that alias is the
+neutral placeholder `5` with a reason explaining the absence of interests;
+the backend checks the score, not the reason's full meaning. The user chose
+`dayFramework` as the sole
 representation of suggested dates and times of day; do not duplicate it with
 per-candidate `suggestedTimeOfDay`. See the
 [working candidate contract](../contract/feature-4/graph1-candidates.md) for
@@ -61,21 +78,35 @@ Because opening data is not provided to the model, a suggested slot may be
 outside opening hours and is not a validated schedule.
 
 Call `get_menu` once with `{"place":"candidate-shortlist"}` after saving the
-validated proposal. Persist the complete menu snapshot and transition the run
-to ready atomically, only if the proposal still matches. Never pass menu results
-back into a model prompt.
+validated proposal. Persist the complete menu snapshot and approved catalog
+snapshot and transition the run to ready atomically, only if they match the
+proposal and a consistent catalog view. The precise transaction and concurrency
+strategy remains open. Never pass menu results back into a model prompt.
 
 ## Human confirmation
 
 The backend authenticates and authorizes the run owner and requires a matching
-proposal and menu snapshot. `selectedPlaceIds` must contain 1-12 distinct
+proposal, menu snapshot and catalog snapshot. `selectedPlaceIds` must contain 1-12 distinct
 proposal IDs; `pinnedPlaceIds` must be a distinct subset of that selection.
-Omitted candidates are removed.
+Both arrays are required, and `pinnedPlaceIds` may be empty. Preserve each
+submitted array's order without treating it as itinerary order. Omitted
+candidates are removed.
+
+For GET, confirmation and replay, check the owner's current membership in the
+run's original group; changing active group alone does not revoke access. A
+missing session is `401`, missing run or non-owner access by run ID is `404`,
+and an owner no longer in that group receives `403` without run data. Replay
+keys remain owner-scoped. If the owner remains a member but the current member
+set differs from the frozen run snapshot, GET, confirmation and replay return
+`409 planning-context-changed` without candidate data or confirmation. A new
+run for the changed group requires a new key. Worker publication races still
+require an explicit concurrency design.
 
 Save `ConfirmedSelection` and `candidates_confirmed` together. The confirmation
 endpoint returns `200` with the stored selection, without generating a draft.
-Duplicate confirmations return `409`. How Graph 2 is started and how its result
-is returned must be specified during its later integration.
+Concurrent valid confirmations permit exactly one success; duplicates return
+`409 candidate-confirmation-already-recorded`. How Graph 2 is started and how
+its result is returned must be specified during its later integration.
 
 ## Run creation and service boundary
 
@@ -90,19 +121,201 @@ the owner and stored as `ClientSubmissionId`. The same key and semantic request
 must not create a second run; a different request with the same key returns
 `409`. Recheck authorization before replay. If the matching run is still
 processing, return `409 run-in-progress` with `runId` so its owner can query
-the run. A `201` candidate response is only valid when the proposal is ready.
+the run. Once processing ends, replay returns `303 See Other` with the run's GET
+location, including for ready, confirmed or failed runs; it never reruns the
+graph. GET reports a safe failure code for failed runs. Starting a new attempt
+after failure requires a new key. Authorization is rechecked on replay and GET.
+A key remains bound to its run while the planning session exists; it does not
+expire after 24 hours. Session deletion and post-deletion key reuse are
+separate decisions.
+A `201` candidate response is only valid when the proposal is ready.
+For the initial creation request, after durable run/outbox commit, wait up to
+20 seconds of wall-clock time. If still collecting, return `202` with `runId`,
+`status: "collecting_candidates"` and the GET `Location`; this acknowledges
+acceptance, not a ready candidate result. Completion returns `201` and failure
+returns the relevant error. Same-key in-progress replay remains `409`. If a
+command remains unclaimed for 5 minutes after commit, recovery fails the run
+with `candidate-dispatch-timeout`. Claim and timeout must be mutually exclusive
+using the database clock; late messages cannot start a failed run. A claim
+before the deadline continues under lease and active-execution limits. Outbox
+publication retries do not retry models or tools. Queue waiting and the HTTP
+deadline do not reset the 90-second active budget.
+For Graph 1, GET returns candidate data only in ready or confirmed state;
+confirmed state includes the saved selection, while failed state includes a
+safe failure code. A GET `200` indicates a successful read, not successful
+planning. Graph 1 GET uses the selected state-specific closed server schemas,
+`warning: null` and an integer `repairCount` from 0 to 2. Persist `failed` and
+its safe code on candidate-stage failure for an existing run; surface and log
+any failure to persist that state.
+
+The fingerprint covers the validated dates, daily start/end and exact source
+starting-place ID; dates are represented chronologically and times as `HH:mm`.
+JSON formatting and property order are not semantic. An active-group change
+does not change or retarget an existing run: authorize replay against its
+original group; use a new key to create a run for the new active group.
+The closed creation request requires 1-7 valid ascending consecutive dates,
+a same-day `00:00`-`23:59` window and an exact nonblank starting-place ID.
+No new prohibition on past dates is selected.
 
 Snapshot the authenticated session's active group, membership, budgets and
 profile data along with the run; reject invalid context rather than trusting
 client-supplied identity. The precise command/reply schema, reliable dispatch,
-internal API contracts, concurrent snapshot strategy and completed/failed
-replay behavior remain to be designed before implementation.
+internal API contracts, concurrent snapshot strategy and recovery of stuck
+runs remain to be designed before implementation.
+
+Run creation must read membership, profiles and budgets from a consistent
+database snapshot and atomically persist the frozen context, run and outgoing
+command. Concurrent submissions with the same owner/key must not create two
+runs; the losing submission reads the existing run and follows the reviewed
+replay rules.
+
+Before committing ready state, Core must recheck the owner and member set in
+the same transaction that protects the transition. A changed context must not
+become ready or be displayed. Reads, confirmation and replay must likewise
+protect their authorization and member-set checks against concurrent changes.
+Do not hold database locks while calling a model or awaiting a user.
+Catalog and menu snapshots must reflect a consistent catalog state; do not
+mark ready if consistency cannot be established. Exact locking, isolation or
+versioning mechanisms remain to be verified against all relevant group,
+profile and catalog writers with real PostgreSQL race tests.
+
+### Internal worker authorization
+
+Core issues a time-limited, run-scoped internal capability for an authorized
+Graph 1 command. Except for the initial claim described below, an internal
+operation requires both service authentication and a valid capability for that
+run and operation. Result writes also require the current lease and fencing
+token. Core resolves the owner and group from trusted storage and rechecks
+authorization and context; it never trusts identity supplied by Python or the
+model. A capability for one run must not grant access to another.
+
+Capabilities must not appear in prompts, logs or the frontend. Protect
+transport with TLS, restrict broker access and manage service credentials as
+secrets. Token format, issuance, expiration/renewal, operation scopes and
+internal endpoint contracts remain to be designed; the capability is not a
+replacement for user authorization.
+
+For initial claim, an authenticated worker role sends the `runId` and command
+`id` over TLS without a run capability. Core verifies the matching command is
+pending and the run/context is valid, then atomically grants a lease and a
+short-lived capability bound to that run and lease. An invalid command or an
+already-claimed run must not grant another lease. Return the capability directly
+to the worker, never through the broker, frontend, prompt or logs. It becomes
+invalid when expired or its lease is revoked; renewal requires a valid lease
+and does not reset counters.
+
+The command ID is not a secret or proof of broker delivery. This design trusts
+the authenticated worker role and broker access: an authorized worker that
+knows a pending command ID may claim it. Exact role authentication, capability
+format and renewal protocol remain to be designed and tested.
+
+The initial lease lasts 30 seconds; the worker sends heartbeats approximately
+every 10 seconds, including while awaiting the model. Core uses the database
+clock to check and renew the lease. A capability is bound to the run and lease
+generation and expires no later than its lease. Renewal requires both a valid
+lease and capability; an expired lease cannot be renewed or used to write.
+On expiry the worker stops further work and recovery records
+`worker-interrupted` when infrastructure is available. The watchdog is not
+guaranteed to run exactly at expiration, and a long network interruption can
+fail a run even when the worker process is alive. An already-issued model
+request may still complete, but stale results must not commit.
+
+Lease renewal does not reset counters or the separate 90-second active run
+limit. These initial timing values require validation against the actual
+infrastructure; implementation and race tests remain future work.
+
+### Internal operation responsibilities
+
+Keep the seven MCP tools separate from internal run-management operations.
+The worker claims and maintains its lease and reads the minimum run context;
+Core independently validates the model proposal against the schema, pool and
+aliases before persisting it. The worker then invokes `get_menu` once.
+
+Core controls the trusted menu and catalog data associated with the proposal.
+During the single `get_menu` call, Core stages the trusted menu and catalog
+data from one consistent view against the run, proposal and current lease.
+Staging must succeed before the tool call reports success. The worker may
+request completion for that proposal but cannot supply authoritative snapshot
+values. Core verifies the lease, context and proposal and that relevant catalog
+data has not changed, then commits the staged snapshots and ready state
+atomically. A relevant change fails the run with
+`409 candidate-catalog-changed`, without a second `get_menu` call. Core also
+controls failure and counter transitions through authorized internal
+operations; counters must remain monotonic.
+
+The approved internal paths and responsibilities are recorded in the
+[working internal contract](../contract/feature-4/graph1-internal-operations.md).
+Payloads, capability scopes, staging storage and the exact catalog
+versioning/locking strategy remain to be designed and tested.
+
+### Graph 1 messages
+
+The `PlanningRequestedIntegrationEvent` command carries `id`, `creationDate`,
+`schemaVersion: 1`, `correlationId` and `runId`. A Graph 1 result notification
+carries those identifiers plus `status: "ready"` or `"failed"`; only a failed
+notification has a safe `errorCode`. The result status is a message outcome,
+not a replacement for the authoritative run state in Core.
+
+`id` identifies a message for deduplication; `correlationId` links the command
+and result. Validate the message and version, and do not treat `runId` alone as
+authorization. Messages contain no profiles, prices, menus, proposal data,
+secrets or capabilities. A separate secure capability-delivery mechanism is
+still to be designed.
+
+Durably retain the result/state and a recoverable result notification before
+considering processing complete. A lost notification does not make the
+database result disappear; an authorized client can read the run. The formal
+result message name, broker topology and detailed outbox transactions remain
+open.
+
+## Worker dispatch and crash recovery
+
+Create the run and its outgoing command in one database transaction. Dispatch
+the command through an outbox to RabbitMQ; duplicate deliveries must not start
+a second graph for the run. A worker claims a time-limited lease with a fencing
+token, and all result writes must verify that the token is still current.
+
+ACK only after the required result or state is durable. If a claimed worker
+dies and its lease expires before completion, mark the run `failed` with the
+safe code `worker-interrupted` rather than automatically running the graph,
+model or tools again. A new attempt requires a new idempotency key. Never reset
+the original run's counters. A worker that loses its lease cannot commit stale
+results, even if an already-issued external request later completes.
+
+Durable dispatch/acknowledgment details, fencing and recovery transactions and
+command/reply envelopes still require design and tests. The selected public
+mapping is `503 worker-interrupted`. Catalog and membership
+concurrency are separate open concerns. This is a target design, not an
+implemented outbox or permission to apply migrations.
 
 ## Limits and verification
 
 The shared run budget remains 12 tool calls, two repair rounds and 90 seconds of
 active execution. No automatic tool retry is assumed; any new attempt counts.
 Failures must be explicit, not partial or success-shaped results.
+Core atomically reserves up to 12 authorized tool-call slots before argument
+validation/execution, including malformed attempts. Requests blocked at the
+limit are audited but do not increment the reserved count above 12;
+unauthorized requests do not change it. Reserve each of the two repair rounds
+before its model call, including calls that later fail or crash. Initial model
+generation does not consume a repair round.
+Accumulate the 90-second budget across active Core/worker processing, tool
+calls, provider wait and repairs; exclude queue wait, user-confirmation wait
+and client GET/replay wait. Persist active segments without double-counting,
+enforce the remaining budget and reject late results. A worker crash during a
+segment fails the run rather than resuming with missing accounting. Exact
+cross-process clock and durable accounting details remain open.
+Invalid candidate proposals receive sanitized repair feedback, without echoing
+raw output or excluded data. If available repairs are exhausted, Graph 1
+returns `502 candidate-repair-limit`. A candidate-stage timeout returns
+`504 candidate-time-limit`; requiring a thirteenth call returns
+`503 candidate-tool-limit` without executing it. Run recovery remains open.
+A proposal stored before a later menu or snapshot failure is not ready.
+Graph 1 HTTP errors follow the MCP Problem Details field convention; GET of a
+failed run instead returns a safe `error.code` as part of its `200` response.
+Public Graph 1 responses use `Cache-Control: no-store`. Creation and
+confirmation POSTs require CSRF validation and an allowed Origin when supplied;
+confirmation does not require an idempotency key.
 
 Graph 1, run creation, proposal/snapshot writers and confirmation remain
 unimplemented. Verify them with focused node and contract tests, authorization
