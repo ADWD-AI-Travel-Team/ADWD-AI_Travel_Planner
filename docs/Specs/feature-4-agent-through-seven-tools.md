@@ -167,7 +167,6 @@ Successful candidate response:
           "reason": "The catalog description and the member's stated interest both indicate a history focus."
         }
       ],
-      "suggestedTimeOfDay": "morning",
       "menuItems": [
         {
           "itemId": "item-123",
@@ -176,6 +175,14 @@ Successful candidate response:
           "priceVnd": 40000
         }
       ]
+    }
+  ],
+  "dayFramework": [
+    {
+      "date": "2026-12-10",
+      "morning": ["place-123"],
+      "afternoon": [],
+      "evening": []
     }
   ],
   "warning": null
@@ -272,7 +279,9 @@ Candidate output requires:
 
 - 8–12 distinct `placeId` values from tool results.
 - For each place and each run-scoped traveler alias, an integer score from 0 through 10 and exactly one concise evidence-based sentence.
-- A supported suggested time-of-day value.
+- A `dayFramework` grouping candidate references by run date and broad
+  morning, afternoon and evening slots. Do not generate a separate
+  `suggestedTimeOfDay` per candidate.
 - No extra properties, invented place/item IDs, cost totals, user IDs, group IDs, names, or emails.
 
 Schedule output requires:

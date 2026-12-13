@@ -261,3 +261,14 @@ recorded in the append-only [PA#3 activity log](docs/AI_LOG/AI_LOG_PA3.md).
   and public candidate response.
 - **Evidence:** See [the detailed PA3 log](docs/AI_LOG/AI_LOG_PA3.md) and
   [Graph 1 decisions](docs/implementation/feature-4-graph1-decisions.md).
+
+## 2026-12-13 -- Draft Graph 1 candidate data contract
+
+- **Parts assisted:** Documented proposed model, stored and user-facing
+  candidate data, and aligned the F4 and LangGraph examples.
+- **User decision:** Use `dayFramework` as the sole date/time-of-day
+  representation instead of a separate per-candidate field.
+- **Limitations:** The contract is a draft; framework validation and the
+  complete closed schemas still require review before contract tests.
+- **Evidence:** See [the detailed PA3 log](docs/AI_LOG/AI_LOG_PA3.md) and
+  [working candidate contract](docs/contract/feature-4/graph1-candidates.md).

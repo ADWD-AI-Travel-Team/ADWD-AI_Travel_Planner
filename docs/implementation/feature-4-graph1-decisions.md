@@ -41,7 +41,11 @@ current pool before saving: it must contain 8-12 unique candidate IDs, scores
 and reasons for all run-scoped aliases, and a valid day framework. The score
 list is named `scores` in both the proposal and public response. Check
 references and field constraints; schema compliance alone cannot prove that a
-model's reasons are grounded.
+model's reasons are grounded. The user chose `dayFramework` as the sole
+representation of suggested dates and times of day; do not duplicate it with
+per-candidate `suggestedTimeOfDay`. See the
+[working candidate contract](../contract/feature-4/graph1-candidates.md) for
+illustrations and validation decisions still open.
 
 Call `get_menu` once with `{"place":"candidate-shortlist"}` after saving the
 validated proposal. Persist the complete menu snapshot and transition the run

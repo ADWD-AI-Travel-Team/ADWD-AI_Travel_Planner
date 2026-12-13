@@ -128,16 +128,18 @@ orchestration must not assume a spare call.
       "priceLevel": 1,
       "openingHours": "06:00-18:00",
       "indoorOutdoor": "outdoor",
-      "items": [
+      "menuItems": [
         {
           "itemId": "ITEM_002",
-          "displayName": "Garden admission",
-          "unitPriceVnd": 20000
+          "name": "Garden admission",
+          "kind": "ticket",
+          "priceVnd": 20000
         },
         {
           "itemId": "ITEM_003",
-          "displayName": "Audio guide",
-          "unitPriceVnd": 30000
+          "name": "Audio guide",
+          "kind": "service",
+          "priceVnd": 30000
         }
       ],
       "scores": [
@@ -165,17 +167,19 @@ orchestration must not assume a spare call.
       "district": "District 5",
       "priceLevel": 2,
       "openingHours": "07:00-20:00",
-      "indoorOutdoor": "mixed",
-      "items": [
+      "indoorOutdoor": "indoor",
+      "menuItems": [
         {
           "itemId": "ITEM_004",
-          "displayName": "Tasting set",
-          "unitPriceVnd": 85000
+          "name": "Tasting set",
+          "kind": "food",
+          "priceVnd": 85000
         },
         {
           "itemId": "ITEM_005",
-          "displayName": "Cooking demonstration ticket",
-          "unitPriceVnd": 120000
+          "name": "Cooking demonstration ticket",
+          "kind": "ticket",
+          "priceVnd": 120000
         }
       ],
       "scores": [
@@ -187,7 +191,7 @@ orchestration must not assume a spare call.
         {
           "travelerAlias": "traveler-2",
           "score": 7,
-          "reason": "The mixed indoor and outdoor setting partly matches this traveler's stated interest in outdoor activities."
+          "reason": "The indoor setting is less aligned with this traveler's stated interest in outdoor activities."
         },
         {
           "travelerAlias": "traveler-3",

@@ -1932,3 +1932,27 @@
 - **Evidence:** `docs/ai-travel-planner-langgraph-flow.md`,
   `docs/implementation/feature-4-graph1-decisions.md` and
   `docs/implementation/feature-4-graph1-implementation-plan.md`.
+
+## 2026-12-13 -- Draft Graph 1 candidate data contract
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Task given:** Continue contract reconciliation before writing Graph 1
+  contract tests, focusing on proposal, stored data and user-facing response.
+- **Sources read:** F4 specification, MCP contract, LangGraph flow, Graph 1
+  decisions and implementation plan, and the existing candidate-menu validator.
+- **User decision:** Use `dayFramework` as the single representation of
+  suggested dates and times of day, rather than a separate
+  `suggestedTimeOfDay` field on each candidate.
+- **Changed:** Added a draft candidate data contract with abbreviated examples
+  and open validation questions; updated F4, LangGraph examples, decisions and
+  implementation plan. Aligned candidate menu example field names with the MCP
+  response and removed an ineligible mixed-setting example.
+- **Validation:** The two new JSON examples and the F4 candidate response
+  example parsed successfully; referenced contract links and `git diff --check`
+  passed. Documentation only; no application tests or database operations ran.
+- **Limitations:** Framework coverage/duplication rules, exact closed schemas
+  and the model-input allowlist remain open. No contract tests or Graph 1
+  implementation were added.
+- **Evidence:** `docs/contract/feature-4/graph1-candidates.md`,
+  `docs/Specs/feature-4-agent-through-seven-tools.md` and
+  `docs/ai-travel-planner-langgraph-flow.md`.
