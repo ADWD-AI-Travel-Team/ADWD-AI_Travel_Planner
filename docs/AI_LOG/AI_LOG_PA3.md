@@ -2625,3 +2625,31 @@
   `docs/implementation/feature-4-graph1-implementation-plan.md`,
   `docs/contract/feature-4/graph1-internal-operations.md` and
   `docs/contract/feature-4/post-mcp-tools.md`.
+
+## 2026-12-13 -- Add Graph 1 create contract tests
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Task given:** Continue writing Graph 1 contract tests before implementation.
+- **User decision:** Chose an isolated PostgreSQL container and authorized
+  applying existing migrations to that test database only.
+- **Changed:** Added a disposable PostgreSQL fixture with a real synthetic
+  session, budget-ready group and eight eligible places. Added create HTTP
+  cases for invalid bodies and idempotency keys, exact starting-place lookup,
+  and one- and seven-day pending-run responses. The fixture verifies its
+  prerequisites and removes hosted services from the test host.
+- **Validation:** `dotnet build --no-restore` in the contract-test project
+  succeeded with zero warnings. A filtered `dotnet test --no-build` run
+  executed 29 cases: 25 expected `400` and two expected `202` but received
+  `404`; two expected a structured `404` but the response lacked `no-store`.
+  The container was removed after the run. The failures are expected while
+  the endpoint is absent, and later assertions were not reached.
+- **Limitations:** Docker and the PostgreSQL image are required for these
+  tests, including when running the full contract suite in CI. The tests do
+  not yet prove outbox durability/atomicity or the 20-second wait. Replay,
+  `201`, budget failure, concurrency and other Graph 1 contracts remain to be
+  tested. No application behavior or existing tests were changed; migrations
+  ran only in the disposable test container, not on a shared database.
+- **Evidence:** `tests/AITravelPlanner.ContractTests/Feature4Graph1CreateHttpContractTests.cs`,
+  `tests/AITravelPlanner.ContractTests/Graph1PostgresFixture.cs`,
+  `tests/AITravelPlanner.ContractTests/AITravelPlanner.ContractTests.csproj`
+  and `docs/implementation/feature-4-graph1-implementation-plan.md`.

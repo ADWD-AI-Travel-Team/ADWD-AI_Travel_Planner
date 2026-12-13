@@ -667,3 +667,17 @@ recorded in the append-only [PA#3 activity log](docs/AI_LOG/AI_LOG_PA3.md).
   application behavior or existing tests were changed.
 - **Evidence:** See [the detailed PA3 log](docs/AI_LOG/AI_LOG_PA3.md) and
   [new HTTP tests](tests/AITravelPlanner.ContractTests/Feature4Graph1SecurityHttpContractTests.cs).
+
+## 2026-12-13 -- Add Graph 1 create contract tests
+
+- **Parts assisted:** Added test-first create-request and pending-run cases
+  using an isolated PostgreSQL fixture with synthetic data.
+- **User decision:** Requested further contract tests and approved applying
+  existing migrations only to an isolated test database in a container.
+- **Validation:** Build succeeded with no warnings; all 29 focused cases fail
+  against the missing endpoint, before their later assertions are exercised.
+- **Limitations:** Outbox durability, the 20-second wait, replay and other
+  Graph 1 contracts still require tests; no application behavior was changed.
+- **Evidence:** See [the detailed PA3 log](docs/AI_LOG/AI_LOG_PA3.md),
+  [create tests](tests/AITravelPlanner.ContractTests/Feature4Graph1CreateHttpContractTests.cs)
+  and [implementation plan](docs/implementation/feature-4-graph1-implementation-plan.md).

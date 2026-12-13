@@ -34,6 +34,10 @@ As of 2026-12-13:
   CSRF and Origin checks, internal worker authentication and the MCP
   capability boundary. They are intentionally red against the current
   implementation; see the PA3 AI log for the observed results.
+- The public create contract tests now cover request validation, exact
+  starting-place lookup and pending-run response boundaries using a real,
+  isolated PostgreSQL fixture. All 29 cases currently fail before reaching
+  their later assertions because the public run endpoint does not exist.
 - Existing MCP HTTP contract tests exercise the earlier shared-secret-only
   contract. The approved Graph 1 capability and fencing requirement changes
   those assumptions; review and update affected fixtures and assertions to
@@ -153,9 +157,9 @@ the whole path.
    payloads and authentication, MCP staging and message envelope. Use synthetic
    data and test doubles; tests may initially fail because the target endpoints
    are not implemented. Do not alter existing tests or validators to hide
-   failures. The security subset has been added; the remaining request,
-   response, state, proposal, staging and message cases are still to be written
-   with trustworthy run/context fixtures.
+   failures. The security and initial create subsets have been added;
+   remaining create/replay, response, state, proposal, staging and message
+   cases still need to be written with trustworthy run/context fixtures.
 7. Before a test or implementation relies on them, specify the repair
    reservation path/response, failure-operation allowlist/response, terminal
    duplicate outcome and other unresolved error precedence. Finalize the
@@ -167,6 +171,22 @@ the whole path.
 and a failing focused contract test; unresolved details are recorded instead
 of guessed. Cross-process, broker and database concurrency claims also need
 isolated integration tests.
+
+**Create-test fixture:** `Feature4Graph1CreateHttpContractTests` requires a
+running Docker-compatible daemon and access to the `postgres:16-alpine` image.
+This requirement also applies when the full contract-test suite runs in CI.
+The fixture starts a disposable PostgreSQL container with a loopback-only
+host port, applies existing migrations only to that container, seeds synthetic
+data, disables hosted services in the test host, and disposes the container.
+No shared database or broker is needed. From the contract-test project directory,
+use `dotnet build --no-restore` and then
+`dotnet test --no-build --filter "FullyQualifiedName~Feature4Graph1CreateHttpContractTests"`.
+
+The create tests assert persisted session/run state for `202`, but do not yet
+prove the outgoing command/outbox was committed atomically, nor measure the
+specified 20-second wait. Replay, successful `201`, budget failure, and
+concurrency/race cases also remain future work; do not treat the current tests
+as evidence for those behaviors.
 
 ### Step 1 - Create the run and trusted context
 
