@@ -219,3 +219,27 @@ recorded in the append-only [PA#3 activity log](docs/AI_LOG/AI_LOG_PA3.md).
   migration was not applied; Graph 1 and snapshot persistence remain unfinished.
 - **Evidence:** See [the detailed PA3 log](docs/AI_LOG/AI_LOG_PA3.md) and
   [implementation plan](docs/implementation/feature-4-mcp-tools-implementation-plan.md).
+
+## 2026-12-13 -- Apply migration and fix test lint
+
+- **Parts assisted:** Applied the candidate proposal/menu snapshot migration to
+  the configured Supabase database with explicit user approval; fixed CA1861 in
+  a candidate-menu test after CI reported the analyzer issue.
+- **Validation:** EF migration history showed the migration applied. Repository
+  lint passed with an unrelated frontend warning; build and six focused tests
+  passed after the lint fix.
+- **Evidence:** See [the detailed PA3 log](docs/AI_LOG/AI_LOG_PA3.md).
+
+## 2026-12-13 -- Design Graph 1 and confirmation boundary
+
+- **Parts assisted:** Documented Graph 1 planning, the save-only confirmation
+  boundary and run-creation idempotency; reviewed the prerequisites for creating
+  a run and trusted planning context.
+- **User decisions:** Use Gemini temporarily for research, save confirmation
+  without starting Graph 2, and use an `Idempotency-Key` header with `409` and
+  `runId` for a matching run in progress.
+- **Limitations:** Graph 1 and its run-creation, snapshot, and confirmation
+  flows remain unimplemented.
+- **Evidence:** See [the detailed PA3 log](docs/AI_LOG/AI_LOG_PA3.md),
+  [F4 spec](docs/Specs/feature-4-agent-through-seven-tools.md), and
+  [Graph 1 decisions](docs/implementation/feature-4-graph1-decisions.md).

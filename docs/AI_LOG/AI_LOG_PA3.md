@@ -1845,3 +1845,51 @@
   and menu-building logic, not the database-backed handler. A trusted proposal
   writer, snapshot persistence, run-owner authorization across orchestration,
   Graph 1/2, and confirmation flow are not implemented or verified end-to-end.
+
+## 2026-12-13 -- Apply candidate menu migration and resolve CI lint
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Task given:** Apply the candidate proposal/menu snapshot migration, then
+  address the CA1861 analyzer finding reported for a candidate-menu test.
+- **User review:** The user explicitly approved applying the migration. The
+  assistant checked the configured database and pending EF migrations first.
+- **Changed:** Applied `20261213101034_AddCandidateProposalAndMenuSnapshot` to
+  the configured Supabase database and updated the implementation plan. Reused
+  a static expected item-ID array in the test without changing its assertions.
+- **Validation:** EF reported successful migration application and listed it
+  without the pending marker. Repository lint passed through Git Bash with an
+  unrelated frontend Fast Refresh warning. Backend build passed without warnings
+  or errors; six focused candidate-menu tests passed.
+- **Limitations:** The migration check did not validate the full Graph 1 flow
+  or database-backed tool integration. These earlier changes were made before
+  the current Graph 1 documentation work.
+
+## 2026-12-13 -- Design Graph 1 and save-only confirmation
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Task given:** Explain the existing agent and RabbitMQ scaffold, propose
+  Graph 1 design decisions, document the selected scope, and begin reviewing
+  run creation and trusted context.
+- **Sources read:** PlannerAgent graph, state, messaging and configuration;
+  Feature 4 and 5 specifications; the LangGraph flow and MCP contract; planning
+  entities, persistence mappings and group authentication patterns; and
+  Google's Gemini model and terms documentation.
+- **User decisions:** Use Gemini temporarily for research; persist the user's
+  selected and pinned candidates and report them saved without starting Graph 2;
+  require a UUID `Idempotency-Key` header for run creation; return `409` with
+  `runId` when the same request is already in progress.
+- **Changed:** Updated the F4/F5 specifications and LangGraph flow for the
+  Graph 1 confirmation boundary and creation idempotency. Corrected the
+  LangGraph tool-table examples to match the MCP contract. Added a tracked
+  Graph 1 decisions document for the team.
+- **Privacy and implementation status:** Gemini Free is restricted to
+  synthetic data for this work; no real user profile or secret was sent to the
+  model. The design is not an implemented graph. Run creation, trusted context
+  snapshot, proposal/snapshot persistence and confirmation remain unimplemented.
+- **Validation:** `git diff --check` passed for the documentation changes. No
+  tests were run for this documentation work. An existing local change to
+  `src/PlannerAgent/app/main.py` was not modified.
+- **Evidence:** `docs/Specs/feature-4-agent-through-seven-tools.md`,
+  `docs/Specs/feature-5-human-confirmations-and-private-drafts.md`,
+  `docs/ai-travel-planner-langgraph-flow.md`, and
+  `docs/implementation/feature-4-graph1-decisions.md`.

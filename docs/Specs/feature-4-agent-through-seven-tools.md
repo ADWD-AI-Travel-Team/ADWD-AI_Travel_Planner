@@ -106,6 +106,14 @@ The implementation may use the model provider's native function calling, or the 
 
 Starts candidate collection for a new plan.
 
+The request requires a canonical UUID `Idempotency-Key` header. The key is
+scoped to the authenticated owner and stored as the planning session's client
+submission ID. Reusing the key with the same semantic request must not create
+a second run; reusing it with different request content returns `409`. Replay
+must recheck authorization. If a matching run is still processing, return
+`409 run-in-progress` with its `runId` in the Problem Details extension so
+the authorized owner can check its status with `GET /agent/runs/{runId}`.
+
 Request:
 
 ```json
@@ -138,6 +146,8 @@ Responses:
 - `403`: no valid active group membership.
 - `422 budget-not-configured`: the active group's total or a current member's cap is not configured; reject before creating a run or calling a model.
 - `404`: starting place is unknown.
+- `409`: the idempotency key was reused with different request content, or a
+  matching request is still processing (`run-in-progress`, with `runId`).
 - `422`: a completed candidate search found fewer than 8 eligible candidates; no place may be invented to fill the list. If a limit stops an incomplete search first, return the limit response with the best schema-valid result, or an explicit failure if none exists.
 - `502` or `503`: the model provider failed or was unavailable before a usable candidate result existed. Return an explicit error; do not fabricate a successful draft.
 
@@ -176,7 +186,9 @@ The model-generated candidate proposal is validated before menu retrieval and do
 
 ### `POST /agent/runs/{runId}/candidate-confirmations`
 
-Records the first human confirmation and starts schedule generation.
+For the Graph 1 delivery, records the first human confirmation and stops.
+It does not start schedule generation. Graph 2 integration and its start
+contract are future work.
 
 Request:
 
@@ -192,21 +204,21 @@ Rules:
 - `selectedPlaceIds` contains 1–12 distinct IDs from this run's candidate proposal.
 - `pinnedPlaceIds` is a subset of `selectedPlaceIds`. Every pinned place must appear in the generated draft; every candidate omitted from `selectedPlaceIds` must not appear.
 - A place outside the candidate proposal returns `400`; this endpoint cannot add a candidate.
-- Confirmation is accepted once. A duplicate confirmation request does not start a second concurrent generation.
+- Confirmation requires an available menu snapshot matching the current proposal.
+- Confirmation is accepted once. A duplicate confirmation returns `409`.
+- Persist the selection and the `candidates_confirmed` status atomically.
 
 Responses:
 
-- `200`: returns the unsaved schedule draft or the best draft with a limit warning.
+- `200`: returns `{ "runId": "...", "status": "candidates_confirmed", "confirmation": { "selectedPlaceIds": [...], "pinnedPlaceIds": [...] } }` after the selection is saved.
 - `400`: malformed body, duplicate IDs, selected/pinned mismatch, or an ID not in this run's shortlist.
 - `401`: no session.
 - `403`: run owner is no longer a member of its group.
 - `404`: run does not exist or caller is not its owner.
-- `409`: candidates have already been confirmed or the run is in a terminal state.
-- `502` or `503`: provider failure before a usable schedule draft exists.
+- `409`: candidates have already been confirmed, the matching menu snapshot is unavailable, or the run is not awaiting confirmation.
 
-The schedule is not built until this endpoint receives an accepted confirmation.
-
-On successful generation, the response contains `runId`, `status`, a schema-valid `draft`, `costSummary` from `compute_cost`, `repairRounds`, `toolCalls`, and `warning: null`. If a limit is reached, `status` is `limit_reached` and `warning` contains `severity: "red"`, the applicable warning code, and a user-safe message. The draft itself contains no cost fields.
+No schedule is built by this endpoint in the Graph 1 delivery. A later Graph 2
+contract must describe how generation starts and how its result is returned.
 
 ### `GET /agent/runs/{runId}`
 
@@ -216,7 +228,7 @@ Returns the current run result to its owner.
 - `401`: no session.
 - `404`: run is missing or caller is not its owner.
 
-Run status values are `collecting_candidates`, `awaiting_candidate_confirmation`, `generating_schedule`, `draft`, `limit_reached`, and `failed`. A draft returned with `limit_reached` is not considered validated or saved.
+Run status values are `collecting_candidates`, `awaiting_candidate_confirmation`, `candidates_confirmed`, `generating_schedule`, `draft`, `limit_reached`, and `failed`. A draft returned with `limit_reached` is not considered validated or saved.
 
 ### Seven tool contracts
 
@@ -282,7 +294,7 @@ Schema-validation errors are shown to the model as repair feedback and count tow
 - These limits implement R4 and must be enforced in orchestration, never by prompt instructions or frontend timers.
 - **Tool calls:** at most 12 invocations of the seven tools for one run, across candidate collection, schedule generation, and all repairs. Each attempted invocation counts, including malformed calls and tool errors. UI reads and the user's candidate confirmation do not count as tool calls.
 - **Repair rounds:** at most 2 model repair cycles across the complete run. A cycle is one model revision after the initial candidate/schedule output in response to schema or tool validation feedback. Candidate-stage and schedule-stage repairs share this same cap; every tool call within a repair cycle still counts toward the 12-call maximum.
-- **Execution time:** at most 90 seconds of active backend/model/tool execution for one run. The timer begins on `POST /agent/runs`, pauses while waiting for the user's candidate confirmation, and resumes on confirmation. Waiting time in the UI is excluded; all active time across both phases and repairs is included.
+- **Execution time:** at most 90 seconds of active backend/model/tool execution for one run. The timer begins on `POST /agent/runs`, pauses while waiting for the user's candidate confirmation, and resumes when later Graph 2 processing starts. Waiting time in the UI is excluded; all active time across both phases and repairs is included.
 - When a tool-call or time limit stops the run, return the best available candidate proposal or schema-valid schedule draft, set `status` to `limit_reached`, and include a visible red warning with code `TOOL_CALL_LIMIT` or `TIME_LIMIT`. If no usable result exists, return an explicit failure instead of a fabricated draft.
 - If two repairs do not produce a schema-valid and tool-validated schedule, return the best available draft with `status: "limit_reached"` and warning code `REPAIR_LIMIT`, including known violations.
 - A red-warning draft is always private and unsaved. The normal F6 Save validator must run on the final user-edited version before any sharing.

@@ -68,7 +68,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             event_dispatcher.register(
                 EventRoutingKey.PLANNING_COMPLETED.value,
                 PlanningCompletedIntegrationEvent,
-                PlanningCompletedIntegrationEventHandler,
+                PlanningCompletedFIntegrationEventHandler,
             )
 
             async def handle_integration_event(message: AbstractIncomingMessage) -> None:
