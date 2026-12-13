@@ -2653,3 +2653,28 @@
   `tests/AITravelPlanner.ContractTests/Graph1PostgresFixture.cs`,
   `tests/AITravelPlanner.ContractTests/AITravelPlanner.ContractTests.csproj`
   and `docs/implementation/feature-4-graph1-implementation-plan.md`.
+
+## 2026-12-13 -- Add replay, outbox and wait contract tests
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Task given:** Write tests for replay, outbox and the initial wait.
+- **Changed:** Added eight cases for semantically equivalent in-progress replay,
+  four changed request fields, concurrent same-key requests, visibility of
+  pending outbox data correlated to a run and a wall-clock pending response.
+  The outbox checks reuse the current scaffold without defining its final
+  schema or requiring that unrelated outbox messages be absent.
+- **Validation:** `dotnet build --no-restore` in the contract-test project
+  succeeded with zero warnings. A focused `dotnet test --no-build` run
+  executed eight cases: all failed before their later assertions because the
+  missing creation endpoint returned `404`. The temporary PostgreSQL
+  container was removed after the run.
+- **Limitations:** The outbox checks assume the existing table stores a JSON
+  object containing `runId`; they do not prove command type, envelope,
+  uniqueness or atomic rollback. The timing check allows 0.5 seconds for
+  observing the run and permits up to 25 seconds after observation, so it
+  does not establish an exact 20-second post-commit deadline and may be
+  sensitive to delayed observation. Terminal `303` replay, authorization and
+  deterministic early-completion/timing tests remain to be written. Later
+  assertions remain unverified until the endpoint is implemented.
+- **Evidence:** `tests/AITravelPlanner.ContractTests/Feature4Graph1CreateHttpContractTests.cs`
+  and `docs/implementation/feature-4-graph1-implementation-plan.md`.

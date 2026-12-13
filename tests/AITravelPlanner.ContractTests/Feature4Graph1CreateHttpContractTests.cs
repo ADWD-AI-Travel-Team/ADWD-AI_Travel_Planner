@@ -1,6 +1,8 @@
+using System.Diagnostics;
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using Infrastructure.Outbox;
 using Microsoft.EntityFrameworkCore;
 
 namespace AITravelPlanner.ContractTests;
@@ -150,6 +152,265 @@ public sealed class Feature4Graph1CreateHttpContractTests(Graph1PostgresFixture 
         using var readDocument = JsonDocument.Parse(await readResponse.Content.ReadAsStringAsync());
         Assert.Equal("collecting_candidates", readDocument.RootElement.GetProperty("status").GetString());
         Assert.False(readDocument.RootElement.TryGetProperty("candidates", out _));
+    }
+
+    [Fact]
+    public async Task Processing_replay_with_equivalent_json_returns_existing_run_without_new_state()
+    {
+        using var client = fixture.CreateClient();
+        using var cancellation = new CancellationTokenSource();
+        var key = Guid.NewGuid();
+        using var initialRequest = await CreateRequestAsync(client, ValidBody, key.ToString("D"));
+        var initialResponse = client.SendAsync(initialRequest, cancellation.Token);
+
+        try
+        {
+            var runId = await WaitForRunAsync(key, initialResponse, cancellation.Token);
+            var before = await ReadStateCountsAsync();
+            const string equivalentBody =
+                """{ "startingPlaceId": "p001", "dailyWindow": { "endTime": "21:00", "startTime": "09:00" }, "dates": [ "2026-12-20" ] }""";
+            using var replayRequest = await CreateRequestAsync(client, equivalentBody, key.ToString("D"));
+
+            using var replayResponse = await client.SendAsync(replayRequest);
+
+            await AssertProblemAsync(replayResponse, HttpStatusCode.Conflict, "run-in-progress");
+            using var document = JsonDocument.Parse(await replayResponse.Content.ReadAsStringAsync());
+            Assert.Equal(runId, document.RootElement.GetProperty("runId").GetGuid());
+            Assert.Equal(before, await ReadStateCountsAsync());
+        }
+        finally
+        {
+            await CancelAndDisposeResponseAsync(cancellation, initialResponse);
+        }
+    }
+
+    [Theory]
+    [InlineData("""["2026-12-21"]""", "09:00", "21:00", "p001")]
+    [InlineData("""["2026-12-20"]""", "10:00", "21:00", "p001")]
+    [InlineData("""["2026-12-20"]""", "09:00", "20:00", "p001")]
+    [InlineData("""["2026-12-20"]""", "09:00", "21:00", "p002")]
+    public async Task Reusing_key_with_different_valid_request_is_rejected_without_new_state(
+        string datesJson,
+        string start,
+        string end,
+        string startingPlaceId)
+    {
+        using var client = fixture.CreateClient();
+        using var cancellation = new CancellationTokenSource();
+        var key = Guid.NewGuid();
+        using var initialRequest = await CreateRequestAsync(client, ValidBody, key.ToString("D"));
+        var initialResponse = client.SendAsync(initialRequest, cancellation.Token);
+
+        try
+        {
+            await WaitForRunAsync(key, initialResponse, cancellation.Token);
+            var before = await ReadStateCountsAsync();
+            var changedBody = Body(datesJson, start, end, JsonSerializer.Serialize(startingPlaceId));
+            using var replayRequest = await CreateRequestAsync(client, changedBody, key.ToString("D"));
+
+            using var replayResponse = await client.SendAsync(replayRequest);
+
+            await AssertProblemAsync(replayResponse, HttpStatusCode.Conflict, "idempotency-key-reused");
+            Assert.Equal(before, await ReadStateCountsAsync());
+        }
+        finally
+        {
+            await CancelAndDisposeResponseAsync(cancellation, initialResponse);
+        }
+    }
+
+    [Fact]
+    public async Task Concurrent_same_key_creations_produce_one_run_and_correlated_outbox_data()
+    {
+        using var client = fixture.CreateClient();
+        using var cancellation = new CancellationTokenSource();
+        var key = Guid.NewGuid();
+        var before = await ReadStateCountsAsync();
+        await using var beforeContext = fixture.CreateDbContext();
+        var previousIds = await beforeContext.OutboxMessages.Select(message => message.Id).ToArrayAsync();
+        using var firstRequest = await CreateRequestAsync(client, ValidBody, key.ToString("D"));
+        using var secondRequest = await CreateRequestAsync(client, ValidBody, key.ToString("D"));
+        var firstResponse = client.SendAsync(firstRequest, cancellation.Token);
+        var secondResponse = client.SendAsync(secondRequest, cancellation.Token);
+
+        try
+        {
+            var responses = await Task.WhenAll(firstResponse, secondResponse).WaitAsync(TimeSpan.FromSeconds(60));
+            var accepted = Assert.Single(responses, response => response.StatusCode == HttpStatusCode.Accepted);
+            var replay = Assert.Single(responses, response => response.StatusCode == HttpStatusCode.Conflict);
+            using var acceptedDocument = JsonDocument.Parse(await accepted.Content.ReadAsStringAsync());
+            var runId = acceptedDocument.RootElement.GetProperty("runId").GetGuid();
+            await AssertProblemAsync(replay, HttpStatusCode.Conflict, "run-in-progress");
+            using var replayDocument = JsonDocument.Parse(await replay.Content.ReadAsStringAsync());
+            Assert.Equal(runId, replayDocument.RootElement.GetProperty("runId").GetGuid());
+
+            var after = await ReadStateCountsAsync();
+            Assert.Equal(before.Sessions + 1, after.Sessions);
+            Assert.Equal(before.Runs + 1, after.Runs);
+            await using var dbContext = fixture.CreateDbContext();
+            var newMessages = await dbContext.OutboxMessages.AsNoTracking()
+                .Where(message => !previousIds.Contains(message.Id))
+                .ToArrayAsync();
+            Assert.Contains(newMessages, item => ContainsRunId(item, runId));
+        }
+        finally
+        {
+            try
+            {
+                await CancelAndDisposeResponseAsync(cancellation, firstResponse);
+            }
+            finally
+            {
+                await CancelAndDisposeResponseAsync(cancellation, secondResponse);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task Run_and_correlated_outbox_message_are_visible_before_accepted_response()
+    {
+        using var client = fixture.CreateClient();
+        using var cancellation = new CancellationTokenSource();
+        var key = Guid.NewGuid();
+        await using var beforeContext = fixture.CreateDbContext();
+        var previousIds = await beforeContext.OutboxMessages.Select(message => message.Id).ToArrayAsync();
+        using var request = await CreateRequestAsync(client, ValidBody, key.ToString("D"));
+        var responseTask = client.SendAsync(request, cancellation.Token);
+
+        try
+        {
+            var runId = await WaitForRunAsync(key, responseTask, cancellation.Token);
+            await using var dbContext = fixture.CreateDbContext();
+            var session = await dbContext.PlanningSessions.AsNoTracking()
+                .Include(item => item.Members)
+                .SingleAsync(item => item.OwnerAccountId == fixture.AccountId && item.ClientSubmissionId == key);
+            Assert.Contains(session.Members, member => member.AccountId == fixture.AccountId);
+            var newMessages = await dbContext.OutboxMessages.AsNoTracking()
+                .Where(message => !previousIds.Contains(message.Id))
+                .ToArrayAsync();
+            Assert.Contains(newMessages, item => item.ProcessedOnUtc is null && ContainsRunId(item, runId));
+            var message = newMessages.First(item => item.ProcessedOnUtc is null && ContainsRunId(item, runId));
+            Assert.False(responseTask.IsCompleted);
+            var response = await responseTask.WaitAsync(TimeSpan.FromSeconds(30));
+            Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
+            using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+            Assert.Equal(runId, document.RootElement.GetProperty("runId").GetGuid());
+            await using var verificationContext = fixture.CreateDbContext();
+            Assert.True(await verificationContext.OutboxMessages.AsNoTracking()
+                .AnyAsync(item => item.Id == message.Id && item.ProcessedOnUtc == null));
+        }
+        finally
+        {
+            await CancelAndDisposeResponseAsync(cancellation, responseTask);
+        }
+    }
+
+    [Fact]
+    public async Task Pending_creation_waits_for_the_initial_deadline_before_returning_accepted()
+    {
+        using var client = fixture.CreateClient();
+        using var cancellation = new CancellationTokenSource();
+        var key = Guid.NewGuid();
+        using var request = await CreateRequestAsync(client, ValidBody, key.ToString("D"));
+        var totalTime = Stopwatch.StartNew();
+        var responseTask = client.SendAsync(request, cancellation.Token);
+
+        try
+        {
+            await WaitForRunAsync(key, responseTask, cancellation.Token);
+            var observedTime = Stopwatch.StartNew();
+            var response = await responseTask.WaitAsync(TimeSpan.FromSeconds(25));
+            observedTime.Stop();
+            totalTime.Stop();
+
+            Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
+            Assert.True(totalTime.Elapsed >= TimeSpan.FromSeconds(20));
+            Assert.InRange(observedTime.Elapsed, TimeSpan.FromSeconds(19.5), TimeSpan.FromSeconds(25));
+        }
+        finally
+        {
+            await CancelAndDisposeResponseAsync(cancellation, responseTask);
+        }
+    }
+
+    private async Task<Guid> WaitForRunAsync(
+        Guid key,
+        Task<HttpResponseMessage> responseTask,
+        CancellationToken cancellationToken)
+    {
+        var elapsed = Stopwatch.StartNew();
+        while (elapsed.Elapsed < TimeSpan.FromSeconds(30))
+        {
+            if (responseTask.IsCompleted)
+            {
+                var response = await responseTask;
+                Assert.Fail($"Creation returned {(int)response.StatusCode} before the run was observed.");
+            }
+
+            await using var dbContext = fixture.CreateDbContext();
+            var session = await dbContext.PlanningSessions.AsNoTracking()
+                .Include(item => item.AgentRun)
+                .SingleOrDefaultAsync(
+                    item => item.OwnerAccountId == fixture.AccountId && item.ClientSubmissionId == key,
+                    cancellationToken);
+            if (session is not null)
+            {
+                Assert.NotNull(session.AgentRun);
+                return session.AgentRun.RunId;
+            }
+
+            await Task.Delay(TimeSpan.FromMilliseconds(50), cancellationToken);
+        }
+
+        throw new TimeoutException("The run was not observed within the test's 30-second limit.");
+    }
+
+    private static async Task CancelAndDisposeResponseAsync(
+        CancellationTokenSource cancellation,
+        Task<HttpResponseMessage> responseTask)
+    {
+        cancellation.Cancel();
+        try
+        {
+            using var response = await responseTask;
+        }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+        {
+        }
+    }
+
+    private static bool ContainsRunId(OutboxMessage message, Guid runId)
+    {
+        using var document = JsonDocument.Parse(message.PayLoad);
+        return ContainsRunId(document.RootElement, runId);
+    }
+
+    private static bool ContainsRunId(JsonElement element, Guid runId)
+    {
+        if (element.ValueKind == JsonValueKind.Object)
+        {
+            foreach (var property in element.EnumerateObject())
+            {
+                if (property.Name.Equals("runId", StringComparison.OrdinalIgnoreCase)
+                    && property.Value.ValueKind == JsonValueKind.String
+                    && Guid.TryParse(property.Value.GetString(), out var value)
+                    && value == runId)
+                {
+                    return true;
+                }
+
+                if (ContainsRunId(property.Value, runId))
+                {
+                    return true;
+                }
+            }
+        }
+        else if (element.ValueKind == JsonValueKind.Array)
+        {
+            return element.EnumerateArray().Any(item => ContainsRunId(item, runId));
+        }
+
+        return false;
     }
 
     private async Task<HttpRequestMessage> CreateRequestAsync(HttpClient client, string body, string? key)

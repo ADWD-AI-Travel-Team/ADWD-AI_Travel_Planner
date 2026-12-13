@@ -681,3 +681,14 @@ recorded in the append-only [PA#3 activity log](docs/AI_LOG/AI_LOG_PA3.md).
 - **Evidence:** See [the detailed PA3 log](docs/AI_LOG/AI_LOG_PA3.md),
   [create tests](tests/AITravelPlanner.ContractTests/Feature4Graph1CreateHttpContractTests.cs)
   and [implementation plan](docs/implementation/feature-4-graph1-implementation-plan.md).
+
+## 2026-12-13 -- Add replay, outbox and wait contract tests
+
+- **Parts assisted:** Added eight focused cases for in-progress replay,
+  concurrent same-key requests, outbox visibility and the initial wait.
+- **Validation:** Build succeeded without warnings. All eight new cases failed
+  before their later assertions because the create endpoint returned `404`.
+- **Limitations:** Atomic rollback, exact command/envelope and exact post-commit
+  timing are not proved; terminal replay and authorization remain to test.
+- **Evidence:** See [the detailed PA3 log](docs/AI_LOG/AI_LOG_PA3.md) and
+  [create tests](tests/AITravelPlanner.ContractTests/Feature4Graph1CreateHttpContractTests.cs).

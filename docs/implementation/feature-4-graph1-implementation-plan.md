@@ -35,9 +35,11 @@ As of 2026-12-13:
   capability boundary. They are intentionally red against the current
   implementation; see the PA3 AI log for the observed results.
 - The public create contract tests now cover request validation, exact
-  starting-place lookup and pending-run response boundaries using a real,
-  isolated PostgreSQL fixture. All 29 cases currently fail before reaching
-  their later assertions because the public run endpoint does not exist.
+  starting-place lookup, pending-run response boundaries, in-progress replay,
+  concurrent submissions, outbox visibility and the initial wait using a
+  real, isolated PostgreSQL fixture. The 29 original cases and eight new cases
+  fail before their later assertions because the public run endpoint does not
+  exist.
 - Existing MCP HTTP contract tests exercise the earlier shared-secret-only
   contract. The approved Graph 1 capability and fencing requirement changes
   those assumptions; review and update affected fixtures and assertions to
@@ -157,9 +159,9 @@ the whole path.
    payloads and authentication, MCP staging and message envelope. Use synthetic
    data and test doubles; tests may initially fail because the target endpoints
    are not implemented. Do not alter existing tests or validators to hide
-   failures. The security and initial create subsets have been added;
-   remaining create/replay, response, state, proposal, staging and message
-   cases still need to be written with trustworthy run/context fixtures.
+   failures. The security and initial create/replay subsets have been added;
+   remaining replay, response, state, proposal, staging and message cases
+   still need to be written with trustworthy run/context fixtures.
 7. Before a test or implementation relies on them, specify the repair
    reservation path/response, failure-operation allowlist/response, terminal
    duplicate outcome and other unresolved error precedence. Finalize the
@@ -182,11 +184,21 @@ No shared database or broker is needed. From the contract-test project directory
 use `dotnet build --no-restore` and then
 `dotnet test --no-build --filter "FullyQualifiedName~Feature4Graph1CreateHttpContractTests"`.
 
-The create tests assert persisted session/run state for `202`, but do not yet
-prove the outgoing command/outbox was committed atomically, nor measure the
-specified 20-second wait. Replay, successful `201`, budget failure, and
-concurrency/race cases also remain future work; do not treat the current tests
-as evidence for those behaviors.
+The new tests exercise equivalent and changed requests during processing and
+concurrent same-key creation. They check for an unprocessed outbox row whose
+JSON contains the run ID, using the existing outbox scaffold; this is a
+storage-specific test assumption, not a decision about the final outbox
+schema. It does not prove command type, envelope, uniqueness or atomic rollback.
+The wall-clock test requires at least 20 seconds from request start and 19.5
+seconds from observed run visibility, allowing 0.5 seconds for observation;
+it times out 25 seconds after observation. Delayed observation can make this
+test fail even for a correct implementation, and it does not prove an exact
+20-second post-commit deadline. These assertions have not yet been reached.
+
+Still needed: deterministic post-commit timing and early completion, atomic
+rollback and exact command/envelope tests once the storage boundary is chosen,
+terminal `303` replay, replay authorization and membership changes, successful
+`201`, budget failure and deeper concurrency/race cases.
 
 ### Step 1 - Create the run and trusted context
 
