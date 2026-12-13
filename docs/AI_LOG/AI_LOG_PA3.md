@@ -2600,3 +2600,28 @@
   `docs/ai-travel-planner-langgraph-flow.md`,
   `docs/implementation/feature-4-graph1-decisions.md` and
   `docs/implementation/feature-4-graph1-implementation-plan.md`.
+
+## 2026-12-13 -- Add Graph 1 HTTP security contract tests
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Task given:** Begin writing Graph 1 contract tests before implementation.
+- **Changed:** Added HTTP tests through the real application pipeline for
+  unauthenticated public requests, missing/invalid CSRF, disallowed Origin,
+  missing/invalid internal worker credentials and MCP calls without a run
+  capability. The MCP test uses a fake tool service to check that unauthorized
+  calls must not reserve a slot or execute a tool.
+- **Validation:** `dotnet build --no-restore` in the contract-test project
+  succeeded with no warnings. A filtered `dotnet test --no-build` run of the
+  new tests and existing MCP HTTP tests produced 46 passing and 22 failing
+  cases. Of the new failures, 21 received `404` because the Graph 1 endpoints
+  are absent; one MCP request returned `200` with the fake tool service even
+  though it lacked the newly required run capability.
+- **Limitations:** This is the security subset, not the complete Graph 1
+  contract suite. No application code, existing tests, database or migrations
+  were changed. Existing MCP tests assume the older shared-secret-only
+  boundary; their fixtures and assertions will need review as that contract
+  evolves, without removing their tool behavior coverage.
+- **Evidence:** `tests/AITravelPlanner.ContractTests/Feature4Graph1SecurityHttpContractTests.cs`,
+  `docs/implementation/feature-4-graph1-implementation-plan.md`,
+  `docs/contract/feature-4/graph1-internal-operations.md` and
+  `docs/contract/feature-4/post-mcp-tools.md`.

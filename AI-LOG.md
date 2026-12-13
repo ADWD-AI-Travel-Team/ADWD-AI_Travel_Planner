@@ -655,3 +655,15 @@ recorded in the append-only [PA#3 activity log](docs/AI_LOG/AI_LOG_PA3.md).
   accounting and transaction details are explicitly identified as open.
 - **Evidence:** See [the detailed PA3 log](docs/AI_LOG/AI_LOG_PA3.md) and
   [internal contract](docs/contract/feature-4/graph1-internal-operations.md).
+
+## 2026-12-13 -- Add Graph 1 HTTP security contract tests
+
+- **Parts assisted:** Added test-first coverage for public and internal HTTP
+  authentication, CSRF/Origin and the MCP capability boundary.
+- **User decision:** Requested contract tests before Graph 1 implementation.
+- **Validation:** Build succeeded; the focused run had 46 passing existing MCP
+  cases and 22 expected failing new cases against the current implementation.
+- **Limitations:** Other Graph 1 contract cases remain to be written. No
+  application behavior or existing tests were changed.
+- **Evidence:** See [the detailed PA3 log](docs/AI_LOG/AI_LOG_PA3.md) and
+  [new HTTP tests](tests/AITravelPlanner.ContractTests/Feature4Graph1SecurityHttpContractTests.cs).

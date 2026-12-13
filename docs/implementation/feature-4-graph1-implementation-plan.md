@@ -30,6 +30,15 @@ As of 2026-12-13:
 - Neither the public run endpoints nor the trusted internal context and
   persistence boundary are implemented. The current service secret is not
   evidence of run-owner authorization.
+- The first Graph 1 HTTP security contract tests now cover public session,
+  CSRF and Origin checks, internal worker authentication and the MCP
+  capability boundary. They are intentionally red against the current
+  implementation; see the PA3 AI log for the observed results.
+- Existing MCP HTTP contract tests exercise the earlier shared-secret-only
+  contract. The approved Graph 1 capability and fencing requirement changes
+  those assumptions; review and update affected fixtures and assertions to
+  preserve their original tool coverage when integrating the new boundary.
+  Do not disable or weaken the existing tests.
 
 ## 2. Invariants and boundaries
 
@@ -144,7 +153,9 @@ the whole path.
    payloads and authentication, MCP staging and message envelope. Use synthetic
    data and test doubles; tests may initially fail because the target endpoints
    are not implemented. Do not alter existing tests or validators to hide
-   failures.
+   failures. The security subset has been added; the remaining request,
+   response, state, proposal, staging and message cases are still to be written
+   with trustworthy run/context fixtures.
 7. Before a test or implementation relies on them, specify the repair
    reservation path/response, failure-operation allowlist/response, terminal
    duplicate outcome and other unresolved error precedence. Finalize the
