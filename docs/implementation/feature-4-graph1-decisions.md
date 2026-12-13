@@ -3,7 +3,8 @@
 These decisions describe the intended Graph 1 delivery, not completed
 implementation. The [F4 specification](../Specs/feature-4-agent-through-seven-tools.md)
 and [MCP contract](../contract/feature-4/post-mcp-tools.md) define the API and
-tool details.
+tool details. The [implementation plan](feature-4-graph1-implementation-plan.md)
+records the milestones, dependencies and verification gates.
 
 ## Scope and model
 

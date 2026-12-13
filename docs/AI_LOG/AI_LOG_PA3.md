@@ -1893,3 +1893,23 @@
   `docs/Specs/feature-5-human-confirmations-and-private-drafts.md`,
   `docs/ai-travel-planner-langgraph-flow.md`, and
   `docs/implementation/feature-4-graph1-decisions.md`.
+
+## 2026-12-13 -- Plan Graph 1 implementation
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Task given:** Create an implementation plan for Graph 1 after the design
+  and save-only confirmation decisions.
+- **Sources read:** Graph 1 decisions, F4 specification and MCP contract,
+  existing MCP implementation plan, PlannerAgent scaffold and messaging,
+  planning persistence entities, and repository validation scripts.
+- **Changed:** Added a plan covering contract reconciliation, run/context
+  creation, proposal/snapshot and confirmation persistence, Python/Core and
+  Gemini boundaries, graph implementation, messaging/API integration, and
+  end-to-end verification. Linked it from the Graph 1 decisions document.
+- **Validation:** Checked referenced plan links and `git diff --check`.
+  Documentation-only change; no application tests or database operations ran.
+- **Limitations:** The plan describes future work, not implemented behavior.
+  Graph 1 and its run, proposal/snapshot and confirmation flows remain
+  unimplemented.
+- **Evidence:** `docs/implementation/feature-4-graph1-implementation-plan.md`
+  and `docs/implementation/feature-4-graph1-decisions.md`.
