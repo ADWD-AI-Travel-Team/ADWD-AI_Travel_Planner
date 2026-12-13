@@ -74,9 +74,9 @@ These rules are normative and may not be weakened in an implementation or test.
 
 1. A signed-in member either joins a group through an invitation or creates a group. For a solo trip, the member creates a group containing only themselves. The member configures the group total and each member's cap, selects a suitable group as active, and starts a run with travel dates, a daily time window, and a starting place. The same group may be used for multiple plans; each plan starts a separate run and planning session.
 2. The backend creates an opaque `runId`, associates it with the authenticated account and server-resolved group context, and calls the candidate tools.
-3. The model proposes 8–12 eligible places. It provides a 0–10 score and one sentence of evidence-based reasoning for each member/place pair, plus a suggested time-of-day frame.
+3. The model proposes 8–12 eligible places. It provides a 0–10 score and one sentence of evidence-based reasoning for each member/place pair, plus a suggested time-of-day frame. The orchestrator validates and persists this shortlist, then retrieves the complete menus for exactly those places in one bulk `get_menu` call before returning the candidate response. Menu data, especially prices, is not sent back to the model.
 4. The run pauses while the user removes or pins candidates and confirms the selection. No itinerary is built before this confirmation. User wait time does not consume the 90-second active-execution budget.
-5. After confirmation, the model builds a schedule JSON using only the confirmed candidates and the tool results.
+5. After confirmation, the model builds a schedule JSON using only the confirmed candidates and their persisted menu snapshot. The graph does not call `get_menu` again; Save-time validation checks current catalog data.
 6. Backend code runs `compute_cost` and `validate_plan`. If the plan is invalid, the model may repair it, up to 2 repair rounds. Each repair uses the same tool-call and time budgets.
 7. The agent returns an unsaved draft. The user reviews and may edit it. The draft is never shared by this feature; pressing Save invokes F6, which validates the final submitted revision again.
 8. If the 12-call or 90-second limit is reached, the backend returns the best available draft with a red warning. The warning means the agent stopped early; it does not mean the draft passed validation or was saved.
@@ -157,14 +157,22 @@ Successful candidate response:
           "reason": "The catalog description and the member's stated interest both indicate a history focus."
         }
       ],
-      "suggestedTimeOfDay": "morning"
+      "suggestedTimeOfDay": "morning",
+      "menuItems": [
+        {
+          "itemId": "item-123",
+          "name": "General admission",
+          "kind": "ticket",
+          "priceVnd": 40000
+        }
+      ]
     }
   ],
   "warning": null
 }
 ```
 
-Candidate results contain exactly 8–12 distinct eligible places in an ordinary successful run. Each candidate has one score from 0 through 10 and one evidence-based sentence per current trip member. The shortlist contains no model-invented place or menu identifier.
+The model-generated candidate proposal is validated before menu retrieval and does not contain `menuItems`; the server enriches the user-facing response from the trusted `get_menu` result. Candidate results contain exactly 8–12 distinct eligible places in an ordinary successful run. Each candidate has one score from 0 through 10 and one evidence-based sentence per current trip member. The shortlist contains no model-invented place or menu identifier. The enriched menus are for the user-facing candidate review and are not added to a later model prompt.
 
 ### `POST /agent/runs/{runId}/candidate-confirmations`
 
@@ -225,7 +233,7 @@ accounting.
 | --- | --- | --- |
 | `get_profile` | `member` | Returns each current member's run-scoped alias, interests, and visited place identifiers, read from the session's frozen member snapshot. `"group"` returns every member; a traveler alias returns that member. Never returns account IDs, names, email addresses, or unrelated profile fields. |
 | `search_places` | Optional `type`, `district`, `setting`, `priceLevel`, `date`, and `time`. | Returns only checked, active HCMC places eligible for planning, using the same eligibility policy as the F1 places endpoint: usable hours, known ticket price, a valid menu with at least one item, and a known indoor/outdoor classification. `setting` accepts only `"indoor"` or `"outdoor"` and applies an exact filter. `date` plus `time` matches "open at that local instant"; final scheduled stops are still revalidated by F6. At most 50 results per call, ordered by place ID. |
-| `get_menu` | `place` | Returns the supplied checked menu items or tickets for that place, each with item ID, display name, and integer VND unit price. `place` is a place ID or the reserved value `"confirmed-selection"`, which returns every place in the run's confirmed selection in one call. The PO supplies 3–8 items for restaurants/cafes/bars/malls; attractions may have only one valid item, including free entry at 0 VND. Planning requires at least one valid linked item, not a universal minimum of three. Do not invent, pad or truncate items to meet a count. Unknown, ineligible, or stale selected places return a tool error. |
+| `get_menu` | `place` | Returns the supplied checked menu items or tickets for a place, each with item ID, display name, kind, and integer VND unit price. The reserved value `"candidate-shortlist"` returns all places in the persisted, schema-validated 8–12-place proposal in one call before candidate confirmation. After confirmation, Graph 2 filters the persisted menu snapshot to the user's selection and does not call `get_menu` again. The PO supplies 3–8 items for restaurants/cafes/bars/malls; attractions may have one valid item, including free entry at 0 VND. Planning requires at least one valid linked item, not a universal minimum of three. Do not invent, pad or truncate items. If any proposal place is missing or ineligible, fail the whole call; do not return a partial array. |
 | `get_travel_time` | `fromPlaceIds`, `toPlaceIds` | Returns precomputed motorbike travel durations for equal-length, index-paired origin/destination arrays. It does not call a live routing service or estimate a missing matrix value. |
 | `get_weather` | `startDate`, `endDate` (maximum 7 consecutive local dates) | Returns one ordered day entry per requested date, each with exactly 24 rain probabilities for local hours 00:00–23:00, plus public-holiday information from the configured weather/holiday source. |
 | `compute_cost` | Schedule days/stops and item selections by run-scoped traveler alias, item ID, and quantity. No costs, prices, user IDs, group IDs, or budgets. | Deterministic backend code looks up prices from the catalog and the planning session's total budget and member caps from trusted planning context, then returns member and group totals only. V4 budget-limit violations are reported by `validate_plan`. It does not call a model. |

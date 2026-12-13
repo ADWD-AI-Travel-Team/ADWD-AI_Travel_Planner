@@ -9,6 +9,22 @@ namespace AITravelPlanner.ContractTests;
 
 public sealed class Feature4PlanningContextPersistenceTests
 {
+    [Theory]
+    [InlineData("Candidates", "candidates")]
+    [InlineData("CandidateMenuSnapshot", "candidate_menu_snapshot")]
+    public void Candidate_run_state_maps_as_nullable_jsonb(string propertyName, string columnName)
+    {
+        using var dbContext = CreateDbContext();
+        var model = dbContext.GetService<IDesignTimeModel>().Model;
+        var run = model.FindEntityType(typeof(AgentRun))!;
+        var property = run.FindProperty(propertyName);
+
+        Assert.NotNull(property);
+        Assert.Equal(columnName, property.GetColumnName(StoreObjectIdentifier.Table("agent_runs", null)));
+        Assert.Equal("jsonb", property.GetColumnType());
+        Assert.True(property.IsNullable);
+    }
+
     [Fact]
     public void Planning_budget_context_maps_to_its_own_tables_and_constraints()
     {

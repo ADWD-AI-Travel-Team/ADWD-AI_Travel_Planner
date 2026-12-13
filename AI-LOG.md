@@ -155,3 +155,67 @@ recorded in the append-only [PA#3 activity log](docs/AI_LOG/AI_LOG_PA3.md).
   [MCP service](src/Infrastructure/Mcp/McpToolService.cs),
   [MCP HTTP contract tests](tests/AITravelPlanner.ContractTests/McpToolsHttpContractTests.cs),
   and [MCP contract](docs/contract/feature-4/post-mcp-tools.md).
+
+## 2026-12-13 -- Align candidate menu retrieval with the shortlist
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Parts assisted:** Updated the F4/MCP and Graph 1 docs for bulk menu
+  retrieval from the validated candidate shortlist before confirmation, and
+  refreshed the local Vietnamese Graph 1 reading notes.
+- **Changed through human review:** The user requested that menus be fetched
+  according to the agent's shortlist and asked for remaining code concerns and
+  a commit name.
+- **Rejected through human review:** No code, tests, database, or migrations
+  were changed; no commit was created.
+- **Evidence:** Detailed entry in
+  [docs/AI_LOG/AI_LOG_PA3.md](docs/AI_LOG/AI_LOG_PA3.md);
+  [F4 specification](docs/Specs/feature-4-agent-through-seven-tools.md),
+  [MCP contract](docs/contract/feature-4/post-mcp-tools.md),
+  [LangGraph flow](docs/ai-travel-planner-langgraph-flow.md), and
+  [implementation plan](docs/implementation/feature-4-mcp-tools-implementation-plan.md).
+- **Suggested commit:** `docs(f4): align candidate menu retrieval with shortlist flow`.
+
+## 2026-12-13 -- Reuse shortlist menus after confirmation
+
+- **Parts assisted:** Updated the contract/plan to remove the post-confirmation
+  `get_menu` mode and reuse the saved shortlist menu snapshot after filtering by
+  the user's selection.
+- **Changed through human review:** The user chose not to call `get_menu` again
+  after the shortlist menus have already been retrieved.
+- **Rejected through human review:** No source code or tests were changed yet;
+  implementation remains pending.
+- **Evidence:** Detailed entry in
+  [docs/AI_LOG/AI_LOG_PA3.md](docs/AI_LOG/AI_LOG_PA3.md);
+  [MCP contract](docs/contract/feature-4/post-mcp-tools.md) and
+  [implementation plan](docs/implementation/feature-4-mcp-tools-implementation-plan.md).
+
+## 2026-12-13 -- Choose JSONB for candidate run state
+
+- **Parts assisted:** Documented run-scoped PostgreSQL JSONB storage for the
+  validated proposal and its matching menu snapshot.
+- **Changed through human review:** The user chose the recommended JSONB approach
+  after reviewing how it works and its use with Supabase.
+- **Implementation status:** No application code or tests changed, and no
+  database migration was created or applied.
+- **Evidence:** Detailed entry in
+  [docs/AI_LOG/AI_LOG_PA3.md](docs/AI_LOG/AI_LOG_PA3.md),
+  [database design](docs/database/schema.md), and
+  [implementation plan](docs/implementation/feature-4-mcp-tools-implementation-plan.md).
+
+## 2026-12-13 -- Add first shortlist contract tests
+
+- **Parts assisted:** Added fake-service HTTP contract tests and EF model
+  metadata tests for shortlist menu retrieval and JSONB run state.
+- **Validation:** Build passed; targeted tests have one pass and three expected
+  failures for behavior not yet implemented. No database was contacted.
+- **Evidence:** See [the detailed PA3 log](docs/AI_LOG/AI_LOG_PA3.md) and
+  [implementation plan](docs/implementation/feature-4-mcp-tools-implementation-plan.md).
+
+## 2026-12-13 -- Implement shortlist menu handler
+
+- **Parts assisted:** Implemented shortlist menu validation and retrieval,
+  added EF mappings and migration source, and updated the changed MCP tests.
+- **Validation:** Backend build, 224 tests, and C# format check passed. The new
+  migration was not applied; Graph 1 and snapshot persistence remain unfinished.
+- **Evidence:** See [the detailed PA3 log](docs/AI_LOG/AI_LOG_PA3.md) and
+  [implementation plan](docs/implementation/feature-4-mcp-tools-implementation-plan.md).

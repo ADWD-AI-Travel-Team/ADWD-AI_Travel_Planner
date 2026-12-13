@@ -46,6 +46,41 @@
   `feat(f4): implement profile, search, and menu MCP tools`.
 - **Led to rules-file line:** none.
 
+## 2026-12-13 — Align candidate menu retrieval with the shortlist
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Task given:** Update the Graph 1/F4 documentation so `get_menu` retrieves
+  menus only for the agent's validated shortlist before candidate confirmation;
+  update the local Vietnamese Graph 1 reading notes, identify remaining code
+  gaps, and suggest a commit message.
+- **Branch:** `docs/graph1-shortlist-menu-contract`.
+- **Decisions recorded:** Persist and validate the 8–12-place shortlist before
+  calling `get_menu` with `place: "candidate-shortlist"`. Return the complete
+  menu data only in the user-facing candidate response; do not send it to a
+  model prompt. If any proposed place is missing/ineligible, fail the whole
+  request with `422 tool-data-not-found`. Keep the published `place` string
+  argument shape.
+- **Additional privacy boundary:** `search_places` still returns
+  `ticketPriceVnd` on its server-side wire response. The orchestrator must
+  project place data onto an explicit model-safe allowlist and exclude
+  `ticketPriceVnd` and menu prices.
+- **Changed:** F4 specification, LangGraph flow, shared MCP contract,
+  implementation plan, and local Vietnamese files under `knowledge/graph1/`.
+  No application code, tests, database, or migrations were changed.
+- **Code gaps recorded:** `AgentRun` has no candidate-proposal mapping separate
+  from the raw `candidate_pool`; `GetMenuCoreAsync` does not accept
+  `"candidate-shortlist"`; Graph 1 and its Core client/tool-log path are not
+  implemented; run-owner authorization must be verified across the complete
+  orchestration boundary. Graph 1's three calls plus up to nine Graph 2 calls
+  use the full 12-call budget. The team must decide whether Graph 2 reuses the
+  menu snapshot or re-fetches menus after user confirmation.
+- **Validation:** `git diff --check` passed. Documentation-only change; no
+  repository build or test suite was run. No database was contacted.
+- **Suggested commit:** `docs(f4): align candidate menu retrieval with shortlist flow`.
+- **Knowledge note:** Files under `knowledge/` are ignored by Git and remain
+  local to the workspace unless handled separately.
+- **Led to rules-file line:** none.
+
 ## 2026-12-12 — Consolidate Feature 4 MCP contracts and service
 
 - **Tool / model:** Copilot SDK / VS Code coding assistant.
@@ -1727,3 +1762,86 @@
   `docs/contract/feature-4/post-mcp-tools.md`, and
   `docs/Specs/feature-6-backend-validator.md`.
 - **Led to rules-file line:** none.
+
+## 2026-12-13 — Reuse shortlist menus after confirmation
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Task given:** Align the plan and contracts with the decision that menu
+  retrieval happens once for the candidate shortlist; after user confirmation,
+  Graph 2 filters the saved menu snapshot instead of calling `get_menu` again.
+- **Decision recorded:** Remove `"confirmed-selection"` and single-place modes
+  from the planned `get_menu` contract and implementation. Retain
+  `ConfirmedSelection` as user-choice state; it is not a menu-fetch mode.
+  Graph 2 uses this selection to filter the saved shortlist menu snapshot.
+- **Changed:** F4 specification, LangGraph flow, MCP contract, implementation
+  plan, and the local Vietnamese MCP contract reading copy. No application
+  code, tests, database, or migrations were changed.
+- **Implementation still required:** The current C# handler still uses
+  `ConfirmedSelection` for menu retrieval; the candidate-shortlist retrieval,
+  proposal persistence, Graph 1 flow, confirmation writer, and Graph 2 snapshot
+  filtering are not implemented. Update existing contract tests to the new
+  behavior and add handler/graph coverage before removing the old code path.
+- **Validation:** `git diff --check` passed. No repository build or test suite
+  was run for this documentation/contract decision. No database was contacted.
+- **Led to rules-file line:** none.
+
+## 2026-12-13 — Choose JSONB for candidate run state
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Task given:** Complete the storage-design step for shortlist retrieval and
+  explain durable JSONB storage before implementation.
+- **Decision:** The user chose PostgreSQL JSONB per run. Design separate
+  nullable `candidates` and `candidate_menu_snapshot` fields, alongside the
+  existing candidate pool and confirmed selection. Publish candidates for
+  confirmation only when the complete snapshot is saved against the same
+  proposal; use the confirmed selection to filter it for Graph 2.
+- **Changed:** Database design, Graph 1 flow, MCP contract, implementation
+  plan, F5 specification, and local Vietnamese Graph 1 reading notes.
+- **Remaining:** EF mapping, migration source, persistence, the menu handler,
+  confirmation and graph integration, and tests are not implemented. How
+  Graph 2 selects menu IDs without exposing menu data to the model needs
+  separate resolution.
+- **Validation:** Documentation-only change; no application tests were run.
+  No database was contacted and no migration was applied.
+
+## 2026-12-13 — Add first shortlist contract tests
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Task given:** Begin the test-first step for shortlist menu retrieval and
+  run-scoped JSONB persistence, without modifying the shared database.
+- **Changed:** Added a fake-service HTTP test for the shortlist request and
+  response shape, a `candidate-proposal-not-ready` HTTP error-mapping test,
+  and EF model metadata tests for the two nullable JSONB properties. Existing
+  assertions and application behavior were not changed.
+- **Validation:** `dotnet build --no-restore` passed without warnings or
+  errors. A targeted `dotnet test --no-build` run reported one pass and three
+  expected failures: the two EF properties are absent, and the HTTP controller
+  maps the new conflict code to 400 rather than 409.
+- **Remaining:** The HTTP host uses a fake service and the EF tests inspect
+  metadata without a database connection. They do not prove actual menu lookup,
+  proposal/snapshot persistence, authorization, confirmation, or Graph 2
+  filtering. Those behaviors require further focused tests and implementation.
+  Existing tests for the prior contract remain unchanged and need review when
+  the intentional contract change is implemented. No database was contacted.
+
+## 2026-12-13 — Implement shortlist menu handler
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Task given:** Implement the revised `get_menu` behavior and update contract
+  tests after the decision to reuse a shortlist menu snapshot.
+- **Changed:** Added nullable JSONB EF mappings and migration source, a
+  shortlist-only MCP handler and HTTP validation/error mapping, and tests for
+  proposal ID validation and all-or-nothing menu construction. Replaced the
+  old HTTP expectations for confirmed-selection and single-ID menu modes with
+  rejection cases, reflecting the explicitly changed contract. Updated related
+  documentation and local reading notes.
+- **Validation:** `dotnet build --no-restore` passed with no warnings or errors;
+  targeted tests passed 55 cases; `dotnet test --no-build` passed 224 cases.
+  `bash scripts/check-format.sh` passed using Git Bash after the default `bash`
+  failed due to unavailable WSL. EF reported no pending model changes; its
+  10.0.3 tool reported an older-tools warning against runtime 10.0.16.
+- **Limitations:** No database was contacted and the new migration was not
+  applied. HTTP tests fake the tool service; direct tests cover the shortlist
+  and menu-building logic, not the database-backed handler. A trusted proposal
+  writer, snapshot persistence, run-owner authorization across orchestration,
+  Graph 1/2, and confirmation flow are not implemented or verified end-to-end.

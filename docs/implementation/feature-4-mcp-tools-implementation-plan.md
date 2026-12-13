@@ -1,33 +1,39 @@
 # Feature 4 — MCP Tools Implementation Plan
 
-Status: profile, place-search, and menu handlers implemented; contract
-consolidated in one endpoint document; planning migrations applied to the shared
-database on 2026-12-12 and verified with no pending EF migrations | Open
-integration decision: R5 price visibility.
+Status: the `get_menu` handler now reads the persisted candidate shortlist and
+rejects the former menu modes. EF mappings and an additive migration source for
+proposal/menu JSONB have been added; the new migration was applied to the
+configured Supabase database on 2026-12-13.
+Graph 1, proposal writing, menu snapshot persistence, confirmation orchestration,
+and Graph 2 remain unimplemented, so the complete flow is not yet runnable.
 
-This plan implements exactly three Feature 4 tools behind `POST /mcp/tools`:
-`get_profile`, `search_places`, and `get_menu`. The other four MCP tools and the
-LangGraph agent itself are out of scope.
+This plan records the baseline and follow-up work for the existing Feature 4
+tools `get_profile`, `search_places`, and `get_menu` behind `POST /mcp/tools`.
+The other four MCP tools and the LangGraph agent itself are not changed by this
+handler update.
 
 The shared contract is the behavioral source of truth for the endpoint and all
 seven tools:
 
 - [`post-mcp-tools.md`](../contract/feature-4/post-mcp-tools.md)
 
-The three former per-tool contract paths remain as non-normative redirects.
-The migration chain was explicitly approved and applied to the configured
-shared database on 2026-12-12. Its backup/restore status has not been verified.
+The three former per-tool contract paths have been deleted; the shared contract
+is the only normative contract file. The migration chain was explicitly approved
+and applied to the configured shared database on 2026-12-12. Its backup/restore
+status has not been verified.
 
 ## 1. Scope and invariants
 
-Implement:
+This plan concerns:
 
-- One `POST /mcp/tools` endpoint that dispatches exactly three `toolName` values.
+- The existing `POST /mcp/tools` endpoint, which dispatches seven allowlisted
+  tools; this change is focused on `get_profile`, `search_places`, and
+  `get_menu`.
 - `get_profile`, reading the run's frozen member set.
 - `search_places`, reading the planning-eligible catalog with the six closed
   filters.
-- `get_menu`, reading one place's menu or the run's whole confirmed selection in
-  one call.
+- `get_menu`, reading the persisted candidate shortlist once before confirmation;
+  Graph 2 reuses the saved menu snapshot filtered by `ConfirmedSelection`.
 - Service-to-service authentication with `X-MCP-Secret-Key`.
 - Per-run tool-call accounting that rejects call 13.
 - A Python-side client and tool-log writer, deferred to Phase 5.
@@ -48,8 +54,9 @@ Keep these invariants:
 - Argument objects are closed. Unknown properties are rejected before any data
   read. Identity, budget, price, and trusted reference data are never accepted
   from the caller.
-- Only the three implemented `toolName` values are accepted. The other four
-  return `400 invalid-tool-request` rather than a silently empty success.
+- The shared endpoint accepts only the seven allowlisted `toolName` values.
+  This plan changes the behavior of the existing `get_menu` operation; it does
+  not add a second endpoint or duplicate dispatcher.
 - Every attempt consumes one call from the run's 12-call budget, including
   malformed arguments and tool errors. Attempt 13 is rejected with `429` and
   executes nothing. Nothing retries automatically.
@@ -68,14 +75,14 @@ Keep these invariants:
 
 | Area | Observed state | Implementation consequence |
 | --- | --- | --- |
-| MCP endpoint | The shared `/mcp/tools` controller and all seven tool dispatch cases are present. One `IMcpToolService` and `McpToolContracts` define the application boundary; the current infrastructure methods for the three profile, search, and menu tools return explicit `501` responses until their data handlers are implemented. | The HTTP boundary is covered through the shared service with fake implementations. Implement the data handlers in Phase 3. |
-| Planning persistence | `PlanningSession`, `PlanningMember`, and `AgentRun` exist. The merged `AgentRun` mapping lacked the schema's search candidate pool and confirmed selection fields; this implementation adds `candidate_pool` and `confirmed_selection` plus an additive migration. The migration chain was applied to the shared database after explicit approval; EF reports no pending migrations. | Keep the pool of returned place IDs separate from the scored `candidates` proposal. Backup/restore status remains unverified. |
+| MCP endpoint | The shared `/mcp/tools` controller dispatches all seven names. `get_profile`, `search_places`, and `get_menu` have handlers in `McpToolService`; the other four tools are also implemented. The controller checks the service secret and counts attempts. The contract requires run-owner authorization, which must be verified across the complete orchestration boundary. | Keep one controller, one `IMcpToolService`, and the shared DTO file. Do not infer end-to-end authorization from the secret check alone. |
+| Planning persistence | `AgentRun` maps `candidate_pool`, `candidates`, `candidate_menu_snapshot`, and `confirmed_selection`. The additive migration was applied to the configured Supabase database; proposal and snapshot writers are not implemented. | Store the validated proposal and complete menu snapshot as separate PostgreSQL JSONB fields on the run. Do not treat `candidate_pool` (up to 50 search IDs) as the 8–12-place shortlist. |
 | Catalog read | `IPlaceCatalog.ReadAsync` returns every non-deleted place with menus and photos as `PlaceCatalogRecord`; `EfPlaceCatalog` uses a `RepeatableRead` transaction and `AsSplitQuery`. | `search_places` and `get_menu` can read through this existing boundary. The published catalog is 150 places, so in-memory filtering is deliberate and measurable, not a shortcut that hides a scale problem. |
 | Planning eligibility | Eligibility, opening-hours validity, and availability are shared through `PlacePlanningEligibility`; `ListPlaces` and MCP now use the same policy. | Do not add a second eligibility implementation. Keep F1 regression tests passing. |
-| Transport authentication | Users authenticate with a session cookie through `IAuthService`. There is no service-to-service credential, and `appsettings.json` has no `Mcp` section. | Add `Mcp:SecretKey`, a constant-time comparison, and a fail-closed production check. |
+| Transport authentication | `/mcp/tools` checks the configured service secret with a constant-time comparison. No public `POST /agent/runs`/candidate-confirmation orchestration currently connects authenticated owner context to these tools. | Verify run ownership and trusted context before any planning-data read; the service secret is not a substitute for run authorization. |
 | Error handling | `ApiExceptionHandler` maps unexpected failures to a safe `500`. Controllers derive from `ApiController` and use `HandleFailure(Result)` with `CustomProblemDetails`. JSON rejects unmapped members globally. | Reuse these. Map the MCP error table to explicit results rather than broad catches. |
 | Tests | `AITravelPlanner.ContractTests` uses `WebApplicationFactory`; the existing MCP tests cover the other four tools. Feature 4 profile, search, and menu tools have isolated HTTP tests using fake call accounting and fake handlers. | Keep these HTTP tests independent of database, catalog, model, and network. Catalog eligibility/parity and persistence behavior still need application-level tests with the real handlers and fake catalog. |
-| PlannerAgent | `CoreClient` is a configuration-only placeholder with no HTTP call and no tool-log writer. | The Core tools can be built and tested without it. Calling them from Python and writing the evaluation-format log is Phase 5. |
+| PlannerAgent | `app/agent/graph.py` is a no-op placeholder; there is no implemented Graph 1 or Core MCP client/tool-log path in the current Python source. The README describes a future client placeholder, but that client file is absent. | Implement Graph 1 and its Core call/logging boundary separately. C# handler tests do not prove Python-to-Core end-to-end behavior. |
 
 Primary references:
 
@@ -94,22 +101,24 @@ required are already applied.
 | # | Decision | Contract effect | Implementation effect |
 | --- | --- | --- | --- |
 | 1 | Planning eligibility reuses the Feature 1 policy: usable hours, a known nonnegative ticket price, a valid menu with at least one item, a known indoor/outdoor classification, and no planning restriction. No second eligibility logic in F4. | `search_places` section 4 corrected. | Phase 3 extracts one shared `PlacePlanningEligibility`; the parity test is the proof. |
-| 2 | `get_menu` reads the run's **confirmed selection**, not the search result and not the catalog. The raw candidate pool and scored proposal are stored separately from the accepted selection. An ineligible confirmed place fails the call explicitly. | `get_menu` takes `place: "confirmed-selection"`, adds `409 no-confirmed-selection`, and returns `422` for a stale selected place. Search IDs are persisted in `candidate_pool`; confirmation data is read from `confirmed_selection`. |
+| 2 | After the model proposes and the server validates/persists the 8–12-place shortlist, `get_menu` retrieves that shortlist once. After confirmation, Graph 2 filters the persisted menu snapshot by the user's selection; it does not call `get_menu` again. Keep search pool, proposal, and confirmed selection as distinct state. | Keep the required string argument `place`, with `"candidate-shortlist"` as its only supported value. Do not accept an arbitrary list of IDs from the caller. Persist the proposal and verify each ID against the run's `candidate_pool`. |
 | 3 | Create the required tables and review the additive migration chain; apply only with explicit database approval. | none | Approved and applied to the shared database on 2026-12-12. |
 | 4 | Scope stays at the three tools and `/mcp/tools`. `POST /agent/runs` and LangGraph are not implemented. Tests use a fake run context. | none | A real planning run remains impossible end-to-end until run creation exists; this is stated, not worked around. |
 | 5 | Python sends `X-MCP-Secret-Key`; Core reads `Mcp:SecretKey`, Python reads `MCP_SECRET_KEY`. Stored outside source control, never in the browser, fail closed in production. The secret authenticates the service only; Core still resolves the run and checks the owner from stored data. | none | Phase 4 filter plus a production configuration check. |
 | 6 | The counter lives in `agent_runs.tool_calls` and is shared by all MCP tools for the whole run. Every attempt counts, including malformed arguments. Call 13 does not execute. No automatic retry. | none | Phase 3 atomic increment before execution. |
 
-Two consequences worth stating plainly:
+Consequences and remaining design questions:
 
-- The bulk menu call now happens **after** candidate confirmation, at the start of
-  schedule generation. Candidate discovery uses `get_profile` and `search_places`
-  only, because the candidate proposal carries scores and a time of day, not menu
-  items. The budget therefore reads 2 calls during candidate discovery and up to 9
-  during schedule generation, which is 11 of 12.
-- "Confirmed selection" is a reserved value of `place` rather than a new `scope`
-  argument, because an extra argument costs tool-structure score. The scope stays
-  explicit in the value and in the log.
+- Candidate discovery now uses three tool calls: `get_profile`,
+  `search_places`, and one bulk `get_menu` for the validated shortlist. With the
+  current estimate of up to 9 calls in Graph 2, the run can use all 12 calls;
+  there is no spare call for a retry or another search. Graph 2 must reuse the
+  persisted menu snapshot filtered by `ConfirmedSelection`; Save-time validation
+  checks current catalog data.
+- "candidate-shortlist" preserves the published eval's required `get_menu`
+  argument shape (`place` is still a string). The eval checks tool-call
+  structure; it does not establish that the server stores or authorizes the
+  shortlist.
 
 Current follow-up items:
 
@@ -117,9 +126,21 @@ Current follow-up items:
    writing test data or considering rollback.
 2. Configure the development source for `Mcp:SecretKey` (user-secrets or
    environment); do not write its value to `appsettings.json`.
-3. Before PlannerAgent integration, reconcile Feature 4 R5's ban on
-   model-visible catalog prices with the MCP contracts' `ticketPriceVnd` and
-   menu-item `priceVnd` result fields.
+3. Before PlannerAgent integration, project `search_places` results onto an
+   explicit model-safe allowlist that excludes `ticketPriceVnd`; the server-side
+   tool contract still returns that field. Keep `get_menu` after model
+   generation, use it to enrich the user-facing response, and never feed its
+   menu prices back into a model prompt. Add tests for both boundaries.
+4. Implement a trusted writer for the validated shortlist separately from the
+   raw `candidate_pool`, and persist the matching snapshot before confirmation.
+5. Implement the contract's all-or-nothing behavior if a proposed place becomes
+   unavailable before its menu is fetched: return `422 tool-data-not-found` for
+   the whole call, with no partial result. Do not silently drop or refill places.
+6. Resolve how Graph 2 selects menu item IDs without sending the menu result to
+   the model. The current model-context rule forbids forwarding that result;
+   deterministic item selection or a separately reviewed model-safe input
+   contract is needed before implementing the end-to-end flow. Do not assume
+   the model can invent item IDs.
 
 If a later decision changes a wire behavior, update the contract first, then the
 tests, then the implementation.
@@ -128,7 +149,8 @@ tests, then the implementation.
 
 ### Phase 0 — Baseline and gate resolution
 
-1. Work on a dedicated implementation branch; keep it separate from this plan.
+1. Work on a dedicated implementation branch; keep code implementation separate
+   from this documentation-only proposal.
 2. Run the repository checks before any code change:
 
    ```bash
@@ -139,27 +161,35 @@ tests, then the implementation.
    ```
 
    Record pre-existing failures without weakening a test.
-3. Confirm the six settled decisions are reflected in the contracts before
-   writing any code, and re-read section 3. If anything no longer matches,
-   correct the contract first.
+3. Confirm the settled decisions are reflected in the contracts before writing
+   code, and re-read section 3. The handler exists, but the upstream writer and
+   end-to-end candidate orchestration are still outstanding.
 4. Inspect the current `AppDbContext`, EF configurations, model snapshot, and
    `docs/database/schema.md` side by side. Do not infer database state from the
    entity properties.
 
-**Gate:** Decisions 1–6 are settled. Migrations exist in the merged baseline;
-their database application status is unverified.
+**Gate:** The handler and focused tests cover the new shortlist behavior. The
+new migration was applied to the configured Supabase database on 2026-12-13;
+the planning migrations preceding it were applied on 2026-12-12.
 
 ### Phase 1 — HTTP contract tests and dispatch seam
 
 The HTTP boundary tests are in
+`tests/AITravelPlanner.ContractTests/McpToolsHttpContractTests.cs` and
 `tests/AITravelPlanner.ContractTests/Feature4McpToolsHttpContractTests.cs`.
 They use `WebApplicationFactory`, fake call accounting, and fake MCP tool
 handlers; they require no network, database, or model.
 
-The full target coverage below remains the contract checklist. The tests
-currently cover the HTTP boundary; catalog eligibility, exact snapshot reads,
-and persistence semantics remain unverified until real application handlers
-exist.
+The full target coverage below remains the contract checklist. The HTTP tests
+use fake handlers; catalog eligibility, exact snapshot reads, and persistence
+semantics need application-level tests against the real handlers.
+
+The shortlist HTTP success/error cases and nullable JSONB model-mapping cases
+cover the new contract. HTTP tests use a fake service; focused `CandidateMenu`
+tests exercise the real shortlist validation and menu-building logic without a
+database. Tests for the prior confirmed-selection and single-ID menu modes were
+changed to assert rejection under the intentionally revised contract. These
+tests do not establish database-backed handler behavior or snapshot persistence.
 
 1. **Transport and authorization precedence**
    - Missing, malformed, and mismatched `X-MCP-Secret-Key` return `401` before
@@ -195,18 +225,18 @@ exist.
    - **Parity test:** for the same dataset, `search_places` eligibility agrees
      with `GET /places?planningEligible=true` on every place.
 5. **`get_menu`**
-   - A single place ID returns one `places` entry with its complete item set,
-     including an attraction with a single zero-priced item.
-   - Items are never padded or truncated.
-   - `place: "confirmed-selection"` returns exactly the run's confirmed selection,
-     in ascending order.
-   - `place: "confirmed-selection"` before any confirmation returns
-     `409 no-confirmed-selection`.
-   - A selected place that became ineligible fails the whole call with `422` and
+   - Update the existing contract assertions for the new single supported value:
+     `place: "candidate-shortlist"` returns exactly the persisted, validated
+     8–12-place proposal in one call before user confirmation.
+   - A missing/unvalidated proposal returns `409 candidate-proposal-not-ready`.
+   - A proposal place that became ineligible fails the whole call with `422` and
      returns no partial array.
-   - An unknown, ineligible, or out-of-selection single ID returns `422`.
-   - `place` absent, empty, or not a string returns `400`; a `scope` property is
-     rejected.
+   - Any `place` value other than `"candidate-shortlist"` is rejected; `place`
+     absent, empty, or not a string returns `400`.
+   - The returned menu items are complete, including a valid single zero-priced
+     attraction item; items are never padded or truncated.
+   - Confirmation/Graph 2 tests prove the saved snapshot is filtered to
+     `ConfirmedSelection` and no second `get_menu` call is made.
 6. **Call accounting**
    - Twelve attempts succeed and the thirteenth returns `429` without executing.
    - A malformed attempt still consumes a call.
@@ -217,50 +247,71 @@ fake services. They cover transport ordering, envelope/argument validation,
 wire shapes, error mapping, and call accounting, but do not prove database-backed
 handler behavior.
 
-### Phase 2 — Reconcile merged planning persistence
+### Phase 2 — Persist the validated shortlist and menu snapshot
 
-The merged entity/migration baseline did not contain the search candidate pool
-or confirmed selection fields described by the database schema. This
-implementation adds `AgentRun.CandidatePool` and `AgentRun.ConfirmedSelection`,
-updates the model snapshot, and generates the additive
-`AddMcpCandidatePool` migration. The pending chain was explicitly approved and
-applied to the shared database on 2026-12-12; a subsequent EF migration listing
-showed no pending migrations.
+The current `AgentRun` maps `CandidatePool`, `Candidates`,
+`CandidateMenuSnapshot`, and `ConfirmedSelection`; the
+candidate-pool/selection migrations were applied to the shared database on
+2026-12-12. The approved direction is PostgreSQL JSONB on the same run:
+`candidates` stores the schema/reference-validated 8–12-place proposal and
+`candidate_menu_snapshot` stores the complete `get_menu` result for that exact
+proposal. Both are nullable until their respective data is ready. The additive
+migration was applied to the configured Supabase database on 2026-12-13; other
+environments must be checked separately.
+Any new schema change needs separate review and explicit approval; do not apply
+migrations as part of documentation work.
 
 `candidate_pool` is the latest successful search result as a JSON array of
-place IDs. `candidates` remains the scored candidate proposal. The
-`confirmed_selection` JSON object contains `selectedPlaceIds` and
-`pinnedPlaceIds`.
+place IDs. The proposal and menu snapshot are separate from that pool and from
+`confirmed_selection`, whose JSON object contains `selectedPlaceIds` and
+`pinnedPlaceIds`. EF mappings and an additive migration source exist; do not infer
+deployed schema state from them.
 
-**Gate:** EF model tests pass and `AddMcpCandidatePool` contains only the two
-JSONB columns. EF confirms the migration is applied; backup/restore status
-remains unverified.
+1. Validate the proposal against the schema, member aliases, and current
+   candidate pool; persist it for the run before calling `get_menu`.
+2. Read the persisted proposal in `get_menu`, retrieve all its menus, and reject
+   the entire result if any place is missing or ineligible.
+3. Store the complete menu snapshot and make the result available for
+   confirmation only if the stored proposal still matches the one used for
+   retrieval. Persist the snapshot and readiness transition atomically.
+4. On confirmation, require an owner-authorized run and an available matching
+   snapshot; validate selected IDs against the proposal and pinned IDs against
+   the selection. Graph 2 reads only the selected snapshot entries.
+5. If storage or retrieval fails, do not report the candidate result ready.
+   Recovery must reload persisted state and respect tool-call limits; no implicit
+   retry or restart may reset counters.
+
+**Gate:** EF model metadata tests cover the new nullable fields. Database-backed
+persistence, matching snapshots, atomic readiness, and reload after restart need
+implementation and tests. The new migration requires review and explicit
+approval before it can be applied.
 
 ### Phase 3 — Application layer
 
 The existing `IMcpToolService`, controller dispatch, call registration, and
-`McpToolService` contain the shared MCP boundary and the four existing tool
-implementations. Keep the three new methods and their related helpers in
-`McpToolService.cs`, following that structure.
-2. Share planning eligibility, menu validity, opening-hours validity, and
-   availability through `Application/Places/PlacePlanningEligibility`; both
-   `ListPlaces` and MCP use this policy.
-3. Filter the public catalog in memory; use the run's daily start time when a
-   date is provided without a time; persist the returned place IDs to
-   `agent_runs.candidate_pool`.
-4. Read `get_profile` data only from `planning_members.profile_snapshot`, never
-   from live account profiles or identity fields.
-5. Implement `get_menu` for a single ID and for `"confirmed-selection"`, reading
-   the approved set from `agent_runs.confirmed_selection`, returning complete
-   item sets, and failing the whole call with `422` when any selected place is no
-   longer plannable.
-6. Use the existing atomic `RegisterAttemptAsync` call before dispatch so
-   malformed requests and handler errors still consume a call.
+`McpToolService` contain the shared MCP boundary and all seven tool handlers.
+The existing `get_menu` path is extended without another endpoint or duplicate
+dispatcher.
+1. Keep the existing shared `PlacePlanningEligibility` policy; do not introduce
+   separate shortlist eligibility rules.
+2. Persist the schema/reference-validated 8–12-place proposal separately from
+   the raw `agent_runs.candidate_pool`.
+3. `get_menu` supports only `"candidate-shortlist"` and reads the server-persisted
+   proposal. Its former `"confirmed-selection"`/single-ID behavior was removed;
+   after user confirmation, Graph 2 must
+   filters the saved menu snapshot using `agent_runs.confirmed_selection`.
+   Return complete item sets and fail the whole call with `422` when any
+   proposal place is no longer plannable.
+4. Build a model-safe projection of search results from public place fields,
+   category, district, catalog tags, `priceLevel`, hours, setting, typical
+   duration, and eligibility status. Exclude `ticketPriceVnd` and do not forward
+   `get_menu` results to any model prompt.
 
-**Gate:** Feature 1 regression tests, focused shared-eligibility tests, model
-mapping tests, and MCP HTTP contract tests pass. Real database-backed handler
-behavior remains unverified until run-context persistence is available in an
-approved test environment.
+**Gate:** Focused tests exercise shortlist ID validation, all-or-nothing menu
+construction, stale/ineligible places, and HTTP behavior with a fake service.
+Database-backed handler/persistence tests, model-context price exclusion, and
+confirmation/Graph 2 snapshot filtering remain unimplemented. End-to-end behavior
+remains unverified until run creation, Graph 1, and its tool-log path exist.
 
 ### Phase 4 — Web API endpoint and secret authentication
 
@@ -285,7 +336,9 @@ Deferred unless the team wants end-to-end evidence in this delivery.
 3. Keep the log free of names, emails, tokens, and the secret.
 
 **Gate:** A dry run against a local Core instance produces a log whose line count
-matches `toolCalls` and whose `get_menu` lines all carry `place`.
+matches `toolCalls` and whose `get_menu` lines all carry the required string
+`place: "candidate-shortlist"` exactly once in Graph 1; Graph 2 reuses the
+persisted snapshot and does not call `get_menu` again.
 
 ### Phase 6 — Full verification
 
@@ -299,39 +352,35 @@ bash scripts/check-tests.sh
 ```
 
 Then review the diff for: no secret in source or settings, no browser-reachable
-`/mcp` route, no second eligibility implementation, no weakened test, no applied
-migration, and no account identifier in a response or log.
+`/mcp` route, no second eligibility implementation, no weakened test, no
+migration applied without explicit approval, no account identifier in a tool
+response or log, and no prices passed into model prompts.
 
 **Gate:** All checks pass and every unresolved item is documented as unverified
 rather than passed.
 
 ## 5. Suggested commit boundaries
 
-1. `test(f4): add Feature 4 MCP tool contract coverage` — HTTP contract tests
-   with fake run context and catalog; expected red until implementation.
-2. `feat(f4): add MCP candidate-pool persistence` — JSONB properties, EF
-   configuration, model tests, and the additive migration source.
-3. `refactor(f1): extract shared place planning eligibility` — pure extraction
-   proven by unchanged Feature 1 tests.
-4. `feat(f4): implement profile, search, and menu MCP tools` — argument readers,
-   dispatcher, three handlers, pool handling, call counting.
-5. `feat(f4): protect the MCP endpoint with the service secret` — filter,
-   configuration key, Problem Details mapping, no-store.
-6. `feat(f4): call the MCP tools from PlannerAgent` — optional Phase 5 client and
-   tool-log writer.
-7. `docs(f4): record MCP tool implementation and verification` — status update
-   only after real results exist.
+1. `feat(f4): persist validated candidate shortlist` — choose and implement the
+   proposal persistence boundary, with model and migration review if schema
+   changes are needed.
+2. `feat(f4): retrieve menus for candidate shortlist` — extend `get_menu`,
+   validate the persisted proposal, and keep the result all-or-nothing.
+3. `feat(agent): add Graph 1 candidate discovery` — implement model-safe place
+   projection, Graph 1 sequencing, candidate response enrichment, and tool logs.
+4. `test(f4): cover candidate shortlist menu flow` — cover persistence,
+   authorization, stale places, price exclusion, and call-limit behavior.
 
-Keep the migration in its own commit. Never apply it in a commit that also
-changes behavior.
+Do not apply a migration or change the shared database without explicit
+approval. Keep schema, handler, and graph changes separately reviewable.
 
 ## 6. Completion checklist
 
 - [x] Decision 1: the `search_places` eligibility paragraph now requires a known
   ticket price and the Feature 1 policy.
-- [x] Decision 2: `get_menu` reads `agent_runs.confirmed_selection`; the
-  `"confirmed-selection"` value, `409 no-confirmed-selection`, and the explicit
-  `422` for a stale selected place are in the contract.
+- [ ] Decision 2 amendment: the handler fetches only the persisted shortlist and
+  rejects prior menu modes. Graph 2 snapshot filtering and the proposal/snapshot
+  writers remain unimplemented; retain `ConfirmedSelection` as user-choice state.
 - [x] Phase 2: the additive candidate-pool/selection migration is generated,
   reviewed, applied to the shared database, and verified in EF migration history.
 - [x] Decision 4: the run-creation boundary is agreed; the tools cannot serve a
@@ -343,14 +392,15 @@ changes behavior.
   code, media type, and `no-store`.
 - [ ] Eligibility has a single implementation and the parity test passes.
 - [ ] Call 13 is rejected without execution and a malformed attempt still counts.
-- [ ] No account, group, name, email, price, or secret appears in a response or
-  log.
+- [ ] No account/group identity or secret appears in tool logs or model prompts.
+  `ticketPriceVnd` and menu prices are excluded from model prompts; prices may
+  appear only in trusted tool results / the user-facing candidate response.
+  Add an orchestration test for this privacy boundary.
 - [ ] Repository checks pass; anything unverified is reported as unverified.
 
 ## 7. Out of scope
 
-This plan does not implement `get_travel_time`, `get_weather`, `compute_cost`,
-`validate_plan`, the LangGraph graphs, candidate scoring, itinerary generation,
-`POST /agent/runs`, candidate confirmation, schedule persistence, or the
+This handler update does not implement Graph 1, candidate scoring,
+`POST /agent/runs`, candidate confirmation, menu snapshot persistence, or the
 evaluation-format report. It also does not change the Feature 1 HTTP contracts,
 the travel-time matrix, weather ingestion, or deployment.

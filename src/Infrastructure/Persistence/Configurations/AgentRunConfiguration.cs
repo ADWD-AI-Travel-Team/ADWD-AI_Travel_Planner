@@ -17,6 +17,12 @@ public sealed class AgentRunConfiguration : IEntityTypeConfiguration<AgentRun>
             .HasColumnName("candidate_pool")
             .HasColumnType("jsonb")
             .HasDefaultValueSql("'[]'::jsonb");
+        builder.Property(run => run.Candidates)
+            .HasColumnName("candidates")
+            .HasColumnType("jsonb");
+        builder.Property(run => run.CandidateMenuSnapshot)
+            .HasColumnName("candidate_menu_snapshot")
+            .HasColumnType("jsonb");
         builder.Property(run => run.ConfirmedSelection)
             .HasColumnName("confirmed_selection")
             .HasColumnType("jsonb");

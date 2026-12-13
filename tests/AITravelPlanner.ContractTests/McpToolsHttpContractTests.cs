@@ -175,7 +175,7 @@ public sealed class McpToolsHttpContractTests
     [Theory]
     [InlineData("get_profile", """{"member":"group"}""")]
     [InlineData("search_places", """{"type":"museum"}""")]
-    [InlineData("get_menu", """{"place":"confirmed-selection"}""")]
+    [InlineData("get_menu", """{"place":"candidate-shortlist"}""")]
     public async Task Profile_search_and_menu_tools_are_unavailable_until_implemented(
         string toolName,
         string argumentsJson)

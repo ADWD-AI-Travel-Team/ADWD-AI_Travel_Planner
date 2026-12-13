@@ -10,6 +10,8 @@ public sealed class AgentRun
     public Guid PlanningSessionId { get; init; }
     public string Status { get; set; } = "collecting_candidates";
     public JsonElement CandidatePool { get; set; } = EmptyCandidatePool;
+    public JsonElement? Candidates { get; set; }
+    public JsonElement? CandidateMenuSnapshot { get; set; }
     public JsonElement? ConfirmedSelection { get; set; }
     public int ToolCallCount { get; set; }
     public int RepairRoundCount { get; set; }

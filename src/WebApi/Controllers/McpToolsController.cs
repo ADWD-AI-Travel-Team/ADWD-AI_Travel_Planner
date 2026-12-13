@@ -197,6 +197,7 @@ public sealed class McpToolsController(
             "https://ai-travel.example/problems/unauthenticated" => StatusCodes.Status401Unauthorized,
             "https://ai-travel.example/problems/run-not-found" => StatusCodes.Status404NotFound,
             "https://ai-travel.example/problems/planning-context-changed" => StatusCodes.Status409Conflict,
+            "https://ai-travel.example/problems/candidate-proposal-not-ready" => StatusCodes.Status409Conflict,
             "https://ai-travel.example/problems/no-confirmed-selection" => StatusCodes.Status409Conflict,
             "https://ai-travel.example/problems/tool-data-not-found" => StatusCodes.Status422UnprocessableEntity,
             "https://ai-travel.example/problems/budget-not-configured" => StatusCodes.Status422UnprocessableEntity,
@@ -370,7 +371,7 @@ public sealed class McpToolsController(
         if (!HasOnlyProperties(arguments, ["place"])
             || !arguments.TryGetProperty("place", out var placeElement)
             || placeElement.ValueKind != JsonValueKind.String
-            || string.IsNullOrWhiteSpace(placeElement.GetString()))
+            || placeElement.GetString() != "candidate-shortlist")
         {
             return false;
         }
