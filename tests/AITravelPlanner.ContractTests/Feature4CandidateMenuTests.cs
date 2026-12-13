@@ -7,6 +7,8 @@ namespace AITravelPlanner.ContractTests;
 
 public sealed class Feature4CandidateMenuTests
 {
+    private static readonly string[] ExpectedFirstPlaceItemIds = ["p001-m1", "p001-m2"];
+
     [Fact]
     public void Shortlist_reads_only_distinct_proposed_places_from_search_pool()
     {
@@ -73,7 +75,7 @@ public sealed class Feature4CandidateMenuTests
 
         Assert.True(result.IsSuccess);
         Assert.Equal(ids, result.Value.Places.Select(place => place.PlaceId));
-        Assert.Equal(new[] { "p001-m1", "p001-m2" }, result.Value.Places[0].Items.Select(item => item.ItemId));
+        Assert.Equal(ExpectedFirstPlaceItemIds, result.Value.Places[0].Items.Select(item => item.ItemId));
         Assert.Equal(0, result.Value.Places[0].Items[0].PriceVnd);
         Assert.DoesNotContain(result.Value.Places, place => place.PlaceId == "p009");
     }
