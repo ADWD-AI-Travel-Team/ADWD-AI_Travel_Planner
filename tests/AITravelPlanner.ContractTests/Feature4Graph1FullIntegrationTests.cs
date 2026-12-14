@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
+using AITravelPlanner.Infrastructure.Places;
 using Infrastructure.BackgroundJobs;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Hosting.Server;
@@ -39,6 +40,7 @@ public sealed class Feature4Graph1FullIntegrationTests(Graph1PostgresFixture fix
         var python = Environment.GetEnvironmentVariable("GRAPH1_E2E_PYTHON")!;
         var broker = new Uri(Environment.GetEnvironmentVariable("GRAPH1_E2E_AMQP_URL")!);
         var model = Environment.GetEnvironmentVariable("GRAPH1_E2E_MODEL") ?? "fake";
+        var usePoDataset = Environment.GetEnvironmentVariable("GRAPH1_E2E_PO_DATASET") == "1";
         Assert.True(model is "fake" or "live", "GRAPH1_E2E_MODEL must be fake or live.");
         Assert.True(broker.IsLoopback);
         Assert.Equal("amqp", broker.Scheme);
@@ -64,6 +66,19 @@ public sealed class Feature4Graph1FullIntegrationTests(Graph1PostgresFixture fix
         try
         {
             await using var db = fixture.CreateDbContext();
+            Dictionary<string, string>? poNames = null;
+            if (usePoDataset)
+            {
+                var dataset = Path.GetFullPath(Path.Combine(
+                    AppContext.BaseDirectory, "..", "..", "..", "..", "..", "atp-data-export"));
+                var placesPath = Path.Combine(dataset, "places.json");
+                var menuPath = Path.Combine(dataset, "menu_items.json");
+                await new PlaceDatasetImporter(db).ImportAsync(placesPath, menuPath, CancellationToken.None);
+                using var placesDocument = JsonDocument.Parse(await File.ReadAllTextAsync(placesPath));
+                poNames = placesDocument.RootElement.EnumerateArray().ToDictionary(
+                    item => item.GetProperty("id").GetString()!,
+                    item => item.GetProperty("name").GetString()!);
+            }
             await using var host = new EndToEndHost(
                 db.Database.GetConnectionString()!, broker, userInfo[0], userInfo[1], exchange);
             host.UseKestrel(options => options.Listen(IPAddress.Loopback, 0, listen => listen.UseHttps(certificate)));
@@ -145,11 +160,19 @@ public sealed class Feature4Graph1FullIntegrationTests(Graph1PostgresFixture fix
                     Assert.Equal(HttpStatusCode.OK, readResponse.StatusCode);
                     using var readBody = JsonDocument.Parse(await readResponse.Content.ReadAsStringAsync(deadline.Token));
                     Assert.Equal("awaiting_candidate_confirmation", readBody.RootElement.GetProperty("status").GetString());
-                    Assert.Equal(8, readBody.RootElement.GetProperty("candidates").GetArrayLength());
+                    var candidates = readBody.RootElement.GetProperty("candidates");
+                    Assert.Equal(8, candidates.GetArrayLength());
+                    if (poNames is not null)
+                    {
+                        foreach (var candidate in candidates.EnumerateArray())
+                            Assert.Equal(poNames[candidate.GetProperty("placeId").GetString()!],
+                                candidate.GetProperty("name").GetString());
+                    }
+                    var selectedPlaceId = poNames is null ? "p001" : candidates[0].GetProperty("placeId").GetString()!;
 
                     using var confirm = new HttpRequestMessage(HttpMethod.Post, $"/agent/runs/{runId:D}/candidate-confirmations")
                     {
-                        Content = JsonContent.Create(new { selectedPlaceIds = new[] { "p001" }, pinnedPlaceIds = Array.Empty<string>() })
+                        Content = JsonContent.Create(new { selectedPlaceIds = new[] { selectedPlaceId }, pinnedPlaceIds = Array.Empty<string>() })
                     };
                     confirm.Headers.Add("Cookie", cookies);
                     confirm.Headers.Add("Origin", "https://frontend.example");

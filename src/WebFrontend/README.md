@@ -1,5 +1,22 @@
 # React + TypeScript + Vite
 
+## Local API proxy with HTTPS
+
+When Core redirects HTTP to HTTPS, point the Vite proxy at Core's HTTPS endpoint
+and trust the exported public development certificate. In Git Bash, after
+starting Core with its `https` launch profile:
+
+```bash
+export NODE_EXTRA_CA_CERTS="$(cygpath -w "$TEMP")\graph1-core-localhost.pem"
+dotnet dev-certs https --export-path "$NODE_EXTRA_CA_CERTS" --format PEM
+export API_PROXY_TARGET='https://localhost:7204'
+npm run dev
+```
+
+`API_PROXY_TARGET` changes only the server-side proxy target; browser requests
+still use `/api`. The proxy verifies HTTPS certificates when this setting is
+used. Keep these environment variables in the terminal running Vite.
+
 This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
 
 Currently, two official plugins are available:

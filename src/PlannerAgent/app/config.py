@@ -30,6 +30,8 @@ class Settings(BaseSettings):
     graph1_core_url: str = "https://localhost:7204"
     graph1_worker_secret: SecretStr | None = Field(default=None, repr=False)
     graph1_synthetic_demo: bool = False
+    graph1_local_model_enabled: bool = False
+    graph1_local_model_name: str = "qwen2.5:3b"
     otel_service_name: str = "planner-agent"
     otel_exporter_otlp_endpoint: str | None = None
     log_level: str = "INFO"

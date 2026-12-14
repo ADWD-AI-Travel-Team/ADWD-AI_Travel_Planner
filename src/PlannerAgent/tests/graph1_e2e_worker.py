@@ -47,15 +47,22 @@ async def main() -> None:
     core_ca = os.environ.pop("SSL_CERT_FILE")
     client_type = httpx.AsyncClient
 
-    def test_client(*, base_url: str = "", timeout: float = 20.0) -> httpx.AsyncClient:
+    def test_client(
+        *, base_url: str = "", timeout: float = 20.0, trust_env: bool = True
+    ) -> httpx.AsyncClient:
         if base_url:
             return client_type(
                 base_url=base_url,
                 timeout=timeout,
                 verify=ssl.create_default_context(cafile=core_ca),
             )
-        return client_type(timeout=timeout)
+        return client_type(timeout=timeout, trust_env=trust_env)
 
+    if os.environ.get("GRAPH1_E2E_LOCAL") == "1":
+        os.environ["GRAPH1_SYNTHETIC_DEMO"] = "false"
+        os.environ["GRAPH1_LOCAL_MODEL_ENABLED"] = "true"
+    else:
+        os.environ["GRAPH1_LOCAL_MODEL_ENABLED"] = "false"
     settings = get_settings()
     connection = RabbitMQConnection(settings)
     await connection.connect()

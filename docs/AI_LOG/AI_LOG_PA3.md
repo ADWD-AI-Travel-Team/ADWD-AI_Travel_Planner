@@ -2911,3 +2911,41 @@
   90-second wall-clock bound from claim for the synthetic MVP were approved;
   further implementation review remains pending.
 - **Suggested commit:** `feat(graph1): add synthetic candidate discovery mvp`.
+
+## 2026-12-14 -- Run Graph 1 with a local model and shared development data
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant. Graph 1 used
+  local Ollama with `qwen2.5:3b`; the separate Gemini test used synthetic data.
+- **Task and human decisions:** The user requested a runnable Graph 1 against
+  the team's development database, approved the database changes after
+  confirming a restorable backup, and chose a local model for planning data.
+  The user also requested step-by-step operation and approved the optional
+  HTTPS frontend proxy configuration.
+- **Produced:** Added an opt-in local model adapter with an allowlisted
+  planning-data projection, structured output and context limits; expanded
+  isolated tests and a synthetic/PO dataset test runner; documented setup and
+  added a certificate-verified HTTPS proxy option for local frontend use.
+- **Operational work:** Six already-existing Graph 1 migrations were applied
+  to the approved Supabase development database. The database setting
+  `track_commit_timestamp` was enabled with a restart after approval. The
+  catalog remained at 150 places and 602 menu items after that operation.
+  Local broker and worker credentials were configured without recording their
+  values in this log.
+- **Validation:** The Python suite passed 21 tests with one skipped; frontend
+  lint passed with one existing Fast Refresh warning. Previous isolated
+  end-to-end runs passed with a fake model and with the local model and PO
+  dataset; the user reported a successful synthetic-only live Gemini test.
+  In a manually driven development run, the public API returned eight
+  candidates, accepted confirmation of all eight, and a subsequent read
+  returned `candidates_confirmed`.
+- **Limitations:** One shared-development run is not evidence that every
+  profile, model response or deployment works. The local model can exceed
+  context or time limits or produce invalid output; the 90-second limit is
+  wall-clock after claim, not the full active-time ledger. Gemini remains
+  restricted to synthetic input. Graph 1's dedicated frontend and Graph 2
+  are not implemented by this work.
+- **Evidence:** `src/PlannerAgent/app/agent/graph1_runtime.py`,
+  `src/PlannerAgent/tests/test_graph1_local_model.py`,
+  `scripts/test-graph1-synthetic.py`,
+  `tests/AITravelPlanner.ContractTests/Feature4Graph1FullIntegrationTests.cs`,
+  `src/WebFrontend/vite.config.ts` and `src/PlannerAgent/README.md`.

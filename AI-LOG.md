@@ -47,6 +47,19 @@ recorded in the append-only [PA#3 activity log](docs/AI_LOG/AI_LOG_PA3.md).
 The current Graph 1 synthetic MVP work and its remaining verification gaps are
 also recorded in the [PA#3 activity log](docs/AI_LOG/AI_LOG_PA3.md).
 
+## 2026-12-14 — Local Graph 1 development run
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant; local Ollama
+  `qwen2.5:3b` for the development run.
+- **Parts assisted:** Local model integration, isolated test tooling, HTTPS
+  proxy configuration and guided execution against the development database.
+- **Human direction:** The user approved the development database changes,
+  chose a local model and confirmed the candidate selection.
+- **Validation and limitations:** One run returned eight candidates and the
+  saved state `candidates_confirmed`. This does not establish correctness for
+  all inputs; the dedicated Graph 1 frontend and Graph 2 remain future work.
+- **Evidence:** [Detailed PA#3 entry](docs/AI_LOG/AI_LOG_PA3.md).
+
 ## 2026-12-12 — Indoor/outdoor search filter
 
 - **Tool / model:** Copilot SDK / VS Code coding assistant.
