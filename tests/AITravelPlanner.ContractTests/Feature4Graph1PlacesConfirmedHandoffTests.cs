@@ -11,6 +11,11 @@ namespace AITravelPlanner.ContractTests;
 public sealed class Feature4Graph1PlacesConfirmedHandoffTests(Graph1PostgresFixture fixture)
     : IClassFixture<Graph1PostgresFixture>
 {
+    private static readonly string[] ConfirmedPlaceIds = ["p001"];
+    private static readonly string[] CandidatePlaceIds = ["p001", "p002"];
+    private static readonly string[] TravelerInterests = ["history"];
+    private static readonly string[] Weekdays = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
+
     [Fact]
     public async Task Confirmed_run_is_published_as_group_context_and_confirmed_places_assets()
     {
@@ -72,8 +77,8 @@ public sealed class Feature4Graph1PlacesConfirmedHandoffTests(Graph1PostgresFixt
         var runId = await SeedRunAsync(dbContext, "awaiting_candidate_confirmation");
         var selection = JsonSerializer.SerializeToElement(new
         {
-            selectedPlaceIds = new[] { "p001" },
-            pinnedPlaceIds = new[] { "p001" }
+            selectedPlaceIds = ConfirmedPlaceIds,
+            pinnedPlaceIds = ConfirmedPlaceIds
         });
 
         var result = await new Graph1RunAccess(dbContext).ConfirmAsync(
@@ -111,7 +116,7 @@ public sealed class Feature4Graph1PlacesConfirmedHandoffTests(Graph1PostgresFixt
             CapVnd = 500_000,
             ProfileSnapshot = JsonSerializer.SerializeToElement(new
             {
-                interests = new[] { "history" },
+                interests = TravelerInterests,
                 visitedPlaceIds = Array.Empty<string>()
             })
         });
@@ -120,7 +125,7 @@ public sealed class Feature4Graph1PlacesConfirmedHandoffTests(Graph1PostgresFixt
         {
             PlanningSessionId = session.PlanningSessionId,
             Status = status,
-            CandidatePool = JsonSerializer.SerializeToElement(new[] { "p001", "p002" }),
+            CandidatePool = JsonSerializer.SerializeToElement(CandidatePlaceIds),
             Candidates = JsonSerializer.SerializeToElement(new
             {
                 candidates = new[]
@@ -141,7 +146,7 @@ public sealed class Feature4Graph1PlacesConfirmedHandoffTests(Graph1PostgresFixt
                     new
                     {
                         date = "2026-12-20",
-                        morning = new[] { "p001" },
+                        morning = ConfirmedPlaceIds,
                         afternoon = Array.Empty<string>(),
                         evening = Array.Empty<string>()
                     }
@@ -200,8 +205,8 @@ public sealed class Feature4Graph1PlacesConfirmedHandoffTests(Graph1PostgresFixt
             ConfirmedSelection = status == "candidates_confirmed"
                 ? JsonSerializer.SerializeToElement(new
                 {
-                    selectedPlaceIds = new[] { "p001" },
-                    pinnedPlaceIds = new[] { "p001" }
+                    selectedPlaceIds = ConfirmedPlaceIds,
+                    pinnedPlaceIds = ConfirmedPlaceIds
                 })
                 : null,
             ToolCallCount = 3,
@@ -215,7 +220,7 @@ public sealed class Feature4Graph1PlacesConfirmedHandoffTests(Graph1PostgresFixt
     }
 
     private static Dictionary<string, object[]> OpeningHours()
-        => new[] { "mon", "tue", "wed", "thu", "fri", "sat", "sun" }
+        => Weekdays
             .ToDictionary(
                 day => day,
                 _ => new object[] { new { opensAt = "09:00", closesAt = "21:00" } });
