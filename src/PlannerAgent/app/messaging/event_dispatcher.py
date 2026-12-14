@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any, Protocol, TypeVar, cast
 
 from pydantic import BaseModel
@@ -13,17 +14,17 @@ class EventHandler(Protocol[EventT]):
 
 class EventDispatcher:
     def __init__(self) -> None:
-        self._handlers: dict[str, tuple[type[BaseModel], type[EventHandler[Any]]]] = {}
+        self._handlers: dict[str, tuple[type[BaseModel], Callable[[], EventHandler[Any]]]] = {}
 
     def register(
         self,
         event_name: str,
         event_type: type[EventT],
-        handler: type[EventHandler[EventT]],
+        handler: Callable[[], EventHandler[EventT]],
     ) -> None:
         self._handlers[event_name] = (
             event_type,
-            cast(type[EventHandler[Any]], handler),
+            cast(Callable[[], EventHandler[Any]], handler),
         )
 
     async def dispatch(self, event_name: str, payload: str | bytes | bytearray) -> None:

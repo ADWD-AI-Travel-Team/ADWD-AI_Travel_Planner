@@ -1,8 +1,10 @@
 from datetime import UTC, datetime
+from functools import partial
 from uuid import UUID
 
 import pytest
 
+from app.config import Settings
 from app.messaging.event_dispatcher import EventDispatcher
 from app.messaging.events import (
     EventRoutingKey,
@@ -11,7 +13,10 @@ from app.messaging.events import (
     PlanningCompletedIntegrationEvent,
     PlanningRequestedIntegrationEvent,
 )
-from app.messaging.integration_event_handlers import PlanningCompletedIntegrationEventHandler
+from app.messaging.integration_event_handlers import (
+    PlanningCompletedIntegrationEventHandler,
+    PlanningRequestedIntegrationEventHandler,
+)
 
 
 @pytest.mark.parametrize(
@@ -68,3 +73,36 @@ async def test_dispatcher_rejects_unknown_event_name() -> None:
 
     with pytest.raises(ValueError, match="Unknown event"):
         await dispatcher.dispatch("UnknownEvent", b"{}")
+
+
+@pytest.mark.asyncio
+async def test_planning_handler_uses_configured_settings_and_command_id(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    settings = Settings(graph1_synthetic_demo=True, _env_file=None)
+    observed: list[tuple[Settings, UUID, UUID]] = []
+
+    async def execute(active: Settings, run_id: UUID, command_id: UUID) -> None:
+        observed.append((active, run_id, command_id))
+
+    monkeypatch.setattr("app.messaging.integration_event_handlers.execute_command", execute)
+    dispatcher = EventDispatcher()
+    dispatcher.register(
+        EventRoutingKey.PLANNING_REQUESTED.value,
+        PlanningRequestedIntegrationEvent,
+        partial(PlanningRequestedIntegrationEventHandler, settings),
+    )
+    await dispatcher.dispatch(
+        EventRoutingKey.PLANNING_REQUESTED.value,
+        b'{"id":"11111111-1111-4111-8111-111111111111",'
+        b'"creationDate":"2026-12-12T10:00:00Z",'
+        b'"runId":"22222222-2222-4222-8222-222222222222",'
+        b'"correlationId":"33333333-3333-4333-8333-333333333333","schemaVersion":1}',
+    )
+    assert observed == [
+        (
+            settings,
+            UUID("22222222-2222-4222-8222-222222222222"),
+            UUID("11111111-1111-4111-8111-111111111111"),
+        )
+    ]

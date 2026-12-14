@@ -34,6 +34,10 @@ namespace AITravelPlanner.Infrastructure.Persistence.Migrations
                         .HasColumnType("bigint")
                         .HasColumnName("active_duration_ms");
 
+                    b.Property<JsonElement?>("CandidateCatalogSnapshot")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("candidate_catalog_snapshot");
+
                     b.Property<JsonElement?>("CandidateMenuSnapshot")
                         .HasColumnType("jsonb")
                         .HasColumnName("candidate_menu_snapshot");
@@ -44,6 +48,10 @@ namespace AITravelPlanner.Infrastructure.Persistence.Migrations
                         .HasColumnName("candidate_pool")
                         .HasDefaultValueSql("'[]'::jsonb");
 
+                    b.Property<Guid?>("CandidateProposalVersion")
+                        .HasColumnType("uuid")
+                        .HasColumnName("candidate_proposal_version");
+
                     b.Property<JsonElement?>("Candidates")
                         .HasColumnType("jsonb")
                         .HasColumnName("candidates");
@@ -52,6 +60,10 @@ namespace AITravelPlanner.Infrastructure.Persistence.Migrations
                         .HasColumnType("jsonb")
                         .HasColumnName("confirmed_selection");
 
+                    b.Property<string>("FailureCode")
+                        .HasColumnType("text")
+                        .HasColumnName("failure_code");
+
                     b.Property<Guid>("PlanningSessionId")
                         .HasColumnType("uuid")
                         .HasColumnName("planning_session_id");
@@ -59,6 +71,22 @@ namespace AITravelPlanner.Infrastructure.Persistence.Migrations
                     b.Property<int>("RepairRoundCount")
                         .HasColumnType("integer")
                         .HasColumnName("repair_round_count");
+
+                    b.Property<string>("StagedCatalogFingerprint")
+                        .HasColumnType("text")
+                        .HasColumnName("staged_catalog_fingerprint");
+
+                    b.Property<JsonElement?>("StagedCatalogSnapshot")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("staged_catalog_snapshot");
+
+                    b.Property<JsonElement?>("StagedMenuSnapshot")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("staged_menu_snapshot");
+
+                    b.Property<Guid?>("StagedProposalVersion")
+                        .HasColumnType("uuid")
+                        .HasColumnName("staged_proposal_version");
 
                     b.Property<DateTimeOffset>("StartedAt")
                         .HasColumnType("timestamp with time zone")
@@ -73,6 +101,26 @@ namespace AITravelPlanner.Infrastructure.Persistence.Migrations
                     b.Property<int>("ToolCallCount")
                         .HasColumnType("integer")
                         .HasColumnName("tool_call_count");
+
+                    b.Property<byte[]>("WorkerCapabilityHash")
+                        .HasColumnType("bytea")
+                        .HasColumnName("worker_capability_hash");
+
+                    b.Property<long>("WorkerFencingToken")
+                        .HasColumnType("bigint")
+                        .HasColumnName("worker_fencing_token");
+
+                    b.Property<DateTimeOffset?>("WorkerLeaseExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("worker_lease_expires_at");
+
+                    b.Property<Guid?>("WorkerLeaseId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("worker_lease_id");
+
+                    b.Property<DateTimeOffset?>("WorkerStartedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("worker_started_at");
 
                     b.HasKey("RunId");
 
@@ -124,6 +172,46 @@ namespace AITravelPlanner.Infrastructure.Persistence.Migrations
                         .IsUnique();
 
                     b.ToTable("check_ins", (string)null);
+                });
+
+            modelBuilder.Entity("Domain.Entities.Graph1DispatchIntent", b =>
+                {
+                    b.Property<Guid>("RunId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("run_id");
+
+                    b.Property<Guid>("CommandId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("command_id");
+
+                    b.HasKey("RunId");
+
+                    b.HasIndex("CommandId")
+                        .IsUnique();
+
+                    b.ToTable("graph1_dispatch_intents", (string)null);
+                });
+
+            modelBuilder.Entity("Domain.Entities.Graph1RepairAttempt", b =>
+                {
+                    b.Property<Guid>("RunId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("run_id");
+
+                    b.Property<Guid>("AttemptId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("attempt_id");
+
+                    b.Property<int>("Round")
+                        .HasColumnType("integer")
+                        .HasColumnName("round");
+
+                    b.HasKey("RunId", "AttemptId");
+
+                    b.HasIndex("RunId", "Round")
+                        .IsUnique();
+
+                    b.ToTable("graph1_repair_attempts", (string)null);
                 });
 
             modelBuilder.Entity("Domain.Entities.GroupInvitation", b =>
@@ -715,6 +803,12 @@ namespace AITravelPlanner.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("creator_account_id");
 
+                    b.Property<long>("Graph1MembershipRevision")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("bigint")
+                        .HasDefaultValue(0L)
+                        .HasColumnName("graph1_membership_revision");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(80)
@@ -1078,6 +1172,28 @@ namespace AITravelPlanner.Infrastructure.Persistence.Migrations
                     b.Navigation("Place");
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("Domain.Entities.Graph1DispatchIntent", b =>
+                {
+                    b.HasOne("Domain.Entities.AgentRun", "Run")
+                        .WithOne()
+                        .HasForeignKey("Domain.Entities.Graph1DispatchIntent", "RunId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Run");
+                });
+
+            modelBuilder.Entity("Domain.Entities.Graph1RepairAttempt", b =>
+                {
+                    b.HasOne("Domain.Entities.AgentRun", "Run")
+                        .WithMany()
+                        .HasForeignKey("RunId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Run");
                 });
 
             modelBuilder.Entity("Domain.Entities.GroupInvitation", b =>

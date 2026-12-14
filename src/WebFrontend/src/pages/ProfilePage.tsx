@@ -145,6 +145,7 @@ export function ProfilePage() {
             <Link className="profile-nav-item profile-nav-item-active" to="/profile" aria-current="page">Profile</Link>
             <Link className="profile-nav-item" to="/my-places">My places</Link>
             <Link className="profile-nav-item" to="/groups">Groups</Link>
+            <Link className="profile-nav-item" to="/plan">Plan a trip</Link>
           </nav>
         </div>
       </header>

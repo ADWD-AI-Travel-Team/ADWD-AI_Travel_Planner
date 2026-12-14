@@ -24,6 +24,7 @@ export function GroupsHeader() {
           <Link className="profile-nav-item profile-nav-item-active" to="/groups" aria-current="page">
             Groups
           </Link>
+          <Link className="profile-nav-item" to="/plan">Plan a trip</Link>
         </nav>
       </div>
     </header>

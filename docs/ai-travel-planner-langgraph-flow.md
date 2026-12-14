@@ -3,12 +3,15 @@
 ## 1. High-level design
 
 Use **two separate LangGraph executions** with the candidate proposal, menu
-snapshot, and human confirmation stored as JSONB in PostgreSQL for the run.
-This is the target design; writing the proposal and menu snapshot is not yet
-implemented:
+snapshot, catalog snapshot and human confirmation persisted for the run.
+This is the target design; writing the proposal and snapshots is not yet
+implemented, and catalog snapshot storage remains to be designed:
 
 - **Graph 1 – Candidate Discovery:** Collect and rank places, then wait for the user to confirm.
 - **Graph 2 – Itinerary Planning:** Generate the schedule, calculate costs, validate constraints, and repair violations.
+
+The [Graph 1 decisions](implementation/feature-4-graph1-decisions.md) record
+the current delivery scope and open integration details.
 
 The LLM handles planning and reasoning. Deterministic code handles calculations and enforcement. The backend owns authentication, group context, confirmation states, and Save authorization.
 
@@ -20,11 +23,12 @@ flowchart TD
     D --> E[LLM scores and proposes shortlist]
     E --> F[Validate shortlist references]
     F --> G[get_menu for persisted shortlist]
-    G --> H[Enrich response and persist menu snapshot; do not send menus back to model]
+    G --> H[Persist matching catalog and menu snapshots; do not send menus back to model]
     H --> I[User pins/removes places]
     I --> J{User confirms?}
     J -- No --> I
-    J -- Yes --> K[Start planning graph]
+    J -- Yes --> J1[Persist confirmation and report saved]
+    J1 -. Future Graph 2 integration .-> K[Start planning graph]
     K --> L[get_travel_time + get_weather]
     L --> M[LLM generates itinerary JSON]
     M --> N[Validate JSON schema]
@@ -65,10 +69,10 @@ flowchart TD
 | 1 | `load_context` | Backend loads authenticated user, group members, budgets, and interests. |
 | 2 | `get_profile` | Get interests and previously visited places. |
 | 3 | `search_places` | Search checked places by type, district, opening hours, and price level. |
-| 4 | `score_candidates` | LLM scores places against member interests and an allowlisted place-summary projection. Omit `ticketPriceVnd` from model context even though it exists in the trusted `search_places` result. |
+| 4 | `score_candidates` | LLM scores places against member interests and the approved [planning-data projection](contract/feature-4/graph1-candidates.md#4-graph-1-model-input-boundary). Exclude prices, `priceLevel`, opening data, visited history, starting place and place descriptions from Graph 1 prompts. |
 | 5 | `generate_day_framework` | LLM proposes 8–12 places and a morning/afternoon/evening framework. Validate every place ID against the search result, then persist the shortlist. |
 | 6 | `get_menu` | Make one bulk `get_menu` call with `place: "candidate-shortlist"` for the persisted shortlist. It retrieves the complete menus before the user confirms. |
-| 7 | `save_candidates` | Enrich the user-facing candidate response with the retrieved menus and persist the menu snapshot privately. The validated shortlist is already persisted before `get_menu`. Do not send menu results or prices back into a model prompt. ASP.NET controls access and confirmation state. |
+| 7 | `save_candidates` | Persist matching catalog and menu snapshots and transition to ready atomically; use these snapshots for the candidate response and authorized later reads. The validated shortlist is already persisted before `get_menu`. Do not send menu results or prices back into a model prompt. ASP.NET controls access and confirmation state. |
 
 This adds one Graph 1 tool call: the expected candidate phase uses three calls
 (`get_profile`, `search_places`, and bulk `get_menu`). With up to nine tool
@@ -87,8 +91,12 @@ orchestration must not assume a spare call.
       "name": "City History Museum",
       "category": "museum",
       "district": "District 1",
+      "address": "Example address 1",
       "priceLevel": 2,
-      "openingHours": "09:00-17:00",
+      "openingHours": {
+        "mon": [], "tue": [], "wed": [], "thu": [], "fri": [], "sat": [],
+        "sun": [{"opensAt": "09:00", "closesAt": "17:00"}]
+      },
       "indoorOutdoor": "indoor",
       "menuItems": [
         {
@@ -98,7 +106,7 @@ orchestration must not assume a spare call.
           "priceVnd": 40000
         }
       ],
-      "memberScores": [
+      "scores": [
         {
           "travelerAlias": "traveler-1",
           "score": 9,
@@ -121,22 +129,28 @@ orchestration must not assume a spare call.
       "name": "Riverside Botanical Garden",
       "category": "park",
       "district": "District 3",
+      "address": "Example address 2",
       "priceLevel": 1,
-      "openingHours": "06:00-18:00",
+      "openingHours": {
+        "mon": [], "tue": [], "wed": [], "thu": [], "fri": [], "sat": [],
+        "sun": [{"opensAt": "06:00", "closesAt": "18:00"}]
+      },
       "indoorOutdoor": "outdoor",
-      "items": [
+      "menuItems": [
         {
           "itemId": "ITEM_002",
-          "displayName": "Garden admission",
-          "unitPriceVnd": 20000
+          "name": "Garden admission",
+          "kind": "ticket",
+          "priceVnd": 20000
         },
         {
           "itemId": "ITEM_003",
-          "displayName": "Audio guide",
-          "unitPriceVnd": 30000
+          "name": "Audio guide",
+          "kind": "service",
+          "priceVnd": 30000
         }
       ],
-      "memberScores": [
+      "scores": [
         {
           "travelerAlias": "traveler-1",
           "score": 7,
@@ -159,36 +173,42 @@ orchestration must not assume a spare call.
       "name": "Local Food Market",
       "category": "market",
       "district": "District 5",
+      "address": "Example address 3",
       "priceLevel": 2,
-      "openingHours": "07:00-20:00",
-      "indoorOutdoor": "mixed",
-      "items": [
+      "openingHours": {
+        "mon": [], "tue": [], "wed": [], "thu": [], "fri": [], "sat": [],
+        "sun": [{"opensAt": "07:00", "closesAt": "20:00"}]
+      },
+      "indoorOutdoor": "indoor",
+      "menuItems": [
         {
           "itemId": "ITEM_004",
-          "displayName": "Tasting set",
-          "unitPriceVnd": 85000
+          "name": "Tasting set",
+          "kind": "food",
+          "priceVnd": 85000
         },
         {
           "itemId": "ITEM_005",
-          "displayName": "Cooking demonstration ticket",
-          "unitPriceVnd": 120000
+          "name": "Cooking demonstration ticket",
+          "kind": "ticket",
+          "priceVnd": 120000
         }
       ],
-      "memberScores": [
+      "scores": [
         {
           "travelerAlias": "traveler-1",
           "score": 8,
-          "reason": "The market's food stalls match this traveler's stated interest in local cuisine."
+          "reason": "The market category matches this traveler's stated interest in local culture."
         },
         {
           "travelerAlias": "traveler-2",
           "score": 7,
-          "reason": "The mixed indoor and outdoor setting partly matches this traveler's stated interest in outdoor activities."
+          "reason": "The indoor setting is less aligned with this traveler's stated interest in outdoor activities."
         },
         {
           "travelerAlias": "traveler-3",
           "score": 8,
-          "reason": "The cooking demonstration matches this traveler's stated interest in local culture."
+          "reason": "The market category matches this traveler's stated interest in local culture."
         }
       ]
     }
@@ -205,7 +225,12 @@ orchestration must not assume a spare call.
 }
 ```
 
-This is an illustrative, abbreviated **user-facing response**; a real proposal contains 8–12 candidates. The model-generated proposal contains place IDs, scores, reasons, and the day framework, but does not generate `menuItems`. After validating and persisting the shortlist, the orchestrator retrieves complete menus in one bulk tool call and adds them to the response for the candidate screen. The menu result, including prices, is not fed back into the model. Each `memberScores` list must include every current member represented by a run-scoped `travelerAlias`; each score is an integer from 0 to 10 and each reason must be grounded in actual profile/place data. Validate every `placeId` and `itemId` against tool results. The frontend may map aliases to authorized member labels; never return internal member IDs or ask the model to generate names. `dayFramework` suggests a date and broad time-of-day grouping, not exact stop times.
+This is an illustrative, abbreviated **user-facing response**; a real proposal contains 8–12 candidates. The model-generated proposal contains place IDs, scores, reasons, and the day framework, but does not generate `menuItems`. After validating and persisting the shortlist, the orchestrator retrieves complete menus in one bulk tool call and adds them to the response for the candidate screen. The menu result, including prices, is not fed back into the model. Each `scores` list must include every current member represented by a run-scoped `travelerAlias`; each score is an integer from 0 to 10 and each reason must be grounded in actual profile/place data. Validate every `placeId` and `itemId` against tool results. The frontend may map aliases to authorized member labels; never return internal member IDs or ask the model to generate names. `dayFramework` suggests a date and broad time-of-day grouping, not exact stop times.
+
+Include each run date once with morning, afternoon and evening arrays. A slot
+may be empty, but the framework must contain at least one candidate. A candidate
+ID may appear at most once across all slots and must belong to the proposal;
+candidates not placed in the framework remain selectable.
 
 ### First human confirmation
 
@@ -229,6 +254,10 @@ Keep the original `runId`, `candidates`, `dayFramework`, and `warning` fields in
 ```
 
 `selectedPlaceIds` must refer to candidate places, and `pinnedPlaceIds` must be a subset of the selected IDs. Places omitted from `selectedPlaceIds` are removed. Persist confirmation in the run's database state; the planning graph must use only confirmed IDs and their saved menu snapshot entries, not the original search results.
+
+For the Graph 1 delivery, confirmation only persists the selection and reports
+that it was saved. It does not start Graph 2 or return a schedule. The later
+Graph 2 integration must define its start and response contract separately.
 
 ## 3. Graph 2 – Itinerary Planning
 
@@ -558,9 +587,9 @@ For every tool call, the orchestrator supplies the trusted `runId` and server-si
 
 | Function | Description | Request | Response |
 |---|---|---|---|
-| `get_profile` | Gets the planning-relevant profile data for current members of this run's group. | `{}`. Run context is attached by the backend. | `{ members: [{ travelerAlias, interests, visitedPlaceIds }] }`. No names, emails, account IDs, or unrelated profile fields. |
-| `search_places` | Finds verified, active places eligible for this trip. | Optional `category`, `district`, `priceLevel`, `indoorOutdoor`, `openDuring`, bounded `pageSize`, and `cursor`. `indoorOutdoor` accepts only `"indoor"` or `"outdoor"`. | `{ places: [{ placeId, name, category, district, priceLevel, openingHours, indoorOutdoor }], nextCursor }`. At most 50 checked results; no invented places. |
-| `get_menu` | Gets checked purchasable items for Graph 1's shortlist. | `{ place: "candidate-shortlist" }`. The shortlist must be persisted and schema-validated first. | `{ places: [{ placeId, items: [{ itemId, displayName, kind, unitPriceVnd }] }] }`. Returns complete authoritative menus; it does not fabricate, pad, or truncate menus. After confirmation, Graph 2 filters the saved menu snapshot to selected places instead of calling `get_menu` again. |
+| `get_profile` | Gets the planning-relevant profile data for current members of this run's group. | `{ "member": "group" }`. Run context is attached by the backend. | `{ members: [{ travelerAlias, interests, visitedPlaceIds }] }`. No names, emails, account IDs, or unrelated profile fields. |
+| `search_places` | Finds verified, active places eligible for this trip. | Optional `type`, `district`, `setting`, `priceLevel`, `date`, and `time`; see the MCP contract for exact rules. | `{ items: [...] }`. At most 50 checked results; no invented places. |
+| `get_menu` | Gets checked purchasable items for Graph 1's shortlist. | `{ place: "candidate-shortlist" }`. The shortlist must be persisted and schema-validated first. | `{ places: [{ placeId, items: [{ itemId, name, kind, priceVnd }] }] }`. Returns complete authoritative menus; it does not fabricate, pad, or truncate menus. After confirmation, Graph 2 filters the saved menu snapshot to selected places instead of calling `get_menu` again. |
 | `get_travel_time` | Gets precomputed motorbike travel durations. | `{ fromPlaceIds, toPlaceIds }`, using equal-length arrays of known place identifiers and pairing entries by index. | `{ durations: [{ fromPlaceId, toPlaceId, durationMinutes }] }`. Missing matrix data is an explicit tool error, not an estimate. |
 | `get_weather` | Gets weather and public-holiday information for the trip period. | `{ startDate, endDate }`, for at most seven consecutive HCMC local dates. | `{ days: [{ date, rainProbabilityPercent: [24 hourly values] }], publicHolidays }`. Array index is the local hour 00:00–23:00; an unavailable authoritative data source is an explicit error. |
 | `compute_cost` | Deterministically calculates per-member and group spending from authoritative prices and the run's budgets. | Schedule days/stops and item selections using `travelerAlias`, `itemId`, and quantity. No prices, totals, budgets, or identity fields. | `{ groupTotalVnd, members: [{ travelerAlias, totalVnd, overLimit }], groupOverLimit }`. This is backend code, not an LLM calculation. |
@@ -572,14 +601,17 @@ All tools use closed schemas, reject unknown or invalid arguments, and return ex
 
 | Function | Description | Request | Response |
 |---|---|---|---|
-| `POST /agent/runs` | Authenticates the caller, resolves and snapshots the active group context, creates a run, and starts Graph 1. | Authenticated session plus `{ dates, dailyWindow: { startTime, endTime }, startingPlaceId }`. No user or group ID in the body. | Normally `201` with `{ runId, status: "awaiting_candidate_confirmation", candidates, warning: null }`. Returns explicit authentication, membership, validation, insufficient-candidate, provider, or limit errors as specified by the API contract. |
-| `POST /agent/runs/{runId}/candidate-confirmations` | Persists the user's candidate selection and resumes Graph 2 once. | Authenticated session; route `runId`; `{ selectedPlaceIds, pinnedPlaceIds }`. Both lists must refer to this run's candidates, and pinned IDs must be selected. | `200` with `{ runId, status, draft, costSummary, repairRounds, toolCalls, warning }`, or a documented error. Duplicate confirmation must not launch another generation. |
+| `POST /agent/runs` | Authenticates the caller, resolves and snapshots the active group context, creates a run, and starts Graph 1. | Authenticated session, UUID `Idempotency-Key` header, and `{ dates, dailyWindow: { startTime, endTime }, startingPlaceId }`. No user or group ID in the body. | Normally `201` with `{ runId, status: "awaiting_candidate_confirmation", candidates, warning: null }`. A matching request in progress returns `409` with `runId`. Other errors follow the API contract. |
+| `POST /agent/runs/{runId}/candidate-confirmations` | In the Graph 1 delivery, validates and persists the user's candidate selection without starting Graph 2. | Authenticated session; route `runId`; `{ selectedPlaceIds, pinnedPlaceIds }`. Both lists must refer to this run's candidates, and pinned IDs must be selected. | `200` with `{ runId, status: "candidates_confirmed", confirmation: { selectedPlaceIds, pinnedPlaceIds } }`, or a documented error. Duplicate confirmation returns `409`. |
 | `GET /agent/runs/{runId}` | Reads a run's current state/result for its owner. | Authenticated session and route `runId`. | `200` with current status and available candidate proposal or draft, counters, and warning. Unknown runs and runs owned by someone else both return `404`. |
 | Feature 6 Save endpoint | Saves a user-reviewed, possibly edited itinerary only after independent authorization and validation. | Authenticated session and the final edited schedule; the API resolves group context server-side. | On success, the persisted schedule and appropriate success status. On failure, a validation/authorization error; invalid drafts are never shared. The exact route and response schema are defined by Feature 6. |
 
 ### 8.3 Python LangGraph worker functions
 
-The Python service is a RabbitMQ worker, not a public HTTP API. ASP.NET remains responsible for authentication, authorization, run ownership, and persistence of run metadata and confirmation state. ASP.NET publishes commands to the worker; the worker returns a correlated reply so the 8.2 endpoints can return their documented response shapes.
+The Python service is a RabbitMQ worker, not a public HTTP API. ASP.NET remains
+responsible for authentication, authorization, run ownership and persistent
+state. The target uses a durable command and correlated result notification;
+Core database state is authoritative even if a notification is lost.
 
 When Graph execution calls `POST /mcp/tools`, PlannerAgent sends the
 server-only `X-MCP-Secret-Key` header. The Core API compares that header with
@@ -590,12 +622,12 @@ Core still resolves and authorizes the `runId` and trusted planning context.
 | Python function | Responsibility |
 |---|---|
 | `run_worker()` | Connect to RabbitMQ, declare or verify the command queue, set consumer prefetch, and start consuming messages. |
-| `handle_message(message)` | Decode a delivery, validate its envelope, dispatch it, publish a reply, and acknowledge only after processing has completed. |
-| `validate_command(message)` | Validate the message version, `messageId`, `correlationId`, `runId`, command type, and command-specific payload. Reject malformed or unsupported messages explicitly. |
-| `dispatch_command(command)` | Route `start_candidate_discovery` to Graph 1 or `confirm_candidates` to Graph 2. |
+| `handle_message(message)` | Validate a delivery, dispatch it and acknowledge only after the required state and recoverable notification are durable. |
+| `validate_command(message)` | Validate `id`, `creationDate`, `schemaVersion`, `correlationId` and `runId` for Graph 1. Reject malformed or unsupported messages explicitly. |
+| `dispatch_command(command)` | Route `start_candidate_discovery` to Graph 1. Routing a later command to Graph 2 is deferred to its integration. |
 | `load_run_context(run_id)` | Fetch the trusted run context from an authenticated internal ASP.NET service. Do not accept client-supplied identity or budget data. Keep internal member IDs out of model-visible graph state; expose run-scoped aliases instead. |
-| `publish_reply(reply_to, correlation_id, result)` | Return the result or structured error to ASP.NET using the delivery's reply destination and correlation ID. |
-| `handle_processing_error(error, message)` | Classify failures, apply bounded retries for transient errors, and send exhausted or non-retryable deliveries to a dead-letter queue. |
+| `publish_reply(reply_to, correlation_id, result)` | Future messaging responsibility: ensure the correlated result notification is recoverable; the exact outbox publisher and topology remain to be designed. |
+| `handle_processing_error(error, message)` | Classify failures and quarantine malformed messages safely. Outbox publication retries must not rerun a claimed Graph 1, model or tool. |
 | `build_candidate_graph()` | Assemble Graph 1 from the candidate-discovery nodes below. |
 | `load_context_node(state)` | Load run-scoped planning inputs required by Graph 1. |
 | `get_profile_node(state)` | Retrieve interests and visited places for current members using aliases. |
@@ -615,7 +647,20 @@ Core still resolves and authorizes the `runId` and trusted planning context.
 | `repair_itinerary_node(state)` | Ask the model to repair a schema-valid itinerary using the current violations; enforce the shared two-repair limit. |
 | `save_draft_node(state)` | Ask ASP.NET to persist the completed draft and return the draft, cost summary, counters, and warning. |
 
-RabbitMQ messages should carry a schema version, command type, `messageId`, `correlationId`, and `runId`. The worker must be idempotent for redelivered messages so a retry cannot launch duplicate graph execution or persist duplicate results. Core owns run-scoped proposal and menu JSONB persistence and authorizes access; never accept a client-controlled storage path. A model must never receive RabbitMQ credentials, ASP.NET service credentials, internal member IDs, or authorization tokens.
+Graph 1 command and `Graph1ResultIntegrationEvent` messages use UUID `id`,
+`correlationId` and `runId`, UTC `creationDate` and integer `schemaVersion: 1`;
+results add `ready` or `failed` and, on failure, a safe error code. They carry
+no private planning data or capability. The worker obtains a run-scoped
+capability through an authenticated internal claim; a command ID is not a
+secret or proof of delivery. The target uses a transactional outbox, worker
+lease and fencing; expired claimed-worker leases fail the run instead of
+automatically rerunning the graph. ACK requires durable state, and stale
+workers must not persist results. Role enforcement, detailed recovery and
+quarantine transactions remain to be implemented and tested; see the
+[Graph 1 decisions](implementation/feature-4-graph1-decisions.md). Core owns
+private run persistence and authorizes access; never accept a client-controlled
+storage path. A model must never receive RabbitMQ credentials, ASP.NET service
+credentials, internal member IDs, or authorization tokens.
 
 ## 9. Step 4 itinerary JSON format
 

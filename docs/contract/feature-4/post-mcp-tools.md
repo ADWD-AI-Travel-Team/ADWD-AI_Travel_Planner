@@ -33,14 +33,18 @@ schema-check, and persist the candidate shortlist first; then invoke
 results to the response shown to the user. Do not feed that result back to the
 model. `search_places` also returns `ticketPriceVnd` on this server-side wire
 contract, so the orchestrator must project its result onto an explicit
-model-safe allowlist before adding place context to a prompt. The projection may
-include public place identifiers and summaries, category, district, catalog
-interest tags, `priceLevel`, opening hours, indoor/outdoor classification,
-typical duration, and eligibility status; it must exclude `ticketPriceVnd` and
-all menu item prices. Any later model prompt must continue to receive only
-explicitly permitted fields. Tests must verify both search-result projection and
-that menu results never enter model prompts; a tool returning prices does not
-authorize exposing them to a model.
+model-safe allowlist before adding place context to a prompt. For Graph 1, the
+projection must exclude `priceLevel`, opening hours and information derived
+from opening hours, in addition to `ticketPriceVnd` and all menu data and
+prices. These fields remain available to trusted code where applicable; this
+restriction does not change the `search_places` wire response or filters.
+Graph 1 also excludes `visitedPlaceIds`, `startingPlaceId` and place descriptions
+from prompts; previously visited places remain eligible. The approved
+planning-data fields and remaining open bounds are in the
+[candidate contract](graph1-candidates.md). Any later model prompt must
+continue to receive only explicitly permitted fields. Tests must inspect
+prompts as well as projections; a tool returning a field does not authorize
+exposing it to a model.
 
 ### Purpose, access, and identity
 
@@ -53,13 +57,21 @@ it, and it must never be supplied by the model as part of `arguments`.
 
 Calls from a browser, an end user, or any other client are forbidden. The
 Python PlannerAgent is the only intended caller. Python authenticates to Core
-by sending a server-only `X-MCP-Secret-Key` header. The header value is the
-shared MCP service secret from backend environment/secret configuration.
+by sending a server-only `X-MCP-Secret-Key` header. The handler requires the
+dedicated Graph 1 worker credential, distinct from the legacy MCP secret.
 
 The MCP secret is transport authentication for the trusted Python service. It
 does not itself select a user or group and does not replace run authorization.
 Core must still verify that `runId` belongs to the authorized planning run and
 its server-resolved owner/context before every tool call.
+The selected Graph 1 boundary additionally uses a worker-role credential in
+`X-MCP-Secret-Key` and `X-Run-Capability`. Core validates the current lease and
+fence for writes, including the tool-slot reservation performed by each
+authorized tool call. Use `X-Lease-Id` and `X-Fencing-Token` for these calls.
+Capability issuance and renewal are specified in the
+[internal contract](graph1-internal-operations.md). The handler now enforces
+this boundary, but worker integration, renewal and recovery remain incomplete.
+Existing shared-secret-only clients must be updated before deployment.
 
 ### Wire conventions
 
@@ -282,13 +294,22 @@ call; the tool must not trust a list of IDs supplied in `arguments`. After user
 confirmation, Graph 2 filters the persisted menu snapshot by the confirmed
 selection and does not call `get_menu` again.
 
+For the selected Graph 1 design, Core reads the shortlist menus and approved
+catalog fields from a consistent database view and durably stages them against
+the run, proposal and current lease during this single tool call. A staging
+failure makes the tool call fail; it must not return success. The tool response
+shape below is unchanged and the staged data is not a ready candidate result.
+This staging behavior is not yet implemented.
+
 The target storage is private PostgreSQL JSONB on the run: `candidates` for the
 validated proposal and `candidate_menu_snapshot` for the complete matching menu
 result. These fields are mapped in `AgentRun`; the corresponding migration must
 be reviewed and applied separately before use against a database.
 The candidate response must not be marked ready for confirmation until the
-snapshot is persisted against the same proposal; failures must not produce a
-partial or success-shaped result.
+menu snapshot and the approved catalog display snapshot are persisted against
+the same proposal. The catalog snapshot's storage and concurrency mechanism
+remain to be designed; it is not part of the existing menu snapshot mapping.
+Failures must not produce a partial or success-shaped result.
 
 Result:
 
@@ -574,9 +595,12 @@ a live forecast.
 The orchestration layer must also enforce R4 across this endpoint and model
 calls:
 
-- increment the per-run tool-call count before or atomically with each attempt;
-- reject malformed and unsupported calls at call 13 or later without executing
-  the tool;
+- after service/run authorization, atomically reserve a tool-call slot before
+  validating arguments or executing the tool; malformed and unsupported
+  attempts consume a slot;
+- reserve at most 12 slots per run. At the limit, reject and audit further
+  requests without executing a tool or incrementing the reserved-slot counter
+  beyond 12. Unauthorized requests must not change the run counter;
 - share the 90-second active-time budget with model calls and repairs;
 - apply no more than 2 repair rounds to candidate or schedule model output;
 - return `TOOL_CALL_LIMIT`, `TIME_LIMIT`, or `REPAIR_LIMIT` only for private

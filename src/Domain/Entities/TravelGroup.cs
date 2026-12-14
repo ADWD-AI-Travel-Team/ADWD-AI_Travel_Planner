@@ -7,6 +7,7 @@ public sealed class TravelGroup
     public string Name { get; set; } = string.Empty;
     public long? TotalBudgetVnd { get; set; }
     public long Revision { get; set; } = 1;
+    public long Graph1MembershipRevision { get; private set; }
     public DateTimeOffset CreatedAt { get; init; } = DateTimeOffset.UtcNow;
 
     public ICollection<GroupMembership> Memberships { get; set; } = [];

@@ -576,6 +576,7 @@ matching with F4 is still a review item.
 | name | text; validated group name |
 | total_budget_vnd | bigint?; 0..1000000000, null only legacy unset |
 | revision | bigint >=1; membership/cap/total generation |
+| graph1_membership_revision | bigint; database-maintained guard for membership insert/delete/group changes |
 | created_at | timestamptz |
 
 ### 3.10 group_memberships
@@ -592,6 +593,10 @@ column. Group+creator membership are one transaction; creator is a member is an
 application invariant. Creator alone changes total; each member changes own cap.
 Readiness/min cap are derived. Changed join/cap/total increments group revision
 once under group lock; replay/no-op does not. No leave/kick/transfer feature added.
+The separate Graph 1 guard is advanced by a database trigger on membership
+insertion, deletion and group reassignment, including direct database writers.
+Its migration has been tested only in an isolated test database; deployment
+requires explicit approval.
 
 ### 3.11 group_invitations
 
@@ -661,6 +666,11 @@ reconciliation policy, not invented scores for later joiners.
 | run_id | uuid PK |
 | planning_session_id | uuid UQ FK planning_sessions; manual has none |
 | state | text; existing F4 lifecycle states |
+| failure_code | text?; safe error code intended for Graph 1 `failed` status |
+| worker_lease_id / worker_fencing_token | uuid? / bigint; stored lease identity and generation |
+| worker_capability_hash | bytea?; hash only, never the capability token |
+| worker_lease_expires_at | timestamptz?; checked against the database clock |
+| worker_started_at | timestamptz?; database-clock claim time used to cap the initial worker lease at 90 seconds |
 | candidate_pool | jsonb; place IDs returned by the latest successful `search_places` call |
 | candidates | jsonb?; validated candidate proposal with alias scores/reasons/time frames; null until available |
 | candidate_menu_snapshot | jsonb?; complete menus retrieved for the exact persisted candidate proposal; null until retrieved |
@@ -696,6 +706,22 @@ stay verified read-only file/provider snapshots; no duplicate tables required no
 The `candidates` and `candidate_menu_snapshot` columns above are design targets,
 not claims about the deployed database. EF mapping and an additive migration
 source exist; applying the migration requires explicit database approval.
+`failure_code` and worker lease fields have EF mapping and migration source.
+The immutable `graph1_dispatch_intents` row records each run's command in the
+creation transaction. Initial claim reads its PostgreSQL transaction commit
+timestamp to enforce the five-minute deadline and fails closed if the timestamp
+cannot be verified. Deployments must separately approve and enable
+`track_commit_timestamp` before relying on claims.
+
+The new Graph 1 migrations have only been applied to disposable test databases.
+Initial claim issues a hashed capability and lease, and a valid lease can be
+renewed up to its 90-second claim deadline. A recovery job fails expired
+dispatches and leases. The full phase-based active-time ledger is not yet
+implemented.
+
+The MVP staging migration adds a proposal version, private staged catalog and
+menu snapshots with a catalog fingerprint, and the published catalog snapshot.
+It has been applied only to approved disposable test databases.
 
 ### 3.15 schedules
 

@@ -66,6 +66,10 @@ entries whose place IDs are in the confirmed selection; it does not retrieve the
 menus again. F6 still validates the final schedule against current catalog data
 at Save.
 
+In the Graph 1 delivery, candidate confirmation only saves the selection and
+returns a confirmation response; it does not start Graph 2. Starting Graph 2 and
+returning a schedule remain future integration work.
+
 These describe storage responsibility/invariants, not proof that the current schema already supports them. Migrations/dependencies require the repository approval process.
 
 ## Errors

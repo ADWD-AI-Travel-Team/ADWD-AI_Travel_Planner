@@ -1,4 +1,5 @@
 using System.Text.Json;
+using AITravelPlanner.Application.Graph1;
 using eShop.EventBus.Events;
 using MediatR;
 using Microsoft.Extensions.DependencyInjection;
@@ -165,6 +166,16 @@ public sealed class RabbitMqIntegrationEventConsumer : BackgroundService
                 delivery.DeliveryTag,
                 multiple: false,
                 requeue: false,
+                cancellationToken);
+            return;
+        }
+
+        if (integrationEvent is PlanningRequestedIntegrationEvent)
+        {
+            // This command is published by Core for the agent, not handled by Core.
+            await channel.BasicAckAsync(
+                delivery.DeliveryTag,
+                multiple: false,
                 cancellationToken);
             return;
         }

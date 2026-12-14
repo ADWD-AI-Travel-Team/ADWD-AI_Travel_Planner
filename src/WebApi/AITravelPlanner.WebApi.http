@@ -90,3 +90,34 @@ DELETE https://localhost:7204/me/want-to-go/place-123
 X-CSRF-TOKEN: replace-with-requestToken
 Origin: https://localhost:7204
 Cookie: session_id=replace-with-session-id; antiforgery-cookie-name=replace-with-cookie-value
+
+###
+
+### Read Graph 1 worker context (requires a current lease and capability)
+GET https://localhost:7204/internal/agent/runs/00000000-0000-4000-8000-000000000001/context
+Accept: application/json
+X-MCP-Secret-Key: replace-with-worker-credential
+X-Run-Capability: replace-with-run-capability
+
+### Claim a committed Graph 1 command
+POST https://localhost:7204/internal/agent/runs/00000000-0000-4000-8000-000000000001/claims
+Content-Type: application/json
+X-MCP-Secret-Key: replace-with-worker-credential
+
+{
+  "commandId": "00000000-0000-4000-8000-000000000002"
+}
+
+### Invoke a Graph 1 tool using a current claim
+POST https://localhost:7204/mcp/tools
+Content-Type: application/json
+X-MCP-Secret-Key: replace-with-worker-credential
+X-Run-Capability: replace-with-run-capability
+X-Lease-Id: 00000000-0000-4000-8000-000000000003
+X-Fencing-Token: 1
+
+{
+  "runId": "00000000-0000-4000-8000-000000000001",
+  "toolName": "get_profile",
+  "arguments": { "member": "group" }
+}

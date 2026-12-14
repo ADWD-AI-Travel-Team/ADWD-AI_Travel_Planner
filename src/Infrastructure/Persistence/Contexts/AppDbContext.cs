@@ -36,6 +36,8 @@ public class AppDbContext : IdentityDbContext<User, IdentityRole<Guid>, Guid>
     public DbSet<PlanningSession> PlanningSessions { get; set; } = null!;
     public DbSet<PlanningMember> PlanningMembers { get; set; } = null!;
     public DbSet<AgentRun> AgentRuns { get; set; } = null!;
+    public DbSet<Graph1DispatchIntent> Graph1DispatchIntents { get; set; } = null!;
+    public DbSet<Graph1RepairAttempt> Graph1RepairAttempts { get; set; } = null!;
 
     protected override void OnModelCreating(ModelBuilder builder)
     {

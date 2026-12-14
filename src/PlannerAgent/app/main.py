@@ -2,6 +2,7 @@ import asyncio
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager, suppress
+from functools import partial
 
 from aio_pika.abc import AbstractIncomingMessage
 from fastapi import FastAPI
@@ -58,7 +59,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             event_dispatcher.register(
                 EventRoutingKey.PLANNING_REQUESTED.value,
                 PlanningRequestedIntegrationEvent,
-                PlanningRequestedIntegrationEventHandler,
+                partial(PlanningRequestedIntegrationEventHandler, active_settings),
             )
             event_dispatcher.register(
                 EventRoutingKey.PLANNING_CHANGED_TO_AWAITING_CONFIRMATION.value,

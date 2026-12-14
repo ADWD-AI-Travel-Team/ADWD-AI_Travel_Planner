@@ -44,6 +44,34 @@ this is not a blanket claim that every task was manually reviewed or unchanged.
 PA#3 Feature 1 contract-drafting and fixed-dataset documentation entries are
 recorded in the append-only [PA#3 activity log](docs/AI_LOG/AI_LOG_PA3.md).
 
+The current Graph 1 synthetic MVP work and its remaining verification gaps are
+also recorded in the [PA#3 activity log](docs/AI_LOG/AI_LOG_PA3.md).
+
+## 2026-12-14 — Local Graph 1 development run
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant; local Ollama
+  `qwen2.5:3b` for the development run.
+- **Parts assisted:** Local model integration, isolated test tooling, HTTPS
+  proxy configuration and guided execution against the development database.
+- **Human direction:** The user approved the development database changes,
+  chose a local model and confirmed the candidate selection.
+- **Validation and limitations:** One run returned eight candidates and the
+  saved state `candidates_confirmed`. This does not establish correctness for
+  all inputs; the dedicated Graph 1 frontend and Graph 2 remain future work.
+- **Evidence:** [Detailed PA#3 entry](docs/AI_LOG/AI_LOG_PA3.md).
+
+## 2026-12-14 — Graph 1 UI and event-loop correction
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Parts assisted:** Graph 1 setup and candidate-confirmation UI, Core
+  consumer loop fix, isolated broker regression and handoff documentation.
+- **Human direction:** The user requested no UI tests, approved backend
+  regression checks and explicitly authorized purging the two old queues.
+- **Validation and limitations:** A local-model end-to-end run passed with
+  the Core consumer active; the user confirmed a run through the UI. Graph 2
+  and exhaustive input/recovery testing remain open.
+- **Evidence:** [Detailed PA#3 entry](docs/AI_LOG/AI_LOG_PA3.md).
+
 ## 2026-12-12 — Indoor/outdoor search filter
 
 - **Tool / model:** Copilot SDK / VS Code coding assistant.
@@ -219,3 +247,571 @@ recorded in the append-only [PA#3 activity log](docs/AI_LOG/AI_LOG_PA3.md).
   migration was not applied; Graph 1 and snapshot persistence remain unfinished.
 - **Evidence:** See [the detailed PA3 log](docs/AI_LOG/AI_LOG_PA3.md) and
   [implementation plan](docs/implementation/feature-4-mcp-tools-implementation-plan.md).
+
+## 2026-12-13 -- Apply migration and fix test lint
+
+- **Parts assisted:** Applied the candidate proposal/menu snapshot migration to
+  the configured Supabase database with explicit user approval; fixed CA1861 in
+  a candidate-menu test after CI reported the analyzer issue.
+- **Validation:** EF migration history showed the migration applied. Repository
+  lint passed with an unrelated frontend warning; build and six focused tests
+  passed after the lint fix.
+- **Evidence:** See [the detailed PA3 log](docs/AI_LOG/AI_LOG_PA3.md).
+
+## 2026-12-13 -- Design Graph 1 and confirmation boundary
+
+- **Parts assisted:** Documented Graph 1 planning, the save-only confirmation
+  boundary and run-creation idempotency; reviewed the prerequisites for creating
+  a run and trusted planning context.
+- **User decisions:** Use Gemini temporarily for research, save confirmation
+  without starting Graph 2, and use an `Idempotency-Key` header with `409` and
+  `runId` for a matching run in progress.
+- **Limitations:** Graph 1 and its run-creation, snapshot, and confirmation
+  flows remain unimplemented.
+- **Evidence:** See [the detailed PA3 log](docs/AI_LOG/AI_LOG_PA3.md),
+  [F4 spec](docs/Specs/feature-4-agent-through-seven-tools.md), and
+  [Graph 1 decisions](docs/implementation/feature-4-graph1-decisions.md).
+
+## 2026-12-13 -- Plan Graph 1 implementation
+
+- **Parts assisted:** Created a phased Graph 1 implementation plan with
+  dependencies, contract review gates and verification criteria.
+- **Limitations:** Documentation only; the plan does not implement or verify
+  the Graph 1 flow.
+- **Evidence:** See [the detailed PA3 log](docs/AI_LOG/AI_LOG_PA3.md) and
+  [Graph 1 implementation plan](docs/implementation/feature-4-graph1-implementation-plan.md).
+
+## 2026-12-13 -- Align candidate score field
+
+- **Parts assisted:** Reconciled the candidate score field name across the F4
+  specification, LangGraph flow and Graph 1 planning documents.
+- **User decision:** Use `scores` rather than `memberScores` in the proposal
+  and public candidate response.
+- **Evidence:** See [the detailed PA3 log](docs/AI_LOG/AI_LOG_PA3.md) and
+  [Graph 1 decisions](docs/implementation/feature-4-graph1-decisions.md).
+
+## 2026-12-13 -- Draft Graph 1 candidate data contract
+
+- **Parts assisted:** Documented proposed model, stored and user-facing
+  candidate data, and aligned the F4 and LangGraph examples.
+- **User decision:** Use `dayFramework` as the sole date/time-of-day
+  representation instead of a separate per-candidate field.
+- **Limitations:** The contract is a draft; framework validation and the
+  complete closed schemas still require review before contract tests.
+- **Evidence:** See [the detailed PA3 log](docs/AI_LOG/AI_LOG_PA3.md) and
+  [working candidate contract](docs/contract/feature-4/graph1-candidates.md).
+
+## 2026-12-13 -- Define day framework rules
+
+- **Parts assisted:** Updated the Graph 1 candidate contract and related
+  specification, flow, decisions and implementation plan.
+- **User decision:** Approved the proposed date, slot, candidate uniqueness,
+  optional assignment and minimum-assignment rules.
+- **Limitations:** The complete candidate schema and model-input allowlist
+  remain open; Graph 1 is not implemented.
+- **Evidence:** See [the detailed PA3 log](docs/AI_LOG/AI_LOG_PA3.md) and
+  [working candidate contract](docs/contract/feature-4/graph1-candidates.md).
+
+## 2026-12-13 -- Limit Graph 1 model inputs
+
+- **Parts assisted:** Reconciled Graph 1 prompt restrictions across the
+  candidate and MCP contracts, specification, flow and implementation plan.
+- **User decision:** Exclude opening data and `priceLevel` from Graph 1 prompts.
+- **Limitations:** The rest of the model-input allowlist and exact schemas
+  remain under review; no Graph 1 implementation was added.
+- **Evidence:** See [the detailed PA3 log](docs/AI_LOG/AI_LOG_PA3.md) and
+  [working candidate contract](docs/contract/feature-4/graph1-candidates.md).
+
+## 2026-12-13 -- Define Graph 1 planning-data projection
+
+- **Parts assisted:** Documented the approved trip, member and place fields
+  provided to Graph 1 and aligned the related planning documents.
+- **User decision:** Approved the proposed structure and excluded visited-place
+  history from model prompts without filtering visited places.
+- **Limitations:** Input bounds and scoring for empty interests remain open;
+  this is not an implemented model integration.
+- **Evidence:** See [the detailed PA3 log](docs/AI_LOG/AI_LOG_PA3.md) and
+  [working candidate contract](docs/contract/feature-4/graph1-candidates.md).
+
+## 2026-12-13 -- Define neutral scores and reason bounds
+
+- **Parts assisted:** Documented how Graph 1 scores members without interests
+  and validates candidate-score reason lengths.
+- **User decision:** Use a neutral `5` with an explanation for empty interests;
+  require reasons of 1-300 Unicode characters after trimming.
+- **Limitations:** Other schema bounds and repair behavior remain under review.
+- **Evidence:** See [the detailed PA3 log](docs/AI_LOG/AI_LOG_PA3.md) and
+  [working candidate contract](docs/contract/feature-4/graph1-candidates.md).
+
+## 2026-12-13 -- Define candidate data fields
+
+- **Parts assisted:** Documented the closed model proposal, matching stored
+  structure and approved catalog fields in successful candidate responses.
+- **User decision:** Approved the proposed structure and seven catalog fields.
+- **Limitations:** Response closure, catalog consistency and other contract
+  details remain open; no implementation was added.
+- **Evidence:** See [the detailed PA3 log](docs/AI_LOG/AI_LOG_PA3.md) and
+  [working candidate contract](docs/contract/feature-4/graph1-candidates.md).
+
+## 2026-12-13 -- Snapshot candidate catalog fields
+
+- **Parts assisted:** Documented consistent catalog/menu snapshots for the
+  initial candidate response and authorized later reads.
+- **User decision:** Save the approved catalog fields with the matching proposal
+  and menu snapshot rather than enriching each read from the live catalog.
+- **Limitations:** Transaction and concurrency design remains open; no
+  implementation or database changes were made.
+- **Evidence:** See [the detailed PA3 log](docs/AI_LOG/AI_LOG_PA3.md) and
+  [working candidate contract](docs/contract/feature-4/graph1-candidates.md).
+
+## 2026-12-13 -- Define candidate repair behavior
+
+- **Parts assisted:** Documented bounded Graph 1 candidate repair, sanitized
+  feedback and explicit failure before readiness.
+- **User decision:** Approved `502 candidate-repair-limit` when available
+  candidate repairs are exhausted without a valid proposal.
+- **Limitations:** Timeout mapping and run recovery remain open; no
+  implementation was added.
+- **Evidence:** See [the detailed PA3 log](docs/AI_LOG/AI_LOG_PA3.md) and
+  [working candidate contract](docs/contract/feature-4/graph1-candidates.md).
+
+## 2026-12-13 -- Define candidate-stage limit errors
+
+- **Parts assisted:** Documented candidate-stage provider, time and tool-limit
+  error mappings and clarified the 12-call boundary.
+- **User decision:** Approved explicit `503` provider/tool-limit and `504`
+  timeout errors before readiness.
+- **Limitations:** The complete error envelope and run recovery remain open.
+- **Evidence:** See [the detailed PA3 log](docs/AI_LOG/AI_LOG_PA3.md) and
+  [working candidate contract](docs/contract/feature-4/graph1-candidates.md).
+
+## 2026-12-13 -- Define completed run replay
+
+- **Parts assisted:** Documented idempotent POST replay after processing ends.
+- **User decision:** Return `303 See Other` to the authorized run GET endpoint,
+  including for confirmed and failed runs, instead of creating or rerunning it.
+- **Limitations:** Exact GET schema and stuck-run recovery remain open.
+- **Evidence:** See [the detailed PA3 log](docs/AI_LOG/AI_LOG_PA3.md) and
+  [F4 specification](docs/Specs/feature-4-agent-through-seven-tools.md).
+
+## 2026-12-13 -- Define run request fingerprint
+
+- **Parts assisted:** Documented which validated request fields determine
+  idempotent run creation and how active-group changes affect replay.
+- **User decision:** Fingerprint the validated trip request and authorize
+  replay against the original run context without retargeting its group.
+- **Limitations:** Atomic storage and concurrent same-key handling remain open.
+- **Evidence:** See [the detailed PA3 log](docs/AI_LOG/AI_LOG_PA3.md) and
+  [F4 specification](docs/Specs/feature-4-agent-through-seven-tools.md).
+
+## 2026-12-13 -- Define Graph 1 read states
+
+- **Parts assisted:** Documented state-specific fields in authorized Graph 1
+  run reads and the distinction between a successful read and planning success.
+- **User decision:** Approved common fields and collecting, ready, confirmed
+  and failed response shapes.
+- **Limitations:** Complete error/warning shapes and access behavior when group
+  membership changes remain open.
+- **Evidence:** See [the detailed PA3 log](docs/AI_LOG/AI_LOG_PA3.md) and
+  [F4 specification](docs/Specs/feature-4-agent-through-seven-tools.md).
+
+## 2026-12-13 -- Define run owner access
+
+- **Parts assisted:** Aligned Graph 1 read, confirmation and replay access with
+  current membership in the run's original group.
+- **User decision:** Use `401` for no session, `404` for missing/non-owned run
+  IDs and `403` when the owner has left the original group.
+- **Limitations:** The effect of changes to other group members remains open.
+- **Evidence:** See [the detailed PA3 log](docs/AI_LOG/AI_LOG_PA3.md) and
+  [F4 specification](docs/Specs/feature-4-agent-through-seven-tools.md).
+
+## 2026-12-13 -- Handle changed run membership
+
+- **Parts assisted:** Documented Graph 1 access when group membership differs
+  from the run's frozen member set.
+- **User decision:** Return `409 planning-context-changed` without candidate
+  data on read, confirmation and replay; use a new key for a new run.
+- **Limitations:** Worker publication races still require concurrency design.
+- **Evidence:** See [the detailed PA3 log](docs/AI_LOG/AI_LOG_PA3.md) and
+  [F4 specification](docs/Specs/feature-4-agent-through-seven-tools.md).
+
+## 2026-12-13 -- Define candidate 201 response schema
+
+- **Parts assisted:** Documented the closed server-side candidate `201` schema,
+  required fields and client forward-compatibility guidance.
+- **User decision:** Approved the proposed successful response shape.
+- **Limitations:** GET/error schemas and list ordering remain open.
+- **Evidence:** See [the detailed PA3 log](docs/AI_LOG/AI_LOG_PA3.md) and
+  [working candidate contract](docs/contract/feature-4/graph1-candidates.md).
+
+## 2026-12-13 -- Define candidate response ordering
+
+- **Parts assisted:** Documented candidate, score, framework, menu and hours
+  ordering for initial responses and authorized later reads.
+- **User decision:** Approved preserving model candidate/slot order and
+  deterministic ordering from the member snapshot and tool results.
+- **Limitations:** Ordering is not a validated ranking or itinerary; no
+  implementation was added.
+- **Evidence:** See [the detailed PA3 log](docs/AI_LOG/AI_LOG_PA3.md) and
+  [working candidate contract](docs/contract/feature-4/graph1-candidates.md).
+
+## 2026-12-13 -- Define Graph 1 error format
+
+- **Parts assisted:** Documented Problem Details fields for Graph 1 HTTP errors
+  and the separate failed-state representation returned by GET.
+- **User decision:** Approved MCP-style Problem Details and a safe `error.code`
+  in the successful read of a failed run.
+- **Limitations:** Error type URIs and remaining code mappings are open.
+- **Evidence:** See [the detailed PA3 log](docs/AI_LOG/AI_LOG_PA3.md) and
+  [working candidate contract](docs/contract/feature-4/graph1-candidates.md).
+
+## 2026-12-13 -- Define Graph 1 GET schemas
+
+- **Parts assisted:** Documented state-specific closed Graph 1 GET server
+  schemas and persistence of safe failure codes.
+- **User decision:** Approved `warning: null`, bounded `repairCount`, the
+  state-specific fields and explicit handling of failure-state write errors.
+- **Limitations:** Crash recovery and Graph 2 response schemas remain open.
+- **Evidence:** See [the detailed PA3 log](docs/AI_LOG/AI_LOG_PA3.md) and
+  [F4 specification](docs/Specs/feature-4-agent-through-seven-tools.md).
+
+## 2026-12-13 -- Define Graph 1 crash recovery
+
+- **Parts assisted:** Documented a transactional outbox, worker lease/fencing
+  and fail-closed recovery for interrupted Graph 1 workers.
+- **User decision:** Do not automatically rerun a claimed graph after worker
+  crash; fail the run and require a new key for a new attempt.
+- **Limitations:** Lease, transaction and message details remain to be designed;
+  no implementation or migration was performed.
+- **Evidence:** See [the detailed PA3 log](docs/AI_LOG/AI_LOG_PA3.md) and
+  [Graph 1 decisions](docs/implementation/feature-4-graph1-decisions.md).
+
+## 2026-12-13 -- Define Graph 1 concurrency invariants
+
+- **Parts assisted:** Documented consistent run context creation and protected
+  readiness, authorization and catalog/menu snapshot transitions.
+- **User decision:** Approved these invariants and real PostgreSQL race tests.
+- **Limitations:** Exact isolation, locking or versioning remains to be proven;
+  no implementation or migration was performed.
+- **Evidence:** See [the detailed PA3 log](docs/AI_LOG/AI_LOG_PA3.md) and
+  [Graph 1 decisions](docs/implementation/feature-4-graph1-decisions.md).
+
+## 2026-12-13 -- Define worker authorization boundary
+
+- **Parts assisted:** Documented the selected run-scoped worker capability
+  alongside service authentication and write fencing.
+- **User decision:** Require scoped internal authority without trusting
+  Python- or model-supplied owner/group identity.
+- **Limitations:** Token and internal operation contracts remain open; the
+  existing handler is not claimed to enforce the proposed boundary.
+- **Evidence:** See [the detailed PA3 log](docs/AI_LOG/AI_LOG_PA3.md) and
+  [Graph 1 decisions](docs/implementation/feature-4-graph1-decisions.md).
+
+## 2026-12-13 -- Bound Graph 1 model input
+
+- **Parts assisted:** Documented existing trip/member bounds and an explicit
+  UTF-8 byte limit for the planning-data projection.
+- **User decision:** Limit the serialized projection to 262,144 bytes and
+  fail explicitly without truncation before calling the model.
+- **Limitations:** Provider token and context limits still need verification.
+- **Evidence:** See [the detailed PA3 log](docs/AI_LOG/AI_LOG_PA3.md) and
+  [working candidate contract](docs/contract/feature-4/graph1-candidates.md).
+
+## 2026-12-13 -- Define Graph 1 error codes
+
+- **Parts assisted:** Documented selected validation, authorization,
+  confirmation and worker interruption error codes.
+- **User decision:** Approved the proposed status/code mappings, including
+  `422 insufficient-candidates` and `503 worker-interrupted`.
+- **Limitations:** Problem type URIs and any remaining mappings need review.
+- **Evidence:** See [the detailed PA3 log](docs/AI_LOG/AI_LOG_PA3.md) and
+  [F4 specification](docs/Specs/feature-4-agent-through-seven-tools.md).
+
+## 2026-12-13 -- Define Graph 1 HTTP conventions
+
+- **Parts assisted:** Documented CSRF, Origin, caching, confirmation header and
+  Problem Details URI conventions for the public Graph 1 endpoints.
+- **User decision:** Approved the proposed conventions consistent with existing
+  Feature 3 and MCP patterns.
+- **Limitations:** No endpoints or security checks were implemented.
+- **Evidence:** See [the detailed PA3 log](docs/AI_LOG/AI_LOG_PA3.md) and
+  [F4 specification](docs/Specs/feature-4-agent-through-seven-tools.md).
+
+## 2026-12-13 -- Define confirmation schema
+
+- **Parts assisted:** Documented required confirmation arrays, closed
+  request/response shapes, ordering and concurrency behavior.
+- **User decision:** Approved explicit empty pins and exactly one successful
+  concurrent valid confirmation.
+- **Limitations:** No confirmation endpoint or contract tests were implemented.
+- **Evidence:** See [the detailed PA3 log](docs/AI_LOG/AI_LOG_PA3.md) and
+  [F4 specification](docs/Specs/feature-4-agent-through-seven-tools.md).
+
+## 2026-12-13 -- Define Graph 1 internal responsibilities
+
+- **Parts assisted:** Documented worker/Core responsibilities for proposal
+  validation, trusted menu/catalog capture and ready-state commit.
+- **User decision:** Keep run-management operations separate from MCP tools
+  and do not trust worker-supplied prices or snapshot values.
+- **Limitations:** Internal endpoint payloads and trusted result staging remain
+  open; no implementation was added.
+- **Evidence:** See [the detailed PA3 log](docs/AI_LOG/AI_LOG_PA3.md) and
+  [Graph 1 decisions](docs/implementation/feature-4-graph1-decisions.md).
+
+## 2026-12-13 -- Define Graph 1 message envelope
+
+- **Parts assisted:** Documented minimal command and result message fields,
+  correlation and durable notification principles.
+- **User decision:** Approved messages without private planning data or
+  capability credentials.
+- **Limitations:** Secure capability delivery and broker details remain open.
+- **Evidence:** See [the detailed PA3 log](docs/AI_LOG/AI_LOG_PA3.md) and
+  [Graph 1 decisions](docs/implementation/feature-4-graph1-decisions.md).
+
+## 2026-12-13 -- Define worker claim bootstrap
+
+- **Parts assisted:** Documented authenticated claim of a pending command and
+  issuance of a run/lease-scoped capability without putting it on the broker.
+- **User decision:** Approved claim as the initial capability exception and
+  acknowledged the trusted worker-role boundary.
+- **Limitations:** Role authentication, capability format and durations remain
+  open; no implementation or security verification was performed.
+- **Evidence:** See [the detailed PA3 log](docs/AI_LOG/AI_LOG_PA3.md) and
+  [Graph 1 decisions](docs/implementation/feature-4-graph1-decisions.md).
+
+## 2026-12-13 -- Define trusted candidate staging
+
+- **Parts assisted:** Documented Core-controlled staging during the single
+  `get_menu` call and conditional commit of matching candidate snapshots.
+- **User decision:** Reject relevant catalog changes before readiness with
+  `409 candidate-catalog-changed` rather than calling the tool again.
+- **Limitations:** Staging storage and catalog version/locking need design;
+  no implementation or migration was performed.
+- **Evidence:** See [the detailed PA3 log](docs/AI_LOG/AI_LOG_PA3.md) and
+  [working candidate contract](docs/contract/feature-4/graph1-candidates.md).
+
+## 2026-12-13 -- Define worker lease timing
+
+- **Parts assisted:** Documented worker lease, heartbeat and capability timing
+  and their relationship to the active-run limit.
+- **User decision:** Approved a 30-second lease and approximately 10-second
+  heartbeats as initial design values.
+- **Limitations:** Timing and recovery transactions need validation against
+  actual infrastructure; no implementation was added.
+- **Evidence:** See [the detailed PA3 log](docs/AI_LOG/AI_LOG_PA3.md) and
+  [Graph 1 decisions](docs/implementation/feature-4-graph1-decisions.md).
+
+## 2026-12-13 -- Define asynchronous run acceptance
+
+- **Parts assisted:** Documented a bounded initial POST wait and a durable
+  `202` acceptance response when candidate collection is still running.
+- **User decision:** Wait up to 20 seconds after run/outbox commit, then return
+  `202` and a GET location instead of implying candidates are ready.
+- **Limitations:** The deadline for an unclaimed command remains open.
+- **Evidence:** See [the detailed PA3 log](docs/AI_LOG/AI_LOG_PA3.md) and
+  [F4 specification](docs/Specs/feature-4-agent-through-seven-tools.md).
+
+## 2026-12-13 -- Bound command claim wait
+
+- **Parts assisted:** Documented a deadline and race-safe failure for commands
+  that are never claimed by a worker.
+- **User decision:** Fail unclaimed runs after five minutes without resetting
+  the separate lease or active-execution limits.
+- **Limitations:** Recovery implementation and operational timing validation
+  remain future work.
+- **Evidence:** See [the detailed PA3 log](docs/AI_LOG/AI_LOG_PA3.md) and
+  [F4 specification](docs/Specs/feature-4-agent-through-seven-tools.md).
+
+## 2026-12-13 -- Define run key lifetime
+
+- **Parts assisted:** Documented how long a Graph 1 run creation
+  idempotency key remains bound to its planning session.
+- **User decision:** Keep the binding while the session is retained rather
+  than expiring it after 24 hours.
+- **Limitations:** Session deletion and post-deletion key reuse remain separate.
+- **Evidence:** See [the detailed PA3 log](docs/AI_LOG/AI_LOG_PA3.md) and
+  [F4 specification](docs/Specs/feature-4-agent-through-seven-tools.md).
+
+## 2026-12-13 -- Define run creation request
+
+- **Parts assisted:** Documented the closed run creation request, date/time
+  validation and exact starting-place lookup.
+- **User decision:** Approved ascending consecutive dates, same-day times
+  through `23:59` and no new prohibition on past dates.
+- **Limitations:** No public run endpoint or contract tests were implemented.
+- **Evidence:** See [the detailed PA3 log](docs/AI_LOG/AI_LOG_PA3.md) and
+  [F4 specification](docs/Specs/feature-4-agent-through-seven-tools.md).
+
+## 2026-12-13 -- Draft Graph 1 internal operations
+
+- **Parts assisted:** Added a working contract for the selected internal
+  run-management paths and responsibilities.
+- **User decision:** Approved claim, renewal, context, proposal, completion and
+  failure operations separate from model-facing MCP tools.
+- **Limitations:** Wire schemas, authentication details and accounting remain
+  open; no endpoints were implemented.
+- **Evidence:** See [the detailed PA3 log](docs/AI_LOG/AI_LOG_PA3.md) and
+  [internal contract](docs/contract/feature-4/graph1-internal-operations.md).
+
+## 2026-12-13 -- Define run budget reservations
+
+- **Parts assisted:** Clarified atomic tool-call and model-repair reservation
+  and auditing once the shared limit is reached.
+- **User decision:** Count authorized malformed calls and failed repairs;
+  audit blocked tool attempts without increasing the 12-slot counter.
+- **Limitations:** Repair wire operation and active-time accounting remain open.
+- **Evidence:** See [the detailed PA3 log](docs/AI_LOG/AI_LOG_PA3.md) and
+  [internal contract](docs/contract/feature-4/graph1-internal-operations.md).
+
+## 2026-12-13 -- Define active-time accounting
+
+- **Parts assisted:** Documented which work consumes the shared 90-second active
+  budget and the required durable accounting and late-result rejection.
+- **User decision:** Approved excluding queue/user/client waits and failing
+  closed if a worker crashes mid-segment.
+- **Limitations:** Cross-process clock and accounting details remain open.
+- **Evidence:** See [the detailed PA3 log](docs/AI_LOG/AI_LOG_PA3.md) and
+  [internal contract](docs/contract/feature-4/graph1-internal-operations.md).
+
+## 2026-12-13 -- Review Graph 1 implementation contracts
+
+- **Parts assisted:** Updated the internal boundary, message, fingerprint,
+  concurrency and test-first implementation documentation.
+- **User decision:** Approved the proposed Graph 1 directions and requested
+  their inclusion in the project contracts before contract testing.
+- **Limitations:** No endpoints or tests were implemented. Remaining wire,
+  accounting and transaction details are explicitly identified as open.
+- **Evidence:** See [the detailed PA3 log](docs/AI_LOG/AI_LOG_PA3.md) and
+  [internal contract](docs/contract/feature-4/graph1-internal-operations.md).
+
+## 2026-12-13 -- Add Graph 1 HTTP security contract tests
+
+- **Parts assisted:** Added test-first coverage for public and internal HTTP
+  authentication, CSRF/Origin and the MCP capability boundary.
+- **User decision:** Requested contract tests before Graph 1 implementation.
+- **Validation:** Build succeeded; the focused run had 46 passing existing MCP
+  cases and 22 expected failing new cases against the current implementation.
+- **Limitations:** Other Graph 1 contract cases remain to be written. No
+  application behavior or existing tests were changed.
+- **Evidence:** See [the detailed PA3 log](docs/AI_LOG/AI_LOG_PA3.md) and
+  [new HTTP tests](tests/AITravelPlanner.ContractTests/Feature4Graph1SecurityHttpContractTests.cs).
+
+## 2026-12-13 -- Add Graph 1 create contract tests
+
+- **Parts assisted:** Added test-first create-request and pending-run cases
+  using an isolated PostgreSQL fixture with synthetic data.
+- **User decision:** Requested further contract tests and approved applying
+  existing migrations only to an isolated test database in a container.
+- **Validation:** Build succeeded with no warnings; all 29 focused cases fail
+  against the missing endpoint, before their later assertions are exercised.
+- **Limitations:** Outbox durability, the 20-second wait, replay and other
+  Graph 1 contracts still require tests; no application behavior was changed.
+- **Evidence:** See [the detailed PA3 log](docs/AI_LOG/AI_LOG_PA3.md),
+  [create tests](tests/AITravelPlanner.ContractTests/Feature4Graph1CreateHttpContractTests.cs)
+  and [implementation plan](docs/implementation/feature-4-graph1-implementation-plan.md).
+
+## 2026-12-13 -- Add replay, outbox and wait contract tests
+
+- **Parts assisted:** Added eight focused cases for in-progress replay,
+  concurrent same-key requests, outbox visibility and the initial wait.
+- **Validation:** Build succeeded without warnings. All eight new cases failed
+  before their later assertions because the create endpoint returned `404`.
+- **Limitations:** Atomic rollback, exact command/envelope and exact post-commit
+  timing are not proved; terminal replay and authorization remain to test.
+- **Evidence:** See [the detailed PA3 log](docs/AI_LOG/AI_LOG_PA3.md) and
+  [create tests](tests/AITravelPlanner.ContractTests/Feature4Graph1CreateHttpContractTests.cs).
+
+## 2026-12-13 -- Add group and replay authorization contract tests
+
+- **Parts assisted:** Added seven cases for missing budgets, group membership
+  and replay against the original group.
+- **Validation:** Build succeeded without warnings; the seven focused cases
+  failed before their later assertions because run creation returns `404`.
+- **Limitations:** Terminal replay, atomic rollback, message envelope and
+  deterministic post-commit timing remain open.
+- **Evidence:** See [the detailed PA3 log](docs/AI_LOG/AI_LOG_PA3.md) and
+  [create tests](tests/AITravelPlanner.ContractTests/Feature4Graph1CreateHttpContractTests.cs).
+
+## 2026-12-13 -- Test terminal replay, outbox and the post-commit deadline
+
+- **Parts assisted:** Added terminal replay, outbox rollback/envelope and
+  controllable-clock tests, plus a no-active-group case.
+- **User decision:** Reuse the existing outbox table, use a controllable clock
+  and define a valid failed-state fixture before testing terminal replay.
+- **Validation:** Build succeeded without warnings. The full create class
+  produced 1 passing fixture check and 49 failing cases against the missing
+  endpoint; deeper contract assertions have not yet been reached.
+- **Limitations:** Worker notification, early completion, published messages
+  and real concurrent races still require integration tests.
+- **Evidence:** See [the detailed PA3 log](docs/AI_LOG/AI_LOG_PA3.md) and
+  [Graph 1 decisions](docs/implementation/feature-4-graph1-decisions.md).
+
+## 2026-12-13 -- Start Graph 1 creation foundations
+
+- **Parts assisted:** Implemented request and group/budget validation, the
+  versioned request fingerprint and a transactional active-group reader.
+- **Validation:** Build succeeded without warnings; 38 focused validation and
+  PostgreSQL reader tests passed using existing migrations in a disposable
+  test container.
+- **Limitations:** These components are not connected to an endpoint; run
+  creation, snapshots, replay, outbox and the internal boundary remain open.
+  Step 1 is not complete.
+- **Evidence:** See [the detailed PA3 log](docs/AI_LOG/AI_LOG_PA3.md) and
+  [implementation plan](docs/implementation/feature-4-graph1-implementation-plan.md).
+
+## 2026-12-13 -- Read Graph 1 member context
+
+- **Parts assisted:** Extended the transactional group reader to assemble
+  member aliases, caps, interests and visited-place IDs in memory.
+- **Limitations:** No snapshot is persisted and the remaining Step 1
+  transaction, replay and worker authorization are not implemented.
+- **Evidence:** See [the detailed PA3 log](docs/AI_LOG/AI_LOG_PA3.md).
+
+## 2026-12-13 -- Implement Graph 1 creation services
+
+- **Parts assisted:** Added starting-place validation, atomic run/context/outbox
+  creation, replay authorization, membership race protection and an internal
+  capability-checked context read.
+- **Validation:** Build succeeded without warnings and 121 focused tests
+  passed. The separate MCP capability security test still fails.
+- **Limitations:** The public API, capability issuance and MCP fencing remain
+  incomplete; Step 1's full gate is not met. New migrations were applied only
+  to approved disposable test containers.
+- **Evidence:** See [the detailed PA3 log](docs/AI_LOG/AI_LOG_PA3.md) and
+  [implementation plan](docs/implementation/feature-4-graph1-implementation-plan.md).
+
+## 2026-12-13 -- Add initial claim and MCP lease boundary
+
+- **Parts assisted:** Added immutable dispatch intent, initial claim, capability
+  issuance and MCP lease/fence checks with atomic tool-slot reservation.
+- **Validation:** Build succeeded without warnings; 66 focused tests passed,
+  including PostgreSQL-backed concurrent claim and last-slot tests. MCP tool
+  contract fixtures use a test guard and do not prove the real security boundary.
+- **Limitations:** Step 1 is not complete. Public endpoints, lease renewal,
+  watchdog, broker/worker integration and later-step dependencies remain open.
+  Migrations ran only in approved disposable PostgreSQL test containers.
+- **Evidence:** See [the detailed PA3 log](docs/AI_LOG/AI_LOG_PA3.md).
+
+## 2026-12-14 -- Start Graph 1 MVP validation
+
+- Added Core proposal schema and reference validation; build and 10 focused
+  test cases passed.
+- The validator is not yet wired to persistence; Graph 1 remains incomplete.
+- See [the detailed PA3 log](docs/AI_LOG/AI_LOG_PA3.md).
+
+## 2026-12-14 -- Stage and complete Graph 1 candidates
+
+- Added versioned proposal storage and trusted snapshot staging/completion.
+- Build and 58 selected tests passed; the new migration ran only in an
+  approved disposable PostgreSQL container. The worker and public flow remain
+  incomplete.
+- See [the detailed PA3 log](docs/AI_LOG/AI_LOG_PA3.md).
+
+## 2026-12-14 -- Fix Graph 1 CI checks
+
+- Corrected cross-platform default data paths and addressed C# formatting and
+  analyzer diagnostics without changing test expectations.
+- Repository format and lint passed locally; tests passed with 361 successful
+  and two opt-in end-to-end cases skipped. Linux paths were checked separately;
+  the Linux CI run remains necessary.
+- See [the detailed PA3 log](docs/AI_LOG/AI_LOG_PA3.md).

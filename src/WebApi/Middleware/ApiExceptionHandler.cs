@@ -23,7 +23,9 @@ public sealed class ApiExceptionHandler(ILogger<ApiExceptionHandler> logger) : I
         httpContext.Response.Headers.CacheControl = "no-store";
         var problem = new ProblemDetails
         {
-            Type = "https://ai-travel.example/problems/internal",
+            Type = httpContext.Request.Path.StartsWithSegments("/agent/runs")
+                ? "https://ai-travel.example/problems/internal-error"
+                : "https://ai-travel.example/problems/internal",
             Title = "Internal error",
             Status = StatusCodes.Status500InternalServerError,
             Detail = "An unexpected error occurred.",

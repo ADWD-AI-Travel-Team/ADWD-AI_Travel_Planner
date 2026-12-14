@@ -3,12 +3,14 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using AITravelPlanner.Application.Mcp;
+using AITravelPlanner.Application.Graph1;
 using Domain.Shared;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Configuration;
 
 namespace AITravelPlanner.ContractTests;
 
@@ -427,14 +429,32 @@ public sealed class Feature4McpToolsHttpContractTests
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
             builder.UseEnvironment("Testing");
+            builder.ConfigureAppConfiguration((_, configuration) => configuration.AddInMemoryCollection(
+                new Dictionary<string, string?>
+                {
+                    ["Graph1:WorkerSecret"] = Secret,
+                    ["MCP:SecretKey"] = "distinct-test-mcp-secret"
+                }));
             builder.ConfigureServices(services =>
             {
                 services.RemoveAll<IMcpToolService>();
                 services.AddSingleton<IMcpToolService>(ToolService);
+                services.RemoveAll<IGraph1McpGuard>();
+                services.AddScoped<IGraph1McpGuard, Graph1McpTestGuard>();
                 services.RemoveAll<IOptions<McpToolOptions>>();
                 services.AddSingleton<IOptions<McpToolOptions>>(
                     Options.Create(new McpToolOptions { SecretKey = Secret }));
             });
+        }
+
+        public new HttpClient CreateClient()
+        {
+            var client = base.CreateClient(new WebApplicationFactoryClientOptions
+            {
+                BaseAddress = new Uri("https://localhost")
+            });
+            Graph1McpTestGuard.AddHeaders(client);
+            return client;
         }
     }
 

@@ -27,6 +27,11 @@ class Settings(BaseSettings):
     rabbitmq_retry_max_delay_seconds: float = Field(default=8.0, gt=0)
     llm_provider_api_key: SecretStr | None = Field(default=None, repr=False)
     llm_model_name: str = "placeholder-model"
+    graph1_core_url: str = "https://localhost:7204"
+    graph1_worker_secret: SecretStr | None = Field(default=None, repr=False)
+    graph1_synthetic_demo: bool = False
+    graph1_local_model_enabled: bool = False
+    graph1_local_model_name: str = "qwen2.5:3b"
     otel_service_name: str = "planner-agent"
     otel_exporter_otlp_endpoint: str | None = None
     log_level: str = "INFO"
