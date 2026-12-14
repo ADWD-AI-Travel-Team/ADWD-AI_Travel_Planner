@@ -9,21 +9,26 @@ Status: normative for implementation · Owner: team · Feature of: AI Travel Pla
 The MCP adapter implements R1-R5 from
 [`feature-4-agent-through-seven-tools.md`](../../Specs/feature-4-agent-through-seven-tools.md):
 
-- **R1:** this endpoint is the only model-facing data/compute boundary. It
-  exposes only the seven allowlisted tools and must not expose database,
-  filesystem, network, identity, or arbitrary-code operations.
-  `compute_cost` is the sole source of computed money.
+- **R1:** this endpoint is the only model-callable interface for the seven
+  allowlisted data/compute tools. Orchestration may also project validated
+  current-run tool results and the persisted confirmed-context artifact into
+  model context. The endpoint must not expose database, filesystem, network,
+  identity, or arbitrary-code operations. `compute_cost` is the sole source of
+  computed money.
 - **R2:** schedule output is schema-validated and reference-checked in the
   orchestrator before `validate_plan` is called.
 - **R3:** tool calls and previews do not save or publish schedules. F5
   confirmations are required, and F6 performs the independent final Save gate.
 - **R4:** orchestration has a shared 12-call limit, 2-repair limit, and 90-second
   active-time limit. This endpoint records every attempt and rejects call 13.
-- **R5:** model/provider credentials and trusted identity/budget context remain
-  on the backend. The model context is limited to the trip request and permitted
-  place/interest context. Tool arguments contain no account/group/member
-  identity, monetary values, or budget values; `priceLevel` is the one
-  categorical price filter.
+- **R5:** model/provider credentials and direct identity/authorization context
+  remain on the backend. Graph 1 model context is limited to the trip request
+  and permitted place/interest context. Graph 2 may receive minimum, validated
+  current-run planning data through run-scoped aliases, including relevant
+  menu details, budget caps, weather, travel times, computed cost summaries,
+  and sanitized validation feedback. Tool arguments contain no
+  account/group/member identity, monetary values, or budget values;
+  `priceLevel` is the one categorical price filter.
 
 **Model-context rule:** this contract includes catalog/menu price fields for
 trusted orchestration and the user-facing candidate response. Under F4 R5, the
@@ -45,6 +50,10 @@ planning-data fields and remaining open bounds are in the
 continue to receive only explicitly permitted fields. Tests must inspect
 prompts as well as projections; a tool returning a field does not authorize
 exposing it to a model.
+
+For Graph 2, validated menu and budget context is planning guidance only:
+model-generated prices and totals are never authoritative, and backend code
+recalculates costs and enforces all budget constraints.
 
 ### Purpose, access, and identity
 
@@ -115,7 +124,8 @@ Tool arguments must not contain `runId`, account/group/member IDs, monetary
 values, budget amounts, calculated costs, credentials, or client-supplied
 reference data. `search_places.priceLevel` is a categorical filter, not a
 monetary value. Member allocations use only run-scoped aliases such as
-`traveler-1`.
+`traveler-1`. Validated tool results may be projected into a model prompt under
+R5, but tool output never grants the model authority to change trusted data.
 Group, membership, budget, catalog, matrix, weather, and owner context are
 resolved by the server from the authorized run.
 
@@ -737,8 +747,7 @@ or changing ordering semantics requires a separately reviewed new version.
   secret configuration, not in source control or `.env` files committed to the
   repository. Confirm TLS and network isolation so only the PlannerAgent service
   can reach `/mcp/tools`; document the secret rotation procedure.
-- Resolve the R5 conflict recorded in section 1: the current place/menu result
-  schemas include `ticketPriceVnd` and `priceVnd`, while the Feature 4
-  specification prohibits model-visible catalog/menu prices. Decide whether
-  those tool results may be passed to PlannerAgent or must be redacted before
-  the model sees them.
+- At PlannerAgent integration, project only task-relevant current-run
+  tool results into model context under R5. Menu prices may be included when
+  needed for planning; direct identities and credentials must remain backend
+  only, and final cost must always be recomputed by `compute_cost`.

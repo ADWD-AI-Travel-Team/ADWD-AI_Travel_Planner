@@ -1,0 +1,247 @@
+{
+  "run_id": "run-001",
+  "trip_request": {
+    "dates": [
+      "2026-12-20"
+    ],
+    "startingPlaceId": "START_001"
+  },
+  "confirmed_context_ref": "private://run-001/confirmed.json",
+  "confirmed_context": {
+    "runId": "run-001",
+    "status": "candidates_confirmed",
+    "candidates": [
+      {
+        "placeId": "PLACE_001",
+        "name": "City History Museum",
+        "category": "museum",
+        "items": [
+          {
+            "itemId": "ITEM_001",
+            "displayName": "General admission",
+            "unitPriceVnd": 40000
+          }
+        ]
+      }
+    ],
+    "confirmation": {
+      "selectedPlaceIds": [
+        "PLACE_001"
+      ],
+      "pinnedPlaceIds": [
+        "PLACE_001"
+      ]
+    }
+  },
+  "traveler_aliases": [
+    "traveler-1"
+  ],
+  "traveler_interests": [
+    {
+      "travelerAlias": "traveler-1",
+      "interests": [
+        "history"
+      ]
+    }
+  ],
+  "member_caps": {
+    "traveler-1": 100000
+  },
+  "group_budget": 100000,
+  "reference_data": {
+    "weather": {
+      "days": [],
+      "publicHolidays": []
+    },
+    "travelTimes": {
+      "durations": [
+        {
+          "fromPlaceId": "START_001",
+          "toPlaceId": "PLACE_001",
+          "durationMinutes": 20
+        }
+      ]
+    }
+  },
+  "model_context": {
+    "tripRequest": {
+      "dates": [
+        "2026-12-20"
+      ],
+      "startingPlaceId": "START_001"
+    },
+    "places": [
+      {
+        "placeId": "PLACE_001",
+        "name": "City History Museum",
+        "category": "museum",
+        "items": [
+          {
+            "itemId": "ITEM_001",
+            "displayName": "General admission",
+            "unitPriceVnd": 40000
+          }
+        ]
+      }
+    ],
+    "travelerInterests": [
+      {
+        "travelerAlias": "traveler-1",
+        "interests": [
+          "history"
+        ]
+      }
+    ],
+    "weather": {
+      "days": [],
+      "publicHolidays": []
+    },
+    "currentItinerary": {
+      "days": [
+        {
+          "date": "2026-12-20",
+          "stops": [
+            {
+              "placeId": "PLACE_001",
+              "startTime": "09:00",
+              "endTime": "10:00",
+              "items": [
+                {
+                  "travelerAlias": "traveler-1",
+                  "itemId": "ITEM_001",
+                  "quantity": 1
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "travelTimes": {
+      "durations": [
+        {
+          "fromPlaceId": "START_001",
+          "toPlaceId": "PLACE_001",
+          "durationMinutes": 20
+        }
+      ]
+    },
+    "costSummary": {
+      "groupTotalVnd": 40000,
+      "members": [
+        {
+          "travelerAlias": "traveler-1",
+          "totalVnd": 40000
+        }
+      ]
+    },
+    "travelerCaps": {
+      "traveler-1": 100000
+    },
+    "groupBudgetVnd": 100000,
+    "violations": []
+  },
+  "revision_stage": "tool_revision",
+  "pending_planning_tools": [],
+  "planning_tools_selected": false,
+  "model_output": {
+    "days": [
+      {
+        "date": "2026-12-20",
+        "stops": [
+          {
+            "placeId": "PLACE_001",
+            "startTime": "09:15",
+            "endTime": "10:00",
+            "items": [
+              {
+                "travelerAlias": "traveler-1",
+                "itemId": "ITEM_001",
+                "quantity": 1
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "validated_schedule": {
+    "days": [
+      {
+        "date": "2026-12-20",
+        "stops": [
+          {
+            "placeId": "PLACE_001",
+            "startTime": "09:15",
+            "endTime": "10:00",
+            "items": [
+              {
+                "travelerAlias": "traveler-1",
+                "itemId": "ITEM_001",
+                "quantity": 1
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "schema_valid": true,
+  "schema_errors": [],
+  "cost_summary": {
+    "groupTotalVnd": 40000,
+    "members": [
+      {
+        "travelerAlias": "traveler-1",
+        "totalVnd": 40000
+      }
+    ]
+  },
+  "validation_result": {
+    "valid": true,
+    "violations": []
+  },
+  "repair_feedback": [],
+  "best_draft": {
+    "draft": {
+      "days": [
+        {
+          "date": "2026-12-20",
+          "stops": [
+            {
+              "placeId": "PLACE_001",
+              "startTime": "09:15",
+              "endTime": "10:00",
+              "items": [
+                {
+                  "travelerAlias": "traveler-1",
+                  "itemId": "ITEM_001",
+                  "quantity": 1
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "costSummary": {
+      "groupTotalVnd": 40000,
+      "members": [
+        {
+          "travelerAlias": "traveler-1",
+          "totalVnd": 40000
+        }
+      ]
+    },
+    "validationResult": {
+      "valid": true,
+      "violations": []
+    }
+  },
+  "tool_calls": 6,
+  "repair_rounds": 1,
+  "active_execution_ms": 2400,
+  "status": "draft_ready",
+  "warning": null,
+  "failure": null
+}

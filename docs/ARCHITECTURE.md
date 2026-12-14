@@ -176,9 +176,13 @@ The model must not receive:
 - Names, email addresses, session tokens, API keys, or credentials.
 - Direct database access or arbitrary network/filesystem tools.
 
-The model receives only allowed travel request data and tool outputs. Tool
-arguments use closed schemas and are validated before execution. Identity and
-group context are injected by server orchestration.
+The model may receive the minimum current-run planning inputs and validated
+tool outputs needed for a schedule, including weather, travel times,
+server-resolved caps, and computed cost summaries. Members use run-scoped
+aliases; direct identities, credentials, raw profiles, and unrelated account
+data remain server-side. Tool arguments use closed schemas and are validated
+before execution. Identity and group context are injected by server
+orchestration.
 
 ### Private draft to saved schedule
 

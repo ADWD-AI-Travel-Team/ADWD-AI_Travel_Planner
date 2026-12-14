@@ -1,0 +1,179 @@
+"""HTTP client for the Core API MCP tool endpoint."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from urllib.parse import urlsplit
+from uuid import UUID
+
+import httpx
+from pydantic import SecretStr
+
+from app.agent.SchedulingGraph.contracts import (
+    JsonObject,
+    PlanningToolClient,
+    ToolExecutionError,
+)
+from app.config import Settings
+
+_MCP_TOOL_NAMES = frozenset(
+    {
+        "get_profile",
+        "search_places",
+        "get_menu",
+        "get_travel_time",
+        "get_weather",
+        "compute_cost",
+        "validate_plan",
+    }
+)
+_LOCAL_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
+
+
+class HttpPlanningToolClient(PlanningToolClient):
+    def __init__(
+        self,
+        *,
+        base_url: str,
+        secret_key: str,
+        timeout_seconds: float = 10.0,
+        environment: str = "development",
+        http_client: httpx.AsyncClient | None = None,
+    ) -> None:
+        if not secret_key.strip():
+            raise ToolExecutionError("MCP_SECRET_KEY is required")
+        endpoint = _mcp_endpoint(base_url, environment)
+        self._endpoint = endpoint
+        self._secret_key = secret_key
+        self._http_client = (
+            http_client
+            if http_client is not None
+            else httpx.AsyncClient(
+                timeout=timeout_seconds,
+                follow_redirects=False,
+            )
+        )
+        self._owns_http_client = http_client is None
+
+    @classmethod
+    def from_settings(
+        cls,
+        settings: Settings,
+        *,
+        http_client: httpx.AsyncClient | None = None,
+    ) -> HttpPlanningToolClient:
+        secret_key = _secret_value(settings.mcp_secret_key)
+        if not settings.core_api_base_url or secret_key is None:
+            raise ToolExecutionError(
+                "CORE_API_BASE_URL and MCP_SECRET_KEY are required for MCP tool calls"
+            )
+        return cls(
+            base_url=settings.core_api_base_url,
+            secret_key=secret_key,
+            timeout_seconds=settings.mcp_timeout_seconds,
+            environment=settings.environment,
+            http_client=http_client,
+        )
+
+    async def call(
+        self,
+        run_id: str,
+        tool_name: str,
+        arguments: JsonObject,
+    ) -> JsonObject:
+        if tool_name not in _MCP_TOOL_NAMES:
+            raise ToolExecutionError("Unsupported MCP tool name")
+        _validate_run_id(run_id)
+
+        request_body = {
+            "runId": run_id,
+            "toolName": tool_name,
+            "arguments": arguments,
+        }
+        try:
+            response = await self._http_client.post(
+                self._endpoint,
+                json=request_body,
+                headers={
+                    "Accept": "application/json",
+                    "X-MCP-Secret-Key": self._secret_key,
+                },
+                follow_redirects=False,
+            )
+        except httpx.HTTPError as error:
+            raise ToolExecutionError(f"MCP HTTP request failed ({type(error).__name__})") from error
+
+        if response.status_code != 200:
+            raise _problem_error(response)
+        content_type = response.headers.get("content-type", "").split(";", 1)[0].strip().lower()
+        if content_type != "application/json":
+            raise ToolExecutionError("MCP endpoint returned an unexpected content type")
+        try:
+            envelope = response.json()
+        except ValueError as error:
+            raise ToolExecutionError("MCP endpoint returned invalid JSON") from error
+        result = envelope.get("result") if isinstance(envelope, Mapping) else None
+        if (
+            not isinstance(envelope, Mapping)
+            or envelope.get("toolName") != tool_name
+            or not isinstance(result, Mapping)
+        ):
+            raise ToolExecutionError("MCP endpoint returned an invalid response envelope")
+        return dict(result)
+
+    async def aclose(self) -> None:
+        if self._owns_http_client:
+            await self._http_client.aclose()
+
+
+def _mcp_endpoint(base_url: str, environment: str) -> str:
+    parsed = urlsplit(base_url)
+    if (
+        parsed.scheme not in {"http", "https"}
+        or not parsed.hostname
+        or parsed.username is not None
+        or parsed.password is not None
+        or parsed.query
+        or parsed.fragment
+    ):
+        raise ToolExecutionError("CORE_API_BASE_URL must be an absolute HTTP(S) URL")
+    if parsed.scheme != "https" and (
+        environment.lower() != "development" or parsed.hostname not in _LOCAL_HOSTS
+    ):
+        raise ToolExecutionError("MCP requests require HTTPS outside localhost development")
+    return f"{base_url.rstrip('/')}/mcp/tools"
+
+
+def _validate_run_id(run_id: str) -> None:
+    try:
+        canonical_uuid = str(UUID(run_id))
+    except ValueError as error:
+        raise ToolExecutionError("MCP run ID must be a canonical UUID") from error
+    if canonical_uuid != run_id.lower():
+        raise ToolExecutionError("MCP run ID must be a canonical UUID")
+
+
+def _problem_error(response: httpx.Response) -> ToolExecutionError:
+    code = "unknown-error"
+    detail = ""
+    try:
+        problem = response.json()
+    except ValueError:
+        problem = None
+    if isinstance(problem, Mapping):
+        response_code = problem.get("code")
+        response_detail = problem.get("detail")
+        if isinstance(response_code, str) and response_code:
+            code = response_code
+        if isinstance(response_detail, str) and response_detail:
+            detail = response_detail[:300]
+    message = f"MCP tool call failed with HTTP {response.status_code} ({code})"
+    if detail:
+        message = f"{message}: {detail}"
+    return ToolExecutionError(message)
+
+
+def _secret_value(value: SecretStr | None) -> str | None:
+    if value is None:
+        return None
+    return value.get_secret_value()

@@ -2,10 +2,11 @@
 
 ## 1. High-level design
 
-Use **two separate LangGraph executions** with the candidate proposal, menu
-snapshot, catalog snapshot and human confirmation persisted for the run.
-This is the target design; writing the proposal and snapshots is not yet
-implemented, and catalog snapshot storage remains to be designed:
+Use two separate planning executions. Graph 1 persists the candidate proposal,
+menu/catalog snapshot and user confirmation. After confirmation,
+`PlacesConfirmedIntegrationEvent` starts Graph 2 from the persisted run context.
+Graph 1 and the Graph 2 planner are implemented; end-user draft delivery and
+final Save remain separate backend responsibilities:
 
 - **Graph 1 – Candidate Discovery:** Collect and rank places, then wait for the user to confirm.
 - **Graph 2 – Itinerary Planning:** Generate the schedule, calculate costs, validate constraints, and repair violations.
@@ -27,20 +28,21 @@ flowchart TD
     H --> I[User pins/removes places]
     I --> J{User confirms?}
     J -- No --> I
-    J -- Yes --> J1[Persist confirmation and report saved]
-    J1 -. Future Graph 2 integration .-> K[Start planning graph]
-    K --> L[get_travel_time + get_weather]
-    L --> M[LLM generates itinerary JSON]
-    M --> N[Validate JSON schema]
-    N --> O[compute_cost: plain code]
-    O --> P[validate_plan: plain code]
-    P --> Q{Valid?}
-    Q -- Yes --> R[Show draft and spending]
-    Q -- No --> S{Repair rounds < 2?}
-    S -- Yes --> T[LLM repairs itinerary]
-    T --> N
-    S -- No --> U[Return best draft + warning]
-    U --> R
+    J -- Yes --> J1[Persist confirmation]
+    J1 --> K[PlacesConfirmedIntegrationEvent]
+    K --> L[Load confirmed context]
+    L --> M[get_weather]
+    M --> N[Select get_travel_time and compute_cost]
+    N --> O[LLM generates itinerary JSON]
+    O --> P[Execute selected tools]
+    P --> Q[validate_plan]
+    Q --> R{Valid?}
+    R -- Yes --> S[Publish planning completed]
+    R -- No --> T{Repair rounds < 2?}
+    T -- Yes --> U[LLM revises itinerary]
+    U --> P
+    T -- No --> V[Return best draft + warning]
+    V --> S
     R --> V[User reviews and edits]
     V --> W[Save request]
     W --> X[Backend revalidates]
@@ -80,6 +82,10 @@ calls reserved for Graph 2, the run can reach the shared 12-call limit exactly;
 orchestration must not assume a spare call.
 
 ### Example candidate output
+
+This is the Graph 1 proposal before the user confirms it. It is not yet valid
+input for Graph 2's `load_confirmed_context_node`: its status is
+`awaiting_candidate_confirmation` and it has no `confirmation` object.
 
 ```json
 {
@@ -241,7 +247,10 @@ The frontend displays the candidate list. The user can:
 - Review the day framework.
 - Confirm the final candidate list.
 
-Keep the original `runId`, `candidates`, `dayFramework`, and `warning` fields in the proposal JSON. After confirmation, update `status` and add a `confirmation` object; this snippet shows the changed/added fields:
+Graph 2 loads the same persisted JSON only after confirmation. Keep its original
+`runId`, `candidates`, `dayFramework`, and `warning` fields, change `status` to
+`candidates_confirmed`, and add a `confirmation` object. The following is the
+change to apply, not a complete replacement for the proposal JSON:
 
 ```json
 {
@@ -263,48 +272,54 @@ Graph 2 integration must define its start and response contract separately.
 
 **Goal:** Build a feasible itinerary using only the user's confirmed places.
 
+For the detailed Graph 2 state, nodes, functions, transitions, and R1-R5
+boundaries, see [Graph 2 – Itinerary Planning](graph-2-ai-travel.md).
+The detailed design defines the stage order and privacy projection; this
+summary follows that design.
+
 ```mermaid
 flowchart TD
     A([START]) --> B[load_confirmed_context]
-    B --> C[get_travel_time]
-    C --> D[get_weather]
-    D --> E[generate_itinerary]
-    E --> F[schema_validation]
-    F --> G{Schema valid?}
-    G -- No --> H[Return structured failure]
-    G -- Yes --> I[compute_cost]
-    I --> J[validate_plan]
-    J --> K{All rules pass?}
-    K -- Yes --> L[Save best draft]
-    K -- No --> M[Update best draft]
-    M --> N{Repair rounds < 2?}
-    N -- Yes --> O[repair_itinerary]
-    O --> E
-    N -- No --> P[Return best draft + warning]
-    L --> Q([END])
-    P --> Q
+    B --> C[get_weather]
+    C --> D[planning_tools_node: choose tool order only]
+    D --> E[repair_itinerary_node: generate initial schedule]
+    E -- schema-invalid; repair available --> E
+    E -- schema-valid --> F[planning_tools_node: execute selected tools]
+    F -- first validation --> H[validate_plan]
+    H --> I[update_best_draft]
+    I --> J{Plan valid?}
+    J -- Yes --> K[Publish PlanningCompletedIntegrationEvent]
+    J -- No; repair available --> D
+    D -- repair round: include feedback --> G[repair_itinerary_node: revise schedule]
+    G -- schema-invalid; repair available --> G
+    G -- schema-valid --> H
+    J -- No; repair limit reached --> L[Return best draft + warning]
+    K --> M([END])
+    L --> N([END])
 ```
 
 | Step | Operation | Responsibility |
 |---|---|---|
-| 1 | `load_confirmed_context` | Load confirmed places, menus, members, and budgets. |
-| 2 | `get_travel_time` | Obtain the precomputed motorbike travel-time matrix. |
-| 3 | `get_weather` | Obtain hourly rain forecasts and public holidays. |
-| 4 | `generate_itinerary` | LLM generates itinerary JSON. |
-| 5 | `schema_validation` | Validate JSON structure and data types. |
-| 6 | `compute_cost` | Deterministic code calculates spending. |
-| 7 | `validate_plan` | Deterministic code checks V1–V5. |
-| 8 | `repair_itinerary` | LLM repairs violations, if necessary. |
+| 1 | `load_confirmed_context` | Load and validate the run's confirmed-context JSON from private cloud storage. |
+| 2 | `get_weather` | Obtain hourly rain forecasts and public holidays before itinerary planning. |
+| 3 | `planning_tools_node` | Before the first schedule, ask the model to select and store tool order only; do not execute tools yet. |
+| 4 | `repair_itinerary_node` | Generate the initial schedule and schema/reference-check it. Initial generation does not consume a repair round. |
+| 5 | `planning_tools_node` | Execute selected tools against a schema-valid schedule so their results are available to validation/repair. On a repair pass, tool selection also receives the current itinerary and validation feedback. |
+| 6 | `validate_plan` | Deterministic backend code checks V1–V5 against the schema-valid schedule and trusted data; it independently validates budgets rather than trusting model claims or earlier feedback. |
+| 7 | Repair routing | If invalid and repair budget remains, return to `planning_tools_node`, then revise with the latest feedback. If valid, publish `PlanningCompletedIntegrationEvent` with the run ID. |
 
-The Step 4 output format is defined in [section 9](#9-step-4-itinerary-json-format). The LLM provides place IDs, time slots, menu item IDs, traveler aliases, and quantities. It does **not** provide trusted prices or final spending totals.
+The schedule output format is defined in [section 9](#9-step-4-itinerary-json-format). The LLM provides place IDs, time slots, menu item IDs, traveler aliases, and quantities. It does **not** provide trusted prices or final spending totals. The backend validator checks the final schedule against trusted prices and budgets.
 
 ## 4. `compute_cost` and `validate_plan`
 
-Both are deterministic operations implemented as ordinary code, not LLM calls.
+Both are deterministic operations implemented as ordinary code, not LLM
+calculations. The model may select `compute_cost` as a tool, but only the
+backend tool performs the calculation.
 
 ### `compute_cost`
 
-**Input:** Itinerary JSON, trusted menu prices, and member allocation data.
+**Input:** Itinerary JSON, trusted menu prices, member allocation data, and
+server-resolved caps.
 
 1. Read actual prices from trusted data.
 2. Calculate per-member spending.
@@ -315,16 +330,18 @@ Example:
 
 ```json
 {
-  "group_total": 850000,
+  "groupTotalVnd": 850000,
   "members": [
-    { "member_id": "A", "total": 300000 },
-    { "member_id": "B", "total": 250000 },
-    { "member_id": "C", "total": 300000 }
+    { "travelerAlias": "traveler-1", "totalVnd": 300000 },
+    { "travelerAlias": "traveler-2", "totalVnd": 250000 },
+    { "travelerAlias": "traveler-3", "totalVnd": 300000 }
   ]
 }
 ```
 
-Never trust prices or totals supplied by the LLM.
+The result is feedback for revising the current itinerary. It is not the final
+cost for a later revision. `validate_plan` must check the final schedule using
+trusted prices and budgets; never trust prices or totals supplied by the LLM.
 
 ### `validate_plan`
 
@@ -350,7 +367,7 @@ Example result:
     },
     {
       "rule": "V4",
-      "message": "Member A exceeds the allowed budget."
+      "message": "traveler-1 exceeds the allowed budget."
     }
   ]
 }
@@ -361,56 +378,73 @@ Example result:
 The repair loop is bounded:
 
 - Initial generation: repair round 0.
-- First repair: repair round 1.
-- Second repair: repair round 2.
-- No third repair is allowed.
+- The first `planning_tools_node` invocation selects the tool order before a
+  schedule exists, but does not execute tools. After initial generation, the
+  saved choices are executed at most once each.
+- After validation fails, `planning_tools_node` is invoked with the latest
+  itinerary and sanitized violations. It selects and executes available tools
+  for that pass; `repair_itinerary_node` then revises the itinerary and
+  schema-checks the result before the next validation.
+- If validation passes, the graph returns `draft_ready`; the event handler
+  publishes `PlanningCompletedIntegrationEvent` with `runId`. It does not save
+  or share the draft.
+- No third model revision is allowed. Schema-error repairs consume the same
+  shared limit.
 
 Example:
 
 | Attempt | Result |
 |---|---|
-| Initial generation | V3 and V4 fail. |
-| Repair 1 | V3 fixed; V4 still fails. |
-| Repair 2 | V3 and V4 fixed. |
+| Initial generation | Schema-valid itinerary proposal using confirmed context and weather. |
+| Repair 1 | After failed validation, `planning_tools_node` receives the violations and tool results; `repair_itinerary_node` revises the schedule. |
+| Repair 2 | If the revised schedule still fails validation, repeat with its latest violations. |
+| Final checks | Schema-check each generated/revised schedule, then run `validate_plan` against trusted data. |
 
-The repair prompt should contain:
+The tool-selection and revision prompts may contain only the current run's
+necessary planning data, with members represented by aliases. For example:
 
 1. Current itinerary JSON.
-2. Validation violations.
+2. Sanitized schema or validation feedback, when applicable.
 3. Confirmed place IDs and actual menu item IDs.
-4. Trusted travel-time and weather information.
-5. Budget constraints.
+4. Relevant weather, travel-time results, and the latest computed cost summary.
+5. Server-resolved caps.
 
-Example repair instruction:
+Example stage-specific repair instructions:
 
 ```text
-Your itinerary has failed validation.
+Travel-time revision:
+The returned travel duration between PLACE_001 and PLACE_002 is longer than
+the available gap. Revise the schedule times using this tool result.
 
-Violations:
-- V3: The travel gap between PLACE_001 and PLACE_002 is insufficient.
-- V4: Member A exceeds their spending cap by 50,000 VND.
+Cost revision:
+The computed cost summary shows traveler-1 exceeds the server-resolved cap by
+50,000 VND. Revise the selections or quantities to fit the cap.
 
-Repair the itinerary.
-
-Rules:
+Rules for either revision:
 - Use only confirmed place IDs.
 - Use only real menu item IDs.
 - Do not invent prices or travel times.
-- Do not modify member budgets.
+- Do not modify server-resolved caps.
 - Preserve valid stops where possible.
 - Return the complete itinerary JSON.
 ```
 
-After every repair, run the complete pipeline again:
+On the initial pass, `planning_tools_node` asks the model to order the tools
+before a schedule exists, then returns the selected order without executing
+anything. After `repair_itinerary_node` generates a valid schedule,
+`planning_tools_node` executes those choices. On later passes it selects and
+executes each currently available tool in the same invocation. Each tool is
+called at most once per invocation. The backend builds tool arguments from the
+current schedule. After both results, `repair_itinerary_node` revises the
+schedule and validates its schema before `validate_plan`:
 
 ```text
-LLM repair
-    ↓
-Schema validation
-    ↓
-compute_cost
-    ↓
-validate_plan
+planning_tools_node: select tool order (no schedule; no tool calls)
+    -> repair_itinerary_node: generate/check initial schedule
+    -> planning_tools_node: execute selected tools
+    -> repair_itinerary_node: revise/check
+    -> validate_plan
+If invalid -> repeat planning_tools_node with the latest schedule/violations
 ```
 
 Never trust the LLM's claim that it fixed a violation.
@@ -637,14 +671,12 @@ Core still resolves and authorizes the `runId` and trusted planning context.
 | `get_menu_node(state)` | After shortlist validation, retrieve authoritative purchasable items for the persisted candidate shortlist in one `get_menu` call. Keep the result out of later model prompts; use it to enrich the private candidate response. |
 | `save_candidates_node(state)` | Persist the complete menu snapshot against the previously saved proposal and mark the candidate response ready only if they still match. Core owns the private run state and authorizes access. |
 | `build_planning_graph()` | Assemble Graph 2, including bounded repair transitions. |
-| `load_confirmed_context_node(state)` | Load the user's persisted candidate confirmation and trusted planning context from ASP.NET. |
-| `get_travel_time_node(state)` | Retrieve authoritative travel durations through `get_travel_time`; missing matrix data is an explicit error. |
-| `get_weather_node(state)` | Retrieve weather and public-holiday data through `get_weather`; unavailable authoritative data is an explicit error. |
-| `generate_itinerary_node(state)` | Ask the model to produce itinerary JSON using only confirmed places and returned reference data. |
-| `validate_schema_node(state)` | Validate the model output against the closed itinerary schema and reject unknown fields or invalid types. |
-| `compute_cost_node(state)` | Run deterministic Python code to calculate member and group totals from authoritative prices and trusted budgets. |
-| `validate_plan_node(state)` | Run deterministic Python code to check V1–V5 using trusted planning data and computed costs. |
-| `repair_itinerary_node(state)` | Ask the model to repair a schema-valid itinerary using the current violations; enforce the shared two-repair limit. |
+| `load_confirmed_context_node(state)` | Resolve the trusted reference from ASP.NET, load the confirmed-context JSON from private cloud storage, and validate its run association and selection. |
+| `get_weather_node(state)` | Retrieve weather and public-holiday data through `get_weather` before initial schedule generation. |
+| `prepare_model_context_node(state)` | Project the confirmed context and only the stage-relevant current-run data into a privacy-safe model input using run-scoped aliases. |
+| `planning_tools_node(state)` | Before the initial schedule exists, select and store tool order without executing calls. Once the schedule is valid, execute those choices; on later passes select and execute tools for the latest schedule. It does not generate or revise schedules. |
+| `repair_itinerary_node(state)` | Generate and internally schema-check the initial itinerary; on later calls, revise the latest schedule using tool results or repair schema-invalid output using sanitized feedback. Initial generation does not consume a repair round; each repair/revision does. |
+| `validate_plan_node(state)` | Run deterministic Python code to check V1–V5 using the final schema-valid schedule and recomputed costs. |
 | `save_draft_node(state)` | Ask ASP.NET to persist the completed draft and return the draft, cost summary, counters, and warning. |
 
 Graph 1 command and `Graph1ResultIntegrationEvent` messages use UUID `id`,

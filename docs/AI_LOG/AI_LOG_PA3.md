@@ -2995,3 +2995,110 @@
 - **Limitations:** The complete .NET test suite has not been run on Linux
   locally; the new GitHub Actions run must confirm the CI result. Test database
   migrations ran only in disposable PostgreSQL containers.
+## 2026-12-14 — Correct PlacesConfirmed event name and trace RunId
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Part of the work:** Explaining the PlannerAgent event contract and aligning
+  the Python event type/routing key with the user's named
+  `PlacesConfirmedIntegrationEvent`.
+- **Task given:** The user asked how PlannerAgent behaves when a places
+  confirmation message lacks `RunId`, corrected the event name from
+  `PlacesConfirmedEventIntegrationEvent` to `PlacesConfirmedIntegrationEvent`,
+  and asked whether `RunId` is passed to the handler.
+- **What the assistant produced:** Renamed the event model, routing key,
+  handler, registrations, tests, and README references. The required UUID
+  `runId` is parsed into the event, the handler reads it and invokes Graph 2
+  with `{"run_id": ...}`. A missing or invalid ID fails model validation before
+  the handler runs; the RabbitMQ consumer applies its configured retry/dead
+  letter policy.
+- **Changed:** `src/PlannerAgent/app/messaging/events.py`,
+  `src/PlannerAgent/app/messaging/integration_event_handlers.py`,
+  `src/PlannerAgent/app/main.py`,
+  `src/PlannerAgent/tests/test_events.py`,
+  `src/PlannerAgent/tests/test_integration_events.py`, and
+  `src/PlannerAgent/README.md`.
+- **Validation:** The focused event tests passed (9/9) after the rename.
+- **Evidence:** The event model, dispatcher registration, handler and tests in
+  `src/PlannerAgent/`.
+- **Led to rules-file line:** none.
+
+## 2026-12-14 — Rework Graph 2 validation and completion flow
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Part of the work:** Aligning Graph 2 orchestration with the user's requested
+  tool-selection, generation/repair, validation and completion-event sequence.
+- **Task given:** The user requested that Graph 2 select `compute_cost` and/or
+  `get_travel_time` after weather, generate an initial schedule or revise it
+  with validator feedback, validate it, loop back to tool selection on invalid
+  results, and publish `PlanningCompletedIntegrationEvent` with `runId` only
+  after a valid result. The user also required V1–V5 validation and that
+  interests never override member, lowest-group and group-total budget caps.
+- **What the assistant produced:** Changed graph routing so the initial
+  schema-valid schedule proceeds through selected-tool execution to
+  `validate_plan`; failed validation returns to `planning_tools` and supplies
+  feedback to revision, within the shared repair limit. A successful
+  `draft_ready` result is guarded by `validation_result.valid` before
+  publishing an event with `id`, `creationDate` and `runId`. Model context and
+  generation/revision instructions now include per-traveler caps, the lowest
+  group cap, group budget and an explicit hard-budget rule. Final cost is
+  refreshed after a repaired schedule passes validation. Reviewed the existing
+  Core `McpToolService` implementation and confirmed it performs V1–V5 checks;
+  that validator implementation was not changed.
+- **Changed:** `src/PlannerAgent/app/agent/SchedulingGraph/graph.py`,
+  `src/PlannerAgent/app/agent/SchedulingGraph/itinerary_nodes.py`,
+  `src/PlannerAgent/app/agent/SchedulingGraph/gemini_provider.py`,
+  `src/PlannerAgent/app/messaging/integration_event_handlers.py`,
+  `src/PlannerAgent/app/main.py`,
+  `src/PlannerAgent/tests/test_graph.py`,
+  `src/PlannerAgent/tests/test_provider_adapters.py`,
+  `src/PlannerAgent/tests/test_integration_events.py`,
+  `src/PlannerAgent/README.md`, `docs/ai-travel-planner-langgraph-flow.md`,
+  and `docs/graph-2-ai-travel.md`.
+- **Not changed:** The C# V1–V5 validator was inspected but not modified.
+  Draft persistence/response delivery remains outside the event handler.
+- **Validation:** All PlannerAgent tests passed (29 passed, 1 skipped); Ruff
+  passed; all .NET tests passed (215). The documented Bash wrapper could not
+  run because `/bin/bash` is unavailable in this Windows environment, so its
+  equivalent `dotnet test AITravelPlanner.sln --configuration Release --
+  RunConfiguration.TreatNoTestsAsError=true` command was run directly. No
+  database or migration was touched.
+- **Evidence:** `src/PlannerAgent/app/agent/SchedulingGraph/graph.py`,
+  `src/PlannerAgent/app/agent/SchedulingGraph/itinerary_nodes.py`,
+  `src/Infrastructure/Mcp/McpToolService.cs`, the PlannerAgent tests, and the
+  updated Graph 2 flow documentation.
+- **Led to rules-file line:** none.
+
+## 2026-12-14 — Explain Graph 2 inputs, contexts, limits and Gemini config
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Part of the work:** Answering follow-up questions about Graph 2 data flow,
+  context JSON, model inputs, runtime limits and local service configuration.
+- **Task given:** The user asked which JSON assets Graph 2 loads and their
+  formats; how Cloudinary retrieves them; what is sent to the model; the
+  itinerary output format; what happens after valid/invalid validation; how
+  limits are enforced and whether counters start at zero; whether the
+  PlannerAgent RabbitMQ exchange matches .NET; what the two OTEL settings do;
+  and whether the Gemini key/model is configured and can be tested.
+- **What the assistant produced:** Explained that Graph 2 loads the run context
+  and confirmed-place asset through authenticated, short-lived Cloudinary
+  download URLs; documented required and optional group-context fields, model
+  context differences for initial selection versus repair, itinerary schema,
+  V1–V5 validation, terminal outcomes and limits. Confirmed the configured
+  exchange string matches the .NET setting and explained service-name/OTLP
+  behavior.
+- **Credential handling:** A local-only check confirmed that `GEMINI_API_KEY`
+  is configured and non-empty, the configured model name is
+  `gemini-3.8-flash`, and the SDK client initializes. No API request was sent,
+  no credential value was printed or recorded, and the actual key/model
+  availability was not verified against Google's service. The itinerary tests
+  used fake model responses.
+- **Validation:** The Graph and provider-adapter tests passed (12/12); the full
+  PlannerAgent suite passed (29 passed, 1 skipped). The local configuration
+  check did not make a network request.
+- **Evidence:** `src/PlannerAgent/app/agent/SchedulingGraph/`,
+  `src/PlannerAgent/app/config.py`,
+  `src/PlannerAgent/app/observability/`,
+  `src/PlannerAgent/.env` (configuration values were not copied to this log),
+  `src/WebApi/appsettings.json`, and
+  `src/Infrastructure/EventBus/RabbitMqOptions.cs`.
+- **Led to rules-file line:** none.
