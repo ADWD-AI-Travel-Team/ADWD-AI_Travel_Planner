@@ -4,7 +4,10 @@ using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
+using AITravelPlanner.Application.Graph1;
+using AITravelPlanner.Infrastructure.EventBus;
 using AITravelPlanner.Infrastructure.Places;
+using eShop.EventBus.Abstractions;
 using Infrastructure.BackgroundJobs;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Hosting.Server;
@@ -16,6 +19,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
+using RabbitMQ.Client;
 
 namespace AITravelPlanner.ContractTests;
 
@@ -33,6 +37,51 @@ public sealed class Feature4Graph1FullIntegrationTests(Graph1PostgresFixture fix
     : IClassFixture<Graph1PostgresFixture>
 {
     private const string WorkerSecret = "synthetic-graph1-e2e-worker-secret";
+
+    [Graph1EndToEndFact]
+    public async Task Core_consumer_does_not_republish_outbound_planning_commands()
+    {
+        var broker = new Uri(Environment.GetEnvironmentVariable("GRAPH1_E2E_AMQP_URL")!);
+        Assert.True(broker.IsLoopback);
+        var userInfo = broker.UserInfo.Split(':', 2);
+        var username = Uri.UnescapeDataString(userInfo[0]);
+        var password = Uri.UnescapeDataString(userInfo[1]);
+        var exchange = $"graph1-loop-test-{Guid.NewGuid():N}";
+        const string coreQueue = "ai-travel-planner.integration-events";
+        var observerQueue = $"{exchange}.observer";
+        var routingKey = nameof(PlanningRequestedIntegrationEvent);
+
+        var connectionFactory = new ConnectionFactory
+        {
+            HostName = broker.Host, Port = broker.Port, UserName = username, Password = password
+        };
+        await using var connection = await connectionFactory.CreateConnectionAsync();
+        await using var channel = await connection.CreateChannelAsync();
+        await channel.ExchangeDeclareAsync(exchange, ExchangeType.Direct, durable: true);
+        await channel.QueueDeclareAsync(coreQueue, durable: true, exclusive: false, autoDelete: false);
+        await channel.QueueBindAsync(coreQueue, exchange, routingKey);
+        await channel.QueueDeclareAsync(observerQueue, durable: false, exclusive: true, autoDelete: true);
+        await channel.QueueBindAsync(observerQueue, exchange, routingKey);
+
+        await using var db = fixture.CreateDbContext();
+        await using var host = new EndToEndHost(
+            db.Database.GetConnectionString()!, broker, username, password, exchange);
+        await using var scope = host.Services.CreateAsyncScope();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        while ((await channel.QueueDeclarePassiveAsync(coreQueue, timeout.Token)).ConsumerCount == 0)
+            await Task.Delay(50, timeout.Token);
+
+        var publisher = scope.ServiceProvider.GetRequiredService<IIntegrationEventPublisher>();
+        await publisher.PublishAsync(
+            new PlanningRequestedIntegrationEvent(Guid.NewGuid(), Guid.NewGuid()), timeout.Token);
+
+        while ((await channel.QueueDeclarePassiveAsync(observerQueue, timeout.Token)).MessageCount == 0)
+            await Task.Delay(50, timeout.Token);
+        await Task.Delay(TimeSpan.FromSeconds(2), timeout.Token);
+        var observed = await channel.QueueDeclarePassiveAsync(observerQueue, timeout.Token);
+        Assert.Equal(1u, observed.MessageCount);
+        Assert.Equal(0u, (await channel.QueueDeclarePassiveAsync(coreQueue, timeout.Token)).MessageCount);
+    }
 
     [Graph1EndToEndFact]
     public async Task Outbox_broker_and_python_worker_complete_a_synthetic_run()
@@ -248,7 +297,11 @@ public sealed class Feature4Graph1FullIntegrationTests(Graph1PostgresFixture fix
                     ["RabbitMQ:Password"] = Uri.UnescapeDataString(password),
                     ["RabbitMQ:ExchangeName"] = exchange
                 }));
-            builder.ConfigureTestServices(services => services.RemoveAll<IHostedService>());
+            builder.ConfigureTestServices(services =>
+            {
+                services.RemoveAll<IHostedService>();
+                services.AddHostedService<RabbitMqIntegrationEventConsumer>();
+            });
         }
     }
 }

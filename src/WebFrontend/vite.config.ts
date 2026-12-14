@@ -19,6 +19,14 @@ export default defineConfig(({ mode }) => {
           changeOrigin: false,
           secure: apiProxyTarget ? true : false,
           rewrite: (path) => path.replace(/^\/api/, ''),
+          configure: (proxy) => {
+            proxy.on('proxyRes', (response) => {
+              const location = response.headers.location
+              if (response.statusCode === 303 && location?.startsWith('/agent/runs/')) {
+                response.headers.location = `/api${location}`
+              }
+            })
+          },
         },
       },
     },

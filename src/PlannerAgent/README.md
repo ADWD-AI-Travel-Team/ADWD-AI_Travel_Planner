@@ -29,8 +29,8 @@ Set-Location ..\..
 python .\scripts\test-graph1-synthetic.py
 ```
 
-The default test uses a fake model and must report one passing test; it checks
-the candidate result but does not display a travel-planning UI. The script
+The default test uses a fake model and runs the candidate flow and the Core
+consumer loop regression; it does not display a travel-planning UI. The script
 starts a temporary loopback-only broker, and the test creates its own
 PostgreSQL container. Both are cleaned up after the test. The first run may
 need Docker to download images.
@@ -141,6 +141,28 @@ Do not change it on a shared instance without separate approval and a restart
 plan. The Core recovery job runs automatically; when the setting is off it
 marks unclaimed collecting runs as failed. Coordinate Core deployment as well
 as migration to avoid affecting teammates.
+
+### Coordinating a shared development database
+
+The outbox and recovery jobs start with Core and operate on the configured
+database. The outbox job does not provide a cross-instance claim or broker
+affinity. Do not run multiple Core instances against a shared database with
+separate local brokers: one instance could publish another user's command to
+the wrong broker. Until that is addressed, coordinate one Core/agent/broker
+stack for the shared database, or use separate development databases.
+
+Core and the agent must use the same RabbitMQ exchange and matching broker
+credentials. Start the agent first so its queue is bound before Core publishes
+commands. If overriding the exchange, set `RabbitMQ__ExchangeName` for Core
+and `RABBITMQ_EXCHANGE` for the agent to the same value; choose distinct queue
+names for separate stacks. Environment variables set in a terminal do not
+persist across new terminals. Keep credentials in local secret storage and
+never copy them into the repository or chat.
+
+The Graph 1 confirmation endpoint saves the selected and pinned place IDs
+and returns `candidates_confirmed`. It does not start Graph 2. A later Graph 2
+implementation must use the saved selection and menu snapshot; its start
+protocol and response contract are not yet implemented.
 
 ## Structure
 

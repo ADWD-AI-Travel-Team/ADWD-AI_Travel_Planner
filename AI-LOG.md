@@ -60,6 +60,18 @@ also recorded in the [PA#3 activity log](docs/AI_LOG/AI_LOG_PA3.md).
   all inputs; the dedicated Graph 1 frontend and Graph 2 remain future work.
 - **Evidence:** [Detailed PA#3 entry](docs/AI_LOG/AI_LOG_PA3.md).
 
+## 2026-12-14 — Graph 1 UI and event-loop correction
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Parts assisted:** Graph 1 setup and candidate-confirmation UI, Core
+  consumer loop fix, isolated broker regression and handoff documentation.
+- **Human direction:** The user requested no UI tests, approved backend
+  regression checks and explicitly authorized purging the two old queues.
+- **Validation and limitations:** A local-model end-to-end run passed with
+  the Core consumer active; the user confirmed a run through the UI. Graph 2
+  and exhaustive input/recovery testing remain open.
+- **Evidence:** [Detailed PA#3 entry](docs/AI_LOG/AI_LOG_PA3.md).
+
 ## 2026-12-12 — Indoor/outdoor search filter
 
 - **Tool / model:** Copilot SDK / VS Code coding assistant.

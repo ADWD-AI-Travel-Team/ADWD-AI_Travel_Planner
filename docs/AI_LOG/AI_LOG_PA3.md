@@ -2949,3 +2949,33 @@
   `scripts/test-graph1-synthetic.py`,
   `tests/AITravelPlanner.ContractTests/Feature4Graph1FullIntegrationTests.cs`,
   `src/WebFrontend/vite.config.ts` and `src/PlannerAgent/README.md`.
+
+## 2026-12-14 -- Graph 1 review UI and RabbitMQ loop correction
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Task and human decisions:** The user requested the Graph 1 setup and
+  confirmation UI without UI tests. After a run stalled, the user approved
+  a backend fix and isolated tests, then explicitly approved purging the two
+  inactive old queues, accepting possible loss of pending messages.
+- **Produced:** Connected trip setup, polling, candidate selection, pinning and
+  confirmation to Core. Prevented Core from redispatching its own outbound
+  Graph 1 command and added an isolated broker regression. The end-to-end host
+  now includes the real Core consumer.
+- **Validation:** Before the fix, one command produced 870 observed messages
+  in two seconds in a temporary broker. After the fix, the regression and
+  local-model end-to-end flow with the PO dataset passed together. Build and
+  type checks passed; frontend lint passed with one existing Fast Refresh
+  warning. The user manually created and confirmed a new run in the UI;
+  no UI test suite was run.
+- **Operations:** Purged 627,697 messages from the inactive old agent queue and
+  14 from the inactive old Core queue. Separate active queues were not purged.
+  The user switched to a new local exchange; its terminal environment is not
+  persistent. No database migration or catalog change was performed.
+- **Limitations:** The earlier isolated test removed all hosted services and
+  therefore did not exercise the Core consumer. The new tests do not prove
+  every Graph 1 input, recovery scenario or multi-instance deployment.
+  Graph 2 is not implemented. Shared database instances need coordinated
+  outbox and broker ownership; no distributed outbox claim is provided.
+- **Evidence:** `src/Infrastructure/EventBus/RabbitMqIntegrationEventConsumer.cs`,
+  `tests/AITravelPlanner.ContractTests/Feature4Graph1FullIntegrationTests.cs`,
+  `src/WebFrontend/src/pages/Graph1Page.tsx` and `src/PlannerAgent/README.md`.

@@ -17,6 +17,18 @@ npm run dev
 still use `/api`. The proxy verifies HTTPS certificates when this setting is
 used. Keep these environment variables in the terminal running Vite.
 
+## Graph 1 candidate discovery
+
+Sign in, set an active group with all budgets configured, then select **Plan a
+trip**. Enter up to seven consecutive days, a daily time window and a starting
+place. The page polls the existing Graph 1 API, then lets the user retain and
+pin candidates and save the selection. The run URL can be reopened while the
+authenticated user still has access. A confirmed selection does not generate
+an itinerary; Graph 2 is not part of this screen.
+
+Core, RabbitMQ and the host-run PlannerAgent must be running with matching
+credentials and a configured model. See the [PlannerAgent setup](../PlannerAgent/README.md).
+
 This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
 
 Currently, two official plugins are available:

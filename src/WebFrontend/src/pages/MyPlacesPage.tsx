@@ -107,6 +107,7 @@ export function MyPlacesPage() {
             <Link className="profile-nav-item" to="/profile">Profile</Link>
             <Link className="profile-nav-item profile-nav-item-active" to="/my-places" aria-current="page">My places</Link>
             <Link className="profile-nav-item" to="/groups">Groups</Link>
+            <Link className="profile-nav-item" to="/plan">Plan a trip</Link>
           </nav>
         </div>
       </header>
