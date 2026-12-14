@@ -22,6 +22,8 @@ using AITravelPlanner.Application.Mcp;
 using AITravelPlanner.Infrastructure.Mcp;
 using AITravelPlanner.Application.Graph1;
 using AITravelPlanner.Infrastructure.Graph1;
+using AITravelPlanner.Infrastructure.Storage;
+using Application.Abstractions.Storage;
 
 namespace Infrastructure;
 
@@ -65,6 +67,9 @@ public static class DependencyInjection
         services.AddScoped<IGraph1RunAccess, Graph1RunAccess>();
         services.AddScoped<IGraph1FailureRecorder, Graph1FailureRecorder>();
         services.AddScoped<IGraph1RepairReservations, Graph1RepairReservations>();
+        services.AddScoped<IPlacesConfirmedHandoff, Graph1ConfirmedHandoff>();
+        services.AddScoped<IJsonAssetStore, CloudinaryJsonAssetStore>();
+        services.AddOptions<CloudinaryOptions>().BindConfiguration("Cloudinary");
         services.AddOptions<RabbitMqOptions>().BindConfiguration("RabbitMQ");
         services.AddSingleton<IEventBus, RabbitMqEventBus>();
         services.AddScoped<IIntegrationEventPublisher, IntegrationEventPublisher>();

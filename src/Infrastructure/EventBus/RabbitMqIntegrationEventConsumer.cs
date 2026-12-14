@@ -170,9 +170,9 @@ public sealed class RabbitMqIntegrationEventConsumer : BackgroundService
             return;
         }
 
-        if (integrationEvent is PlanningRequestedIntegrationEvent)
+        if (integrationEvent is PlanningRequestedIntegrationEvent or PlacesConfirmedIntegrationEvent)
         {
-            // This command is published by Core for the agent, not handled by Core.
+            // These events are published by Core for the agent, not handled by Core.
             await channel.BasicAckAsync(
                 delivery.DeliveryTag,
                 multiple: false,

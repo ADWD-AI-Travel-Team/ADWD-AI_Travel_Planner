@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 using AITravelPlanner.Application.Graph1;
 using Domain.Entities;
 using Domain.Shared;
+using Infrastructure.Outbox;
 using Infrastructure.Persistence.Contexts;
 using Microsoft.EntityFrameworkCore;
 
@@ -86,6 +87,14 @@ public sealed class Graph1RunAccess(AppDbContext dbContext) : IGraph1RunAccess
 
             run.ConfirmedSelection = input.Clone();
             run.Status = "candidates_confirmed";
+            var placesConfirmed = new PlacesConfirmedIntegrationEvent(runId);
+            dbContext.OutboxMessages.Add(new OutboxMessage
+            {
+                Id = placesConfirmed.Id,
+                Type = typeof(PlacesConfirmedIntegrationEvent).AssemblyQualifiedName
+                    ?? throw new InvalidOperationException("The places-confirmed event type cannot be resolved."),
+                PayLoad = JsonSerializer.Serialize(placesConfirmed)
+            });
             await dbContext.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
             return Result.Success(JsonSerializer.SerializeToElement(new
