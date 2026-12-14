@@ -26,6 +26,7 @@ public sealed class Feature4Graph1SecurityHttpContractTests
     private const string IdempotencyKey = "33333333-3333-4333-8333-333333333333";
     private const string InvalidWorkerSecret = "invalid-worker-secret";
     private const string WorkerSecret = "graph1-test-worker-secret";
+    private static readonly string[] MorningPlaces = ["p001"];
 
     [Fact]
     public async Task Mcp_tool_requires_a_run_capability_before_reserving_a_tool_slot()
@@ -204,7 +205,7 @@ public sealed class Feature4Graph1SecurityHttpContractTests
                     new
                     {
                         date = "2026-12-20",
-                        morning = new[] { "p001" },
+                        morning = MorningPlaces,
                         afternoon = Array.Empty<string>(),
                         evening = Array.Empty<string>()
                     }

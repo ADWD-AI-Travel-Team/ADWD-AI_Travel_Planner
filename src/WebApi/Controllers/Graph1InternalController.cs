@@ -319,7 +319,7 @@ public sealed class Graph1InternalController(
         return MapFailure(result.Error);
     }
 
-    private IActionResult MapFailure(Error error)
+    private JsonResult MapFailure(Error error)
     {
         var code = error.Code.Split('/')[^1];
         var status = code switch
@@ -355,7 +355,7 @@ public sealed class Graph1InternalController(
         return true;
     }
 
-    private IActionResult? AuthenticateWorker()
+    private JsonResult? AuthenticateWorker()
     {
         var configuredSecret = configuration["Graph1:WorkerSecret"];
         var mcpSecret = configuration["MCP:SecretKey"];
@@ -373,11 +373,11 @@ public sealed class Graph1InternalController(
             "A valid worker credential is required.");
     }
 
-    private IActionResult InvalidInternalRequest()
+    private JsonResult InvalidInternalRequest()
         => Failure(StatusCodes.Status400BadRequest, "invalid-internal-request",
             "The internal request is invalid.");
 
-    private IActionResult Failure(int status, string code, string detail)
+    private JsonResult Failure(int status, string code, string detail)
     {
         var problem = new ProblemDetails
         {

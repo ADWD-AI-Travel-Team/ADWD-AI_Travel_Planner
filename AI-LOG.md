@@ -806,3 +806,12 @@ also recorded in the [PA#3 activity log](docs/AI_LOG/AI_LOG_PA3.md).
   approved disposable PostgreSQL container. The worker and public flow remain
   incomplete.
 - See [the detailed PA3 log](docs/AI_LOG/AI_LOG_PA3.md).
+
+## 2026-12-14 -- Fix Graph 1 CI checks
+
+- Corrected cross-platform default data paths and addressed C# formatting and
+  analyzer diagnostics without changing test expectations.
+- Repository format and lint passed locally; tests passed with 361 successful
+  and two opt-in end-to-end cases skipped. Linux paths were checked separately;
+  the Linux CI run remains necessary.
+- See [the detailed PA3 log](docs/AI_LOG/AI_LOG_PA3.md).

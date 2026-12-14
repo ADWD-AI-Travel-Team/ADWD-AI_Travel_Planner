@@ -37,6 +37,7 @@ public sealed class Feature4Graph1FullIntegrationTests(Graph1PostgresFixture fix
     : IClassFixture<Graph1PostgresFixture>
 {
     private const string WorkerSecret = "synthetic-graph1-e2e-worker-secret";
+    private static readonly string[] PlanningDates = ["2026-12-20"];
 
     [Graph1EndToEndFact]
     public async Task Core_consumer_does_not_republish_outbound_planning_commands()
@@ -53,7 +54,10 @@ public sealed class Feature4Graph1FullIntegrationTests(Graph1PostgresFixture fix
 
         var connectionFactory = new ConnectionFactory
         {
-            HostName = broker.Host, Port = broker.Port, UserName = username, Password = password
+            HostName = broker.Host,
+            Port = broker.Port,
+            UserName = username,
+            Password = password
         };
         await using var connection = await connectionFactory.CreateConnectionAsync();
         await using var channel = await connection.CreateChannelAsync();
@@ -161,7 +165,7 @@ public sealed class Feature4Graph1FullIntegrationTests(Graph1PostgresFixture fix
                 {
                     Content = JsonContent.Create(new
                     {
-                        dates = new[] { "2026-12-20" },
+                        dates = PlanningDates,
                         dailyWindow = new { startTime = "09:00", endTime = "21:00" },
                         startingPlaceId = "p001"
                     })

@@ -23,6 +23,10 @@ public sealed class Feature4Graph1RunContextHttpTests(Graph1PostgresFixture fixt
 {
     private const string WorkerSecret = "synthetic-graph1-worker-secret";
     private const string Capability = "synthetic-graph1-run-capability";
+    private static readonly string[] PlanningDates = ["2026-12-20"];
+    private static readonly string[] History = ["history"];
+    private static readonly string[] SelectedPlaces = ["p001", "p002"];
+    private static readonly string[] PinnedPlaces = ["p001"];
 
     [Fact]
     public async Task Claim_is_exclusive_and_issues_a_capability_for_the_created_run()
@@ -218,7 +222,7 @@ public sealed class Feature4Graph1RunContextHttpTests(Graph1PostgresFixture fixt
             GroupId = fixture.GroupId,
             ClientSubmissionId = Guid.NewGuid(),
             CreationFingerprint = "synthetic",
-            Dates = JsonSerializer.SerializeToElement(new[] { "2026-12-20" }),
+            Dates = JsonSerializer.SerializeToElement(PlanningDates),
             DailyStart = new TimeOnly(9, 0),
             DailyEnd = new TimeOnly(21, 0),
             StartingPlaceId = "p001",
@@ -230,7 +234,7 @@ public sealed class Feature4Graph1RunContextHttpTests(Graph1PostgresFixture fixt
             AccountId = fixture.AccountId,
             TravelerAlias = "traveler-1",
             CapVnd = 500_000,
-            ProfileSnapshot = JsonSerializer.SerializeToElement(new { interests = new[] { "history" }, visitedPlaceIds = Array.Empty<string>() })
+            ProfileSnapshot = JsonSerializer.SerializeToElement(new { interests = History, visitedPlaceIds = Array.Empty<string>() })
         });
         var run = new AgentRun
         {
@@ -351,7 +355,7 @@ public sealed class Feature4Graph1RunContextHttpTests(Graph1PostgresFixture fixt
         {
             Content = JsonContent.Create(new
             {
-                dates = new[] { "2026-12-20" },
+                dates = PlanningDates,
                 dailyWindow = new { startTime = "09:00", endTime = "21:00" },
                 startingPlaceId = "p001"
             })
@@ -745,7 +749,7 @@ public sealed class Feature4Graph1RunContextHttpTests(Graph1PostgresFixture fixt
     {
         var request = new HttpRequestMessage(HttpMethod.Post, $"/agent/runs/{runId:D}/candidate-confirmations")
         {
-            Content = JsonContent.Create(new { selectedPlaceIds = new[] { "p001", "p002" }, pinnedPlaceIds = new[] { "p001" } })
+            Content = JsonContent.Create(new { selectedPlaceIds = SelectedPlaces, pinnedPlaceIds = PinnedPlaces })
         };
         request.Headers.Add("Cookie", cookies);
         request.Headers.Add("X-CSRF-TOKEN", csrfToken);

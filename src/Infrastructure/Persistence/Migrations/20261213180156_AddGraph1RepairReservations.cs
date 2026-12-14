@@ -8,6 +8,8 @@ namespace AITravelPlanner.Infrastructure.Persistence.Migrations
     /// <inheritdoc />
     public partial class AddGraph1RepairReservations : Migration
     {
+        private static readonly string[] RepairAttemptIndexColumns = { "run_id", "round" };
+
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
@@ -33,7 +35,7 @@ namespace AITravelPlanner.Infrastructure.Persistence.Migrations
             migrationBuilder.CreateIndex(
                 name: "IX_graph1_repair_attempts_run_id_round",
                 table: "graph1_repair_attempts",
-                columns: new[] { "run_id", "round" },
+                columns: RepairAttemptIndexColumns,
                 unique: true);
         }
 

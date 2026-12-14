@@ -19,6 +19,9 @@ namespace AITravelPlanner.ContractTests;
 
 public sealed class Graph1PostgresFixture : IAsyncLifetime
 {
+    private static readonly string[] History = ["history"];
+    private static readonly string[] OpeningHours = ["09:00", "21:00"];
+
     private readonly PostgreSqlContainer postgres = new PostgreSqlBuilder("postgres:16-alpine")
         .WithDatabase("graph1_contract")
         .WithUsername("graph1_test")
@@ -154,7 +157,7 @@ public sealed class Graph1PostgresFixture : IAsyncLifetime
             NormalizedEmail = "GRAPH1@EXAMPLE.TEST",
             PasswordHash = "synthetic-fixture-not-a-login",
             DisplayName = "Synthetic member",
-            Interests = JsonSerializer.SerializeToElement(new[] { "history" }),
+            Interests = JsonSerializer.SerializeToElement(History),
             Status = "active"
         });
         await dbContext.SaveChangesAsync();
@@ -187,7 +190,7 @@ public sealed class Graph1PostgresFixture : IAsyncLifetime
         });
 
         var days = new[] { "mon", "tue", "wed", "thu", "fri", "sat", "sun" };
-        var hours = days.ToDictionary(day => day, _ => new[] { new[] { "09:00", "21:00" } });
+        var hours = days.ToDictionary(day => day, _ => new[] { OpeningHours });
         foreach (var id in Enumerable.Range(1, 8))
         {
             var place = new Place

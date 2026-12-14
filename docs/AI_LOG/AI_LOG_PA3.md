@@ -2979,3 +2979,19 @@
 - **Evidence:** `src/Infrastructure/EventBus/RabbitMqIntegrationEventConsumer.cs`,
   `tests/AITravelPlanner.ContractTests/Feature4Graph1FullIntegrationTests.cs`,
   `src/WebFrontend/src/pages/Graph1Page.tsx` and `src/PlannerAgent/README.md`.
+
+## 2026-12-14 -- Fix Graph 1 CI checks
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Task:** Investigated the failed format, lint and test checks in PR #59.
+- **Produced:** Switched default MCP data paths to the existing cross-platform
+  fallback and resolved formatting and analyzer diagnostics. Test inputs and
+  expectations remain unchanged; migration index columns remain the same.
+- **Validation:** Repository format and lint passed on Windows; lint reported
+  the existing frontend Fast Refresh warning. The repository test script
+  passed 361 tests and skipped two opt-in end-to-end cases. A Linux container
+  verified that both fallback data files exist and parse and that the previous
+  Windows-style paths do not resolve.
+- **Limitations:** The complete .NET test suite has not been run on Linux
+  locally; the new GitHub Actions run must confirm the CI result. Test database
+  migrations ran only in disposable PostgreSQL containers.

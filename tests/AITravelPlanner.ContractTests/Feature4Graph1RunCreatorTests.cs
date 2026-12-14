@@ -17,6 +17,8 @@ namespace AITravelPlanner.ContractTests;
 public sealed class Feature4Graph1RunCreatorTests(Graph1PostgresFixture fixture)
     : IClassFixture<Graph1PostgresFixture>
 {
+    private static readonly string[] History = ["history"];
+
     [Fact]
     public async Task Creation_persists_frozen_context_and_outbox_then_replays_or_rejects_changed_request()
     {
@@ -38,7 +40,7 @@ public sealed class Feature4Graph1RunCreatorTests(Graph1PostgresFixture fixture)
         Assert.Equal(1_000_000, stored.TotalBudgetVnd);
         var member = Assert.Single(stored.Members);
         Assert.Equal(500_000, member.CapVnd);
-        Assert.Equal(new[] { "history" }, member.ProfileSnapshot.GetProperty("interests")
+        Assert.Equal(History, member.ProfileSnapshot.GetProperty("interests")
             .EnumerateArray().Select(value => value.GetString()));
         Assert.Equal(0, member.ProfileSnapshot.GetProperty("visitedPlaceIds").GetArrayLength());
         Assert.Equal(created.Value.RunId, stored.AgentRun!.RunId);

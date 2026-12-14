@@ -21,43 +21,44 @@ public sealed class Feature4Graph1CreateHttpContractTests(Graph1PostgresFixture 
     private const string CreatePath = "/agent/runs";
     private const string ValidBody =
         """{"dates":["2026-12-20"],"dailyWindow":{"startTime":"09:00","endTime":"21:00"},"startingPlaceId":"p001"}""";
+    private static readonly string[] CreatedResponseProperties = ["runId", "status"];
 
-    public static IEnumerable<object[]> InvalidBodies()
+    public static TheoryData<string, string, string> InvalidBodies() => new()
     {
-        yield return ["malformed JSON", "{", "invalid-json"];
-        yield return ["missing dates",
+        { "malformed JSON", "{", "invalid-json" },
+        { "missing dates",
             """{"dailyWindow":{"startTime":"09:00","endTime":"21:00"},"startingPlaceId":"p001"}""",
-            "invalid-agent-request"];
-        yield return ["missing daily window",
+            "invalid-agent-request" },
+        { "missing daily window",
             """{"dates":["2026-12-20"],"startingPlaceId":"p001"}""",
-            "invalid-agent-request"];
-        yield return ["missing starting place",
+            "invalid-agent-request" },
+        { "missing starting place",
             """{"dates":["2026-12-20"],"dailyWindow":{"startTime":"09:00","endTime":"21:00"}}""",
-            "invalid-agent-request"];
-        yield return ["unknown group property",
+            "invalid-agent-request" },
+        { "unknown group property",
             """{"dates":["2026-12-20"],"dailyWindow":{"startTime":"09:00","endTime":"21:00"},"startingPlaceId":"p001","groupId":"forged"}""",
-            "invalid-agent-request"];
-        yield return ["unknown window property",
+            "invalid-agent-request" },
+        { "unknown window property",
             """{"dates":["2026-12-20"],"dailyWindow":{"startTime":"09:00","endTime":"21:00","timezone":"UTC"},"startingPlaceId":"p001"}""",
-            "invalid-agent-request"];
-        yield return ["null dates", Body("null"), "invalid-agent-request"];
-        yield return ["empty dates", Body("[]"), "invalid-agent-request"];
-        yield return ["eight dates",
+            "invalid-agent-request" },
+        { "null dates", Body("null"), "invalid-agent-request" },
+        { "empty dates", Body("[]"), "invalid-agent-request" },
+        { "eight dates",
             Body("""["2026-12-20","2026-12-21","2026-12-22","2026-12-23","2026-12-24","2026-12-25","2026-12-26","2026-12-27"]"""),
-            "invalid-agent-request"];
-        yield return ["invalid date", Body("""["2026-02-30"]"""), "invalid-agent-request"];
-        yield return ["date format", Body("""["2026-1-01"]"""), "invalid-agent-request"];
-        yield return ["nonconsecutive dates", Body("""["2026-12-20","2026-12-22"]"""), "invalid-agent-request"];
-        yield return ["descending dates", Body("""["2026-12-21","2026-12-20"]"""), "invalid-agent-request"];
-        yield return ["duplicate dates", Body("""["2026-12-20","2026-12-20"]"""), "invalid-agent-request"];
-        yield return ["invalid time format", Body(start: "9:00"), "invalid-agent-request"];
-        yield return ["24:00 end", Body(end: "24:00"), "invalid-agent-request"];
-        yield return ["equal window", Body(start: "09:00", end: "09:00"), "invalid-agent-request"];
-        yield return ["overnight window", Body(start: "21:00", end: "09:00"), "invalid-agent-request"];
-        yield return ["blank starting place", Body(startingPlaceJson: "\"  \""), "invalid-agent-request"];
-        yield return ["null starting place", Body(startingPlaceJson: "null"), "invalid-agent-request"];
-        yield return ["non-string starting place", Body(startingPlaceJson: "12"), "invalid-agent-request"];
-    }
+            "invalid-agent-request" },
+        { "invalid date", Body("""["2026-02-30"]"""), "invalid-agent-request" },
+        { "date format", Body("""["2026-1-01"]"""), "invalid-agent-request" },
+        { "nonconsecutive dates", Body("""["2026-12-20","2026-12-22"]"""), "invalid-agent-request" },
+        { "descending dates", Body("""["2026-12-21","2026-12-20"]"""), "invalid-agent-request" },
+        { "duplicate dates", Body("""["2026-12-20","2026-12-20"]"""), "invalid-agent-request" },
+        { "invalid time format", Body(start: "9:00"), "invalid-agent-request" },
+        { "24:00 end", Body(end: "24:00"), "invalid-agent-request" },
+        { "equal window", Body(start: "09:00", end: "09:00"), "invalid-agent-request" },
+        { "overnight window", Body(start: "21:00", end: "09:00"), "invalid-agent-request" },
+        { "blank starting place", Body(startingPlaceJson: "\"  \""), "invalid-agent-request" },
+        { "null starting place", Body(startingPlaceJson: "null"), "invalid-agent-request" },
+        { "non-string starting place", Body(startingPlaceJson: "12"), "invalid-agent-request" }
+    };
 
     [Theory]
     [MemberData(nameof(InvalidBodies))]
@@ -258,7 +259,7 @@ public sealed class Feature4Graph1CreateHttpContractTests(Graph1PostgresFixture 
         using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         var root = document.RootElement;
         Assert.Equal(
-            new[] { "runId", "status" },
+            CreatedResponseProperties,
             root.EnumerateObject().Select(property => property.Name).OrderBy(name => name));
         var runId = root.GetProperty("runId").GetGuid();
         Assert.Equal("collecting_candidates", root.GetProperty("status").GetString());

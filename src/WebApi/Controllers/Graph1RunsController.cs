@@ -142,7 +142,7 @@ public sealed class Graph1RunsController(
         }
     }
 
-    private IActionResult MapGraphFailure(Error error)
+    private JsonResult MapGraphFailure(Error error)
     {
         var code = error.Code.Split('/')[^1];
         var status = code switch
@@ -173,7 +173,7 @@ public sealed class Graph1RunsController(
         _ => throw new InvalidOperationException("The Graph 1 failure code is not mapped.")
     };
 
-    private IActionResult Failure(int status, string code, string detail)
+    private JsonResult Failure(int status, string code, string detail)
     {
         var problem = new ProblemDetails
         {

@@ -9,6 +9,11 @@ namespace AITravelPlanner.ContractTests;
 public sealed class Feature4Graph1ActiveGroupReaderTests(Graph1PostgresFixture fixture)
     : IClassFixture<Graph1PostgresFixture>
 {
+    private static readonly string[] ArtAndFood = ["art", "food"];
+    private static readonly string[] History = ["history"];
+    private static readonly string[] PlaceP001 = ["p001"];
+    private static readonly string[] Changed = ["changed"];
+
     [Fact]
     public async Task Reader_requires_a_consistent_transaction()
     {
@@ -55,7 +60,7 @@ public sealed class Feature4Graph1ActiveGroupReaderTests(Graph1PostgresFixture f
             NormalizedEmail = $"{otherId:N}@EXAMPLE.TEST",
             PasswordHash = "synthetic-fixture-not-a-login",
             DisplayName = "Synthetic second member",
-            Interests = JsonSerializer.SerializeToElement(new[] { "art", "food" })
+            Interests = JsonSerializer.SerializeToElement(ArtAndFood)
         });
         dbContext.GroupMemberships.Add(new GroupMembership
         {
@@ -80,10 +85,10 @@ public sealed class Feature4Graph1ActiveGroupReaderTests(Graph1PostgresFixture f
         Assert.Equal(2, result.Value.Members.Select(member => member.TravelerAlias).Distinct().Count());
         var other = Assert.Single(result.Value.Members, member => member.AccountId == otherId);
         Assert.Equal(0, other.CapVnd);
-        Assert.Equal(new[] { "art", "food" }, other.Interests);
-        Assert.Equal(new[] { "p001" }, other.VisitedPlaceIds);
+        Assert.Equal(ArtAndFood, other.Interests);
+        Assert.Equal(PlaceP001, other.VisitedPlaceIds);
         var owner = Assert.Single(result.Value.Members, member => member.AccountId == fixture.AccountId);
-        Assert.Equal(new[] { "history" }, owner.Interests);
+        Assert.Equal(History, owner.Interests);
         Assert.Empty(owner.VisitedPlaceIds);
         var reread = await reader.ReadContextForCreationAsync(fixture.AccountId, fixture.SessionId, CancellationToken.None);
         Assert.True(reread.IsSuccess);
@@ -105,14 +110,14 @@ public sealed class Feature4Graph1ActiveGroupReaderTests(Graph1PostgresFixture f
 
         try
         {
-            owner.Interests = JsonSerializer.SerializeToElement(new[] { "changed" });
+            owner.Interests = JsonSerializer.SerializeToElement(Changed);
             await writer.SaveChangesAsync();
             var second = await reader.ReadContextForCreationAsync(fixture.AccountId, fixture.SessionId, CancellationToken.None);
 
             Assert.True(first.IsSuccess);
             Assert.True(second.IsSuccess);
-            Assert.Equal(new[] { "history" }, Assert.Single(first.Value.Members).Interests);
-            Assert.Equal(new[] { "history" }, Assert.Single(second.Value.Members).Interests);
+            Assert.Equal(History, Assert.Single(first.Value.Members).Interests);
+            Assert.Equal(History, Assert.Single(second.Value.Members).Interests);
         }
         finally
         {
