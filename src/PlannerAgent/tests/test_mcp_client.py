@@ -113,9 +113,7 @@ def test_from_settings_uses_core_ca_file(monkeypatch: pytest.MonkeyPatch) -> Non
             captured.update(kwargs)
 
     monkeypatch.setattr("app.agent.mcp_client.httpx.AsyncClient", FakeAsyncClient)
-    monkeypatch.setattr(
-        "app.agent.mcp_client.core_ssl_verify", lambda ca_file: f"verify:{ca_file}"
-    )
+    monkeypatch.setattr("app.agent.mcp_client.core_ssl_verify", lambda ca_file: f"verify:{ca_file}")
     settings = Settings(
         core_api_base_url="https://localhost:7204",
         mcp_secret_key=SecretStr(MCP_SECRET),

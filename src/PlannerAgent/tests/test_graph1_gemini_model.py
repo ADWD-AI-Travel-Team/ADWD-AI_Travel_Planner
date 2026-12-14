@@ -153,9 +153,7 @@ async def test_gemini_propose_retries_transient_provider_errors(
             return SimpleNamespace(text='{"candidates": [], "dayFramework": []}')
 
     models = FlakyModels()
-    model = GeminiCandidateModel(
-        SimpleNamespace(aio=SimpleNamespace(models=models)), "gemini-test"
-    )
+    model = GeminiCandidateModel(SimpleNamespace(aio=SimpleNamespace(models=models)), "gemini-test")
     monkeypatch.setattr("app.agent.graph1_runtime.asyncio.sleep", _no_sleep)
 
     result = await model.propose(planning_data, repair=False)
@@ -178,9 +176,7 @@ async def test_gemini_propose_does_not_retry_permanent_provider_errors() -> None
             raise APIError(400, {"error": {"code": 400, "status": "INVALID_ARGUMENT"}})
 
     models = RejectedModels()
-    model = GeminiCandidateModel(
-        SimpleNamespace(aio=SimpleNamespace(models=models)), "gemini-test"
-    )
+    model = GeminiCandidateModel(SimpleNamespace(aio=SimpleNamespace(models=models)), "gemini-test")
 
     with pytest.raises(GraphFailure, match="provider-unavailable"):
         await model.propose(planning_data, repair=False)
