@@ -275,10 +275,11 @@ public sealed class Feature4Graph1FullIntegrationTests(Graph1PostgresFixture fix
         start.Environment["RABBITMQ_DEAD_LETTER_ROUTING_KEY"] = $"{exchange}.dead";
         start.Environment["GRAPH1_CORE_URL"] = coreUrl;
         start.Environment["GRAPH1_WORKER_SECRET"] = WorkerSecret;
-        start.Environment["GRAPH1_SYNTHETIC_DEMO"] = "true";
+        start.Environment["GEMINI_API_KEY"] = "synthetic-gemini-key";
+        start.Environment["GEMINI_MODEL_NAME"] = "gemini-test";
         start.Environment["GRAPH1_E2E_MODEL"] = model;
         start.Environment["SSL_CERT_FILE"] = certificatePath;
-        return Process.Start(start) ?? throw new InvalidOperationException("The synthetic worker could not start.");
+        return Process.Start(start) ?? throw new InvalidOperationException("The Graph 1 worker could not start.");
     }
 
     private sealed class EndToEndHost(

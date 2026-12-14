@@ -17,7 +17,7 @@ export default defineConfig(({ mode }) => {
         '/api': {
           target: apiTarget,
           changeOrigin: false,
-          secure: apiProxyTarget ? true : false,
+          secure: false,
           rewrite: (path) => path.replace(/^\/api/, ''),
           configure: (proxy) => {
             proxy.on('proxyRes', (response) => {

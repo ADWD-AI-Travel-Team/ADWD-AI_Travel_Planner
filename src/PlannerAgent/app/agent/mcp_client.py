@@ -14,7 +14,7 @@ from app.agent.SchedulingGraph.contracts import (
     PlanningToolClient,
     ToolExecutionError,
 )
-from app.config import Settings
+from app.config import Settings, core_ssl_verify
 
 _MCP_TOOL_NAMES = frozenset(
     {
@@ -39,6 +39,7 @@ class HttpPlanningToolClient(PlanningToolClient):
         timeout_seconds: float = 10.0,
         environment: str = "development",
         http_client: httpx.AsyncClient | None = None,
+        ca_file: str | None = None,
     ) -> None:
         if not secret_key.strip():
             raise ToolExecutionError("MCP_SECRET_KEY is required")
@@ -51,6 +52,7 @@ class HttpPlanningToolClient(PlanningToolClient):
             else httpx.AsyncClient(
                 timeout=timeout_seconds,
                 follow_redirects=False,
+                verify=core_ssl_verify(ca_file),
             )
         )
         self._owns_http_client = http_client is None
@@ -73,6 +75,7 @@ class HttpPlanningToolClient(PlanningToolClient):
             timeout_seconds=settings.mcp_timeout_seconds,
             environment=settings.environment,
             http_client=http_client,
+            ca_file=settings.core_ca_file,
         )
 
     async def call(

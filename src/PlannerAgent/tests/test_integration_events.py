@@ -105,7 +105,7 @@ async def test_dispatcher_rejects_unknown_event_name() -> None:
 async def test_planning_handler_uses_configured_settings_and_command_id(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    settings = Settings(graph1_synthetic_demo=True, _env_file=None)
+    settings = Settings(_env_file=None)
     observed: list[tuple[Settings, UUID, UUID]] = []
 
     async def execute(active: Settings, run_id: UUID, command_id: UUID) -> None:
