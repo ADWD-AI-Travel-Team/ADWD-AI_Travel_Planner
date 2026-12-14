@@ -4,9 +4,11 @@ import json
 
 import httpx
 import pytest
+from pydantic import SecretStr
 
 from app.agent.mcp_client import HttpPlanningToolClient
 from app.agent.SchedulingGraph.contracts import ToolExecutionError
+from app.config import Settings
 
 RUN_ID = "11111111-1111-1111-1111-111111111111"
 MCP_SECRET = "test-mcp-secret"
@@ -101,3 +103,24 @@ def test_http_client_rejects_insecure_nonlocal_mcp_endpoint() -> None:
             base_url="http://core.example",
             secret_key=MCP_SECRET,
         )
+
+
+def test_from_settings_uses_core_ca_file(monkeypatch: pytest.MonkeyPatch) -> None:
+    captured: dict[str, object] = {}
+
+    class FakeAsyncClient:
+        def __init__(self, **kwargs: object) -> None:
+            captured.update(kwargs)
+
+    monkeypatch.setattr("app.agent.mcp_client.httpx.AsyncClient", FakeAsyncClient)
+    monkeypatch.setattr("app.agent.mcp_client.core_ssl_verify", lambda ca_file: f"verify:{ca_file}")
+    settings = Settings(
+        core_api_base_url="https://localhost:7204",
+        mcp_secret_key=SecretStr(MCP_SECRET),
+        core_ca_file="core-dev-cert.pem",
+        _env_file=None,
+    )
+
+    HttpPlanningToolClient.from_settings(settings)
+
+    assert captured["verify"] == "verify:core-dev-cert.pem"

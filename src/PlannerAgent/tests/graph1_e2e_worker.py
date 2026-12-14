@@ -21,12 +21,22 @@ from app.observability.metrics import MessagingMetrics
 
 
 class FixtureModel:
-    def __init__(self, http: object, settings: object) -> None:
+    def __init__(self, client: object, model_name: str) -> None:
         pass
 
-    async def propose(self, *, repair: bool) -> dict[str, object]:
+    @classmethod
+    def from_settings(cls, settings: object) -> "FixtureModel":
+        return cls(object(), "fixture")
+
+    async def aclose(self) -> None:
+        pass
+
+    async def select_tool(self, model_context: dict[str, object], available: list[str]) -> str:
+        return available[0] if available else "none"
+
+    async def propose(self, planning_data: str, *, repair: bool) -> dict[str, object]:
         if repair:
-            raise RuntimeError("The synthetic proposal unexpectedly required repair.")
+            raise RuntimeError("The fixture proposal unexpectedly required repair.")
         return {
             "candidates": [
                 {
@@ -58,11 +68,6 @@ async def main() -> None:
             )
         return client_type(timeout=timeout, trust_env=trust_env)
 
-    if os.environ.get("GRAPH1_E2E_LOCAL") == "1":
-        os.environ["GRAPH1_SYNTHETIC_DEMO"] = "false"
-        os.environ["GRAPH1_LOCAL_MODEL_ENABLED"] = "true"
-    else:
-        os.environ["GRAPH1_LOCAL_MODEL_ENABLED"] = "false"
     settings = get_settings()
     connection = RabbitMQConnection(settings)
     await connection.connect()
@@ -92,7 +97,7 @@ async def main() -> None:
         model = (
             nullcontext()
             if os.environ.get("GRAPH1_E2E_MODEL") == "live"
-            else patch("app.agent.graph1_runtime.SyntheticGemini", FixtureModel)
+            else patch("app.agent.graph1_runtime.GeminiCandidateModel", FixtureModel)
         )
         with model, patch("app.agent.graph1_runtime.httpx.AsyncClient", test_client):
             consumer = RabbitMQConsumer(connection, settings, counters)

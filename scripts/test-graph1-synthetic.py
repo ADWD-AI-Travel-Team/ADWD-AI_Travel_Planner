@@ -9,12 +9,12 @@ import uuid
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Run the isolated Graph 1 synthetic test.")
-    parser.add_argument("--model", choices=("fake", "live", "local"), default="fake")
+    parser = argparse.ArgumentParser(description="Run the isolated Graph 1 end-to-end test.")
+    parser.add_argument("--model", choices=("fake", "live"), default="fake")
     parser.add_argument("--dataset", choices=("synthetic", "po"), default="synthetic")
     args = parser.parse_args()
-    if args.dataset == "po" and args.model != "local":
-        parser.error("The PO dataset test requires --model local.")
+    if args.dataset == "po" and args.model != "live":
+        parser.error("The PO dataset test requires --model live.")
     root = pathlib.Path(__file__).resolve().parent.parent
     python = root / "src" / "PlannerAgent" / ".venv" / "Scripts" / "python.exe"
     if not python.is_file():
@@ -62,8 +62,7 @@ def main() -> None:
             f"amqp://graph1_synthetic:{password}@127.0.0.1:{match.group(1)}/"
         )
         env["GRAPH1_E2E_PYTHON"] = str(python)
-        env["GRAPH1_E2E_MODEL"] = "live" if args.model == "local" else args.model
-        env["GRAPH1_E2E_LOCAL"] = "1" if args.model == "local" else "0"
+        env["GRAPH1_E2E_MODEL"] = args.model
         env["GRAPH1_E2E_PO_DATASET"] = "1" if args.dataset == "po" else "0"
         subprocess.run(
             [

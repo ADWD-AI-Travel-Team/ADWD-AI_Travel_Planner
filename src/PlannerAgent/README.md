@@ -1,10 +1,10 @@
 # PlannerAgent
 
 Python agent with RabbitMQ integration and an experimental Graph 1 candidate
-workflow. Gemini is restricted to synthetic data. An opt-in local Ollama adapter
-supports the Graph 1 planning-data projection. One manual run against a shared
-development database reached candidate confirmation; the full range of Graph 1
-inputs has not been verified.
+workflow. Graph 1 uses Gemini through the `google-genai` SDK to select MCP data
+tools and propose candidates. One manual run against a shared development
+database reached candidate confirmation; the full range of Graph 1 inputs has
+not been verified.
 
 ## Team quick start (Windows)
 
@@ -15,7 +15,7 @@ that has appeared in chat must be revoked and replaced in
 
 The quickest runnable workflow is the isolated end-to-end test. It starts
 Core and the actual Python worker, uses temporary PostgreSQL and RabbitMQ
-containers, and confirms a synthetic candidate selection. It does **not**
+containers, and confirms a candidate selection. It does **not**
 require a shared database or migration on that database. Docker Desktop must
 be running. From the repository root in PowerShell:
 
@@ -35,66 +35,42 @@ starts a temporary loopback-only broker, and the test creates its own
 PostgreSQL container. Both are cleaned up after the test. The first run may
 need Docker to download images.
 
-To try Gemini with the same synthetic-only fixture, create
+To try Gemini instead of the fake model, create
 `src\PlannerAgent\.env` locally from `.env.example` if it does not exist,
 then set these fields **locally**, never in a shared file:
 
 ```dotenv
-LLM_PROVIDER_API_KEY=<your-new-private-key>
-LLM_MODEL_NAME=gemini-3.5-flash-lite
+GEMINI_API_KEY=<your-new-private-key>
+GEMINI_MODEL_NAME=gemini-2.5-flash
 ```
 
-Check model availability and pricing for your Google project. The user
-reported a successful live test with the synthetic fixture; usage may incur
-charges. Then run:
+Check model availability and pricing for your Google project. Then run:
 
 ```powershell
 python .\scripts\test-graph1-synthetic.py --model live
 ```
 
-This mode sends the fixed synthetic prompt to Google. A successful test does
-not demonstrate support for real traveler data.
+Graph 1 sends Gemini only the projected planning fields (traveler aliases,
+interests, and place ID/name/category/district/interests/indoor-outdoor), never
+visited place IDs, ticket or menu prices, or profile snapshots. Gemini selects
+which MCP data tools to call and produces the candidate proposal; Core still
+validates the proposal and every place reference.
 
-### Local model experiment
+### Graph 1 model behavior
 
-Install Ollama locally, download `qwen2.5:3b`, and use Ollama 0.40.22 or later.
-Before using any actual traveler data, disable Ollama cloud features as
-described in the [Ollama FAQ](https://docs.ollama.com/faq), restart the service,
-and verify that it is a trusted service running on this machine. Do not expose
-its unauthenticated API to other machines or use remote/cloud model aliases.
-The adapter connects only to `127.0.0.1:11434`, bypasses proxy settings and
-checks local model metadata before sending a prompt.
+Graph 1 uses the same `google-genai` client style as Graph 2. During discovery,
+Gemini chooses the next MCP data tool from `get_profile` and `search_places`
+with an enum-constrained response, and the worker calls each selected tool at
+most once before building the planning-data projection. After the proposal is
+staged, the worker fetches the candidate-shortlist menu and completes the
+candidate phase.
 
-To exercise the local model with the same isolated synthetic fixture:
-
-```powershell
-python .\scripts\test-graph1-synthetic.py --model local
-```
-
-To test the full Core-to-worker flow with the PO place and menu dataset and a
-synthetic traveler, import the dataset into the test's disposable PostgreSQL
-container instead of the shared database:
-
-```powershell
-python .\scripts\test-graph1-synthetic.py --model local --dataset po
-```
-
-Both tests clean up their temporary database and broker. They do not prove
-that every Supabase deployment, traveler profile or model output will work.
-
-For a host-run worker, configure `GRAPH1_LOCAL_MODEL_ENABLED=true`,
-`GRAPH1_SYNTHETIC_DEMO=false` and `GRAPH1_LOCAL_MODEL_NAME=qwen2.5:3b` in the
-local `.env`, alongside the existing Core, broker and worker credentials. Run
-the agent on the same host as Ollama: `127.0.0.1` inside the agent container
-does not reach an Ollama service on the host. Do not enable both modes.
-
-The local adapter sends only the allowed Graph 1 fields to the local model.
-It requests an 8192-token context without truncation and fails explicitly if
-the provider cannot process the request. Core still validates every model
-proposal and its references. The 90-second limit remains a wall-clock cap after
-claim, not the full contract's active-time ledger. Performance and output
-quality vary by model, hardware and group size; a passing synthetic test is not
-proof that all real inputs will succeed.
+Only the projected planning fields are sent to Gemini. Core keeps enforcing the
+tool-call limit, the run capability and lease, group membership, and proposal
+references. The 90-second limit remains a wall-clock cap after claim, not the
+full contract's active-time ledger. Performance and output quality vary by
+model, group size and available places; a passing isolated test is not proof
+that all real inputs will succeed.
 
 ### Shared database migrations
 
@@ -133,7 +109,7 @@ Remove-Item Env:\ConnectionStrings__DefaultConnection
 
 Updating to that migration also applies any earlier pending migrations.
 Verify the result and existing application behavior with the team. Schema
-migration alone does not make the synthetic worker usable with real data.
+migration alone does not make the Graph 1 worker usable with real data.
 
 Graph 1 creation also requires PostgreSQL `track_commit_timestamp` to be on.
 Ask the DBA to check `SHOW track_commit_timestamp;` on the intended database.
@@ -171,7 +147,7 @@ event's `runId`.
 app/
   api/health.py                 Liveness and RabbitMQ readiness endpoints
   agent/
-    graph1_runtime.py           Synthetic-only Graph 1 workflow and Core client
+    graph1_runtime.py           Gemini-driven Graph 1 workflow and Core client
     mcp_client.py               Authenticated HTTP client for Core MCP tools
     SchedulingGraph/
       cloudinary_storage.py    Confirmed run/context JSON adapters
@@ -218,15 +194,13 @@ disabled unless `OTEL_EXPORTER_OTLP_ENDPOINT` is set.
 | `RABBITMQ_DEFAULT_USER`, `RABBITMQ_DEFAULT_PASS` | Local RabbitMQ credentials |
 | `RABBITMQ_URL` | AMQP URL; Compose overrides it to use `rabbitmq` service DNS |
 | `RABBITMQ_EXCHANGE` | Direct exchange shared with Core API; defaults to `ai-travel-events` |
-| `LLM_PROVIDER_API_KEY`, `LLM_MODEL_NAME` | Gemini credentials and model for the synthetic demo; set the key through a secret store, not chat or source control |
+| `GEMINI_API_KEY`, `GEMINI_MODEL_NAME` | Gemini credentials and model for Graph 1 tool selection and proposals, and Graph 2 generation |
 | `GRAPH1_CORE_URL` | HTTPS URL of Core as reachable from the agent; `localhost` inside a container means the agent container itself |
+| `CORE_CA_FILE` | Optional PEM CA bundle used to verify Core's TLS certificate (e.g. the ASP.NET development certificate); when empty, the system/certifi trust store is used. Relative paths resolve from the working directory |
 | `GRAPH1_WORKER_SECRET` | Dedicated Core worker secret, matching Core's `Graph1__WorkerSecret` and distinct from its MCP secret |
-| `GRAPH1_SYNTHETIC_DEMO` | Opt in to the synthetic-only worker; defaults to `false` |
-| `GRAPH1_LOCAL_MODEL_ENABLED`, `GRAPH1_LOCAL_MODEL_NAME` | Opt in to the local Ollama worker and select a locally installed model; disabled by default |
 | `CORE_API_BASE_URL` | Core API base URL; MCP endpoint is `/mcp/tools` |
 | `MCP_SECRET_KEY` | Server-only secret sent in `X-MCP-Secret-Key`; never expose to clients |
 | `MCP_TIMEOUT_SECONDS` | HTTP timeout for MCP requests; defaults to 10 seconds |
-| `GEMINI_API_KEY`, `GEMINI_MODEL_NAME` | Gemini itinerary generation, tool selection, and revision |
 | `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | Authenticated Cloudinary access |
 | `CLOUDINARY_DELIVERY_TYPE` | Cloudinary raw asset delivery type; defaults to `authenticated` |
 | `OTEL_SERVICE_NAME`, `OTEL_EXPORTER_OTLP_ENDPOINT` | OpenTelemetry resource and optional OTLP endpoint |
@@ -305,19 +279,14 @@ The live RabbitMQ integration test is skipped unless
 `RUN_RABBITMQ_INTEGRATION=1` is set. Run it with a reachable broker after
 setting that variable.
 
-## Graph 1 synthetic demo limitations
+## Graph 1 end-to-end test
 
-The synthetic Gemini worker calls Gemini only with a constant synthetic prompt. It requires a
-test database containing one `traveler-1` with interest `history`, the date
-`2026-12-20`, and exactly eight eligible places `p001` through `p008` named
-`Synthetic museum 1` through `Synthetic museum 8`. Other data is rejected
-before the provider call. No real profile, visited IDs, menu or prices are sent.
-The tests construct this fixture in an isolated PostgreSQL container. An
+The tests construct a fixture in an isolated PostgreSQL container. An
 opt-in test exercises the API, outbox, RabbitMQ and Python worker through
-confirmation with a fake model, live Gemini, or the local model. There is not
-yet a standalone fixture-seeding workflow.
+confirmation with a fake model or live Gemini. There is not yet a standalone
+fixture-seeding workflow.
 
-Use only an isolated test database and broker for this demo. Apply migrations
+Use only an isolated test database and broker for this test. Apply migrations
 only with explicit approval. Enabling PostgreSQL `track_commit_timestamp` on a
 shared database requires separate DBA approval. Core must be reachable over
 trusted HTTPS and use the same
@@ -325,7 +294,7 @@ dedicated worker secret. The Core recovery job fails unclaimed commands after
 five minutes and expired leases rather than rerunning model calls. The full
 active-time ledger remains open.
 
-To repeat the synthetic end-to-end test, start a disposable loopback-only
+To repeat the end-to-end test, start a disposable loopback-only
 RabbitMQ broker with synthetic credentials, prepare the Python environment
 above, and set `GRAPH1_E2E_AMQP_URL` to that broker and `GRAPH1_E2E_PYTHON` to
 the Python executable. From the repository root run:
@@ -336,9 +305,9 @@ dotnet test --no-build --filter "FullyQualifiedName~Feature4Graph1FullIntegratio
 
 The test starts its own disposable PostgreSQL container, uses a temporary
 self-signed certificate and a unique broker exchange, and substitutes a fake
-model by default. To explicitly test live Gemini with the same synthetic-only
-fixture, configure `LLM_PROVIDER_API_KEY` and `LLM_MODEL_NAME` locally in
-`.env` and set `GRAPH1_E2E_MODEL=live` before running the test. This may incur
+model by default. To explicitly test live Gemini, configure `GEMINI_API_KEY`
+and `GEMINI_MODEL_NAME` locally in `.env` and set `GRAPH1_E2E_MODEL=live`
+before running the test. This may incur
 provider usage charges; never paste credentials into chat.
 
 GitHub Actions runs Ruff checks in the `lint` job and runs all PlannerAgent
