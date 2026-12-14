@@ -12,6 +12,7 @@ class EventRoutingKey(StrEnum):
     PLANNING_CHANGED_TO_AWAITING_CONFIRMATION = (
         "PlanningChangedToAwaitingConfirmationIntegrationEvent"
     )
+    PLACES_CONFIRMED = "PlacesConfirmedIntegrationEvent"
     PLANNING_COMPLETED = "PlanningCompletedIntegrationEvent"
 
 
@@ -32,6 +33,10 @@ class PlanningRequestedIntegrationEvent(IntegrationEvent):
 
 class PlanningChangedToAwaitingConfirmationIntegrationEvent(IntegrationEvent):
     pass
+
+
+class PlacesConfirmedIntegrationEvent(IntegrationEvent):
+    run_id: UUID = Field(alias="runId")
 
 
 class PlanningCompletedIntegrationEvent(IntegrationEvent):

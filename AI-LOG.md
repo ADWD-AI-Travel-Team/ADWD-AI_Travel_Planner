@@ -815,3 +815,22 @@ also recorded in the [PA#3 activity log](docs/AI_LOG/AI_LOG_PA3.md).
   and two opt-in end-to-end cases skipped. Linux paths were checked separately;
   the Linux CI run remains necessary.
 - See [the detailed PA3 log](docs/AI_LOG/AI_LOG_PA3.md).
+## 2026-12-14 — PlannerAgent Graph 2 event and validation flow
+
+- **Tool / model:** Copilot SDK / VS Code coding assistant.
+- **Parts assisted:** Corrected the `PlacesConfirmedIntegrationEvent` name and
+  traced `runId` handling; changed Graph 2's selection, schedule repair,
+  validation and successful completion-event flow; explained loaded contexts,
+  model input/output, counters, RabbitMQ exchange and OTEL settings.
+- **Changed through user direction:** The user specified the Graph 2
+  tool-selection/repair/validation loop, required V1–V5 checks, hard budget
+  caps that interests cannot override, and completion publication with `runId`
+  only after a valid plan.
+- **Validation and limits:** PlannerAgent tests passed (29 passed, 1 skipped),
+  Ruff passed, and .NET tests passed (215). The Gemini key was only checked
+  locally for presence and SDK initialization; no live Gemini API request was
+  made and no key value was recorded.
+- **Evidence:** [Detailed PA#3 activity log](docs/AI_LOG/AI_LOG_PA3.md),
+  [Graph 2 flow](docs/ai-travel-planner-langgraph-flow.md),
+  [Core MCP validator](src/Infrastructure/Mcp/McpToolService.cs), and
+  [PlannerAgent](src/PlannerAgent/).

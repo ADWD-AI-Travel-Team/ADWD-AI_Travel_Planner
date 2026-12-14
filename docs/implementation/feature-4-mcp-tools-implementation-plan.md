@@ -1,11 +1,11 @@
 # Feature 4 — MCP Tools Implementation Plan
 
-Status: the `get_menu` handler now reads the persisted candidate shortlist and
-rejects the former menu modes. EF mappings and an additive migration source for
-proposal/menu JSONB have been added; the new migration was applied to the
-configured Supabase database on 2026-12-13.
-Graph 1, proposal writing, menu snapshot persistence, confirmation orchestration,
-and Graph 2 remain unimplemented, so the complete flow is not yet runnable.
+Status: `main` includes Graph 1 candidate discovery, persisted candidate/menu
+snapshots, confirmation flow, and the associated contracts and tests. The
+current branch's uncommitted PlannerAgent changes add Graph 2 itinerary
+planning over the confirmed run context. Graph 1 uses its restricted prompt-safe
+projection; Graph 2 uses the separate minimum validated current-run context
+described in R5. No database migration was run as part of this merge.
 
 This plan records the baseline and follow-up work for the existing Feature 4
 tools `get_profile`, `search_places`, and `get_menu` behind `POST /mcp/tools`.
@@ -126,21 +126,13 @@ Current follow-up items:
    writing test data or considering rollback.
 2. Configure the development source for `Mcp:SecretKey` (user-secrets or
    environment); do not write its value to `appsettings.json`.
-3. Before PlannerAgent integration, project `search_places` results onto an
-   explicit model-safe allowlist that excludes `ticketPriceVnd`; the server-side
-   tool contract still returns that field. Keep `get_menu` after model
-   generation, use it to enrich the user-facing response, and never feed its
-   menu prices back into a model prompt. Add tests for both boundaries.
-4. Implement a trusted writer for the validated shortlist separately from the
-   raw `candidate_pool`, and persist the matching snapshot before confirmation.
-5. Implement the contract's all-or-nothing behavior if a proposed place becomes
-   unavailable before its menu is fetched: return `422 tool-data-not-found` for
-   the whole call, with no partial result. Do not silently drop or refill places.
-6. Resolve how Graph 2 selects menu item IDs without sending the menu result to
-   the model. The current model-context rule forbids forwarding that result;
-   deterministic item selection or a separately reviewed model-safe input
-   contract is needed before implementing the end-to-end flow. Do not assume
-   the model can invent item IDs.
+3. Keep the Graph 1 model-safe projection and Graph 2's explicitly separate
+   current-run context covered by focused prompt/projection tests. Keep all
+   model-visible prices and budget values advisory; recompute costs and enforce
+   caps in backend code.
+4. Verify the integrated Graph 1 confirmation and Graph 2 startup path using
+   the persisted confirmed-place and group-context assets. Graph 2 must not
+   refetch menus after confirmation.
 
 If a later decision changes a wire behavior, update the contract first, then the
 tests, then the implementation.

@@ -160,16 +160,29 @@ persist across new terminals. Keep credentials in local secret storage and
 never copy them into the repository or chat.
 
 The Graph 1 confirmation endpoint saves the selected and pinned place IDs
-and returns `candidates_confirmed`. It does not start Graph 2. A later Graph 2
-implementation must use the saved selection and menu snapshot; its start
-protocol and response contract are not yet implemented.
+and returns `candidates_confirmed`. Graph 2 starts on
+`PlacesConfirmedIntegrationEvent`, loads the persisted confirmed-place and
+group-context assets, and runs the dependency-injected itinerary graph for the
+event's `runId`.
 
 ## Structure
 
 ```text
 app/
   api/health.py                 Liveness and RabbitMQ readiness endpoints
-  agent/graph1_runtime.py       Synthetic-only Graph 1 workflow and Core client
+  agent/
+    graph1_runtime.py           Synthetic-only Graph 1 workflow and Core client
+    mcp_client.py               Authenticated HTTP client for Core MCP tools
+    SchedulingGraph/
+      cloudinary_storage.py    Confirmed run/context JSON adapters
+      contracts.py             Graph adapters, limits, and itinerary schema
+      context_nodes.py         Run context, confirmed context, and weather nodes
+      gemini_provider.py       Gemini itinerary model
+      graph.py                 LangGraph assembly and routing
+      itinerary_nodes.py       Schedule, tool, and validation nodes
+      runtime.py               Bounded calls and execution-time accounting
+      state.py                 Typed Graph 2 state
+      validation.py            Context and itinerary validation
   integrations/core_client.py   Configuration-only Core API placeholder
   messaging/                    aio-pika connection, publisher protocol/implementation, consumer, routes
   observability/                Logging, OpenTelemetry metrics and tracing
@@ -184,7 +197,7 @@ pyproject.toml
 ## Stack
 
 Python 3.12+, FastAPI, Pydantic v2, LangChain, LangGraph, aio-pika,
-RabbitMQ, OpenTelemetry, pytest, and Ruff.
+RabbitMQ, OpenTelemetry, Gemini, Cloudinary, pytest, and Ruff.
 
 ## Configuration
 
@@ -195,8 +208,10 @@ Copy-Item .env.example .env
 ```
 
 The Compose file supplies RabbitMQ's container DNS name (`rabbitmq`) to the
-Agent. The OTLP exporter is disabled unless
-`OTEL_EXPORTER_OTLP_ENDPOINT` is set.
+Agent. Gemini credentials are used by `GeminiItineraryModel`; Cloudinary
+credentials are used by the private JSON storage adapters. Cloudinary assets
+are downloaded as authenticated raw JSON resources. The OTLP exporter is
+disabled unless `OTEL_EXPORTER_OTLP_ENDPOINT` is set.
 
 | Variable | Purpose |
 | --- | --- |
@@ -208,12 +223,19 @@ Agent. The OTLP exporter is disabled unless
 | `GRAPH1_WORKER_SECRET` | Dedicated Core worker secret, matching Core's `Graph1__WorkerSecret` and distinct from its MCP secret |
 | `GRAPH1_SYNTHETIC_DEMO` | Opt in to the synthetic-only worker; defaults to `false` |
 | `GRAPH1_LOCAL_MODEL_ENABLED`, `GRAPH1_LOCAL_MODEL_NAME` | Opt in to the local Ollama worker and select a locally installed model; disabled by default |
+| `CORE_API_BASE_URL` | Core API base URL; MCP endpoint is `/mcp/tools` |
+| `MCP_SECRET_KEY` | Server-only secret sent in `X-MCP-Secret-Key`; never expose to clients |
+| `MCP_TIMEOUT_SECONDS` | HTTP timeout for MCP requests; defaults to 10 seconds |
+| `GEMINI_API_KEY`, `GEMINI_MODEL_NAME` | Gemini itinerary generation, tool selection, and revision |
+| `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | Authenticated Cloudinary access |
+| `CLOUDINARY_DELIVERY_TYPE` | Cloudinary raw asset delivery type; defaults to `authenticated` |
 | `OTEL_SERVICE_NAME`, `OTEL_EXPORTER_OTLP_ENDPOINT` | OpenTelemetry resource and optional OTLP endpoint |
 
 The `ai-travel-events` direct exchange matches the Core API publisher.
 The durable `planner-agent.events` queue binds to the
 `PlanningRequestedIntegrationEvent`,
-`PlanningChangedToAwaitingConfirmationIntegrationEvent`, and
+`PlanningChangedToAwaitingConfirmationIntegrationEvent`,
+`PlacesConfirmedIntegrationEvent`, and
 `PlanningCompletedIntegrationEvent` routing keys. Routing keys must match the
 .NET event type names. The Graph 1 handler validates the run ID, correlation ID and schema version.
 The exchange has a durable
@@ -328,12 +350,54 @@ the `test` job.
 FastAPI startup opens a robust aio-pika connection, declares the direct
 exchange, durable work queue, dead-letter queue, and bindings, then starts the
 consumer in a background task. The consumer decodes the .NET `IntegrationEvent`
-base fields into one of three concrete planning event types and dispatches each
-event through `EventDispatcher`. Event names are mapped to Pydantic event models
-and handler classes during startup. The completed-event handler invokes sample
-email and notification functions that print messages; they do not send real
-email or notifications. Shutdown cancels the consumer task and closes the
-RabbitMQ connection and OpenTelemetry providers.
+base fields into concrete event types and dispatches them through
+`EventDispatcher`. Event names are mapped to Pydantic event models and handler
+factories during startup. The places-confirmed handler requires `runId`, builds
+Graph 2's production adapters from settings, and invokes the graph with that
+run ID. The completed-event handler invokes sample email and notification
+functions that print messages; they do not send real email or notifications.
+Shutdown cancels the consumer task and closes the RabbitMQ connection and
+OpenTelemetry providers.
+
+## Graph 2 orchestration
+
+`app.agent.SchedulingGraph.graph.build_planning_graph(dependencies)` assembles the confirmed
+context, weather, schedule generation, tool use, schema validation, bounded
+revisions, and final plan validation flow. The first `planning_tools_node`
+call selects tool order before the initial schedule exists; the model may
+select `none` if it needs no additional planning data. It does not execute
+tools. `repair_itinerary_node` then generates and schema-checks the initial
+schedule. The next `planning_tools_node` call executes saved choices against
+that schedule. A `none` selection skips optional travel-time lookup, but the
+backend still computes cost when needed for the required `costSummary`.
+Later tool passes may also select `none`. Each selected tool can be called at
+most once per invocation with backend-built arguments. The builder requires
+explicit adapters for
+trusted run-context loading, private cloud JSON loading, the Core MCP tools,
+and model generation, tool selection, and revision. This keeps credentials
+and I/O outside the graph and allows tests to supply fake adapters.
+Contracts, node implementations, execution limits, and validation are kept in
+separate modules so the graph assembly remains focused on routing.
+
+`GeminiItineraryModel` implements the model contract and requests structured
+JSON; every returned itinerary is still validated by the graph's backend
+schema and reference checks. `CloudinaryRunContextLoader` reads
+`<run_id>_group_context.json`, and `CloudinaryConfirmedContextStore` reads the
+trusted `<run_id>_confirmed_places` asset. The group-context JSON uses
+`runId`, `tripRequest`, `travelerAliases`, `travelerInterests`, `memberCaps`,
+and `groupBudgetVnd`, with optional `toolCalls`, `repairRounds`, and
+`activeExecutionMs` counters.
+
+`HttpPlanningToolClient` calls Core's `POST /mcp/tools` endpoint with the
+server-only `X-MCP-Secret-Key` header and returns the selected tool's `result`.
+It accepts the seven allowlisted MCP tool names, requires canonical UUID run
+IDs, and requires HTTPS except for localhost development. The MCP client is
+available for injection into `GraphDependencies`. The
+`PlacesConfirmedIntegrationEvent` handler invokes Graph 2 with the event's
+`runId`; after successful plan validation, it publishes a
+`PlanningCompletedIntegrationEvent` containing the `runId`. Draft persistence
+and returning the draft to Core remain outside this event handler. Core must
+still authorize the run for each MCP request.
 
 Example registration:
 

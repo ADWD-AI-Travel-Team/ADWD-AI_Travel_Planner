@@ -1,12 +1,31 @@
-from uuid import UUID
+import logging
+from datetime import UTC, datetime
+from uuid import UUID, uuid4
+
+from langgraph.graph.state import CompiledStateGraph
 
 from app.agent.graph1_runtime import execute_command
+from app.agent.mcp_client import HttpPlanningToolClient
+from app.agent.SchedulingGraph.cloudinary_storage import (
+    CloudinaryConfirmedContextStore,
+    CloudinaryJsonClient,
+    CloudinaryRunContextLoader,
+)
+from app.agent.SchedulingGraph.contracts import GraphDependencies
+from app.agent.SchedulingGraph.gemini_provider import GeminiItineraryModel
+from app.agent.SchedulingGraph.graph import build_planning_graph
+from app.agent.SchedulingGraph.state import AgentState
 from app.config import Settings, get_settings
 from app.messaging.events import (
+    EventRoutingKey,
+    PlacesConfirmedIntegrationEvent,
     PlanningChangedToAwaitingConfirmationIntegrationEvent,
     PlanningCompletedIntegrationEvent,
     PlanningRequestedIntegrationEvent,
 )
+from app.messaging.publisher import MessagePublisher
+
+logger = logging.getLogger(__name__)
 
 
 class PlanningRequestedIntegrationEventHandler:
@@ -31,6 +50,110 @@ class PlanningChangedToAwaitingConfirmationIntegrationEventHandler:
         event: PlanningChangedToAwaitingConfirmationIntegrationEvent,
     ) -> None:
         pass
+
+
+class PlacesConfirmedIntegrationEventHandler:
+    def __init__(
+        self,
+        settings: Settings | None = None,
+        graph: CompiledStateGraph | None = None,
+        *,
+        publisher: MessagePublisher,
+    ) -> None:
+        self._settings = settings or get_settings()
+        self._graph = graph
+        self._publisher = publisher
+
+    async def handle(self, event: PlacesConfirmedIntegrationEvent) -> None:
+        run_id = str(event.run_id)
+        logger.info("Received places-confirmed event (run_id=%s).", run_id)
+        logger.info("Starting Graph 2 (run_id=%s).", run_id)
+        try:
+            if self._graph is None:
+                result = await self._invoke_configured_graph(run_id)
+            else:
+                result = await self._graph.ainvoke({"run_id": run_id})
+        except Exception:
+            logger.exception("Graph 2 invocation raised an exception (run_id=%s).", run_id)
+            raise
+
+        status = result.get("status")
+        if status == "draft_ready":
+            validation = result.get("validation_result")
+            if not isinstance(validation, dict) or validation.get("valid") is not True:
+                raise RuntimeError("Graph 2 returned draft_ready without a valid plan.")
+            message_id = str(uuid4())
+            try:
+                await self._publisher.publish(
+                    EventRoutingKey.PLANNING_COMPLETED,
+                    {
+                        "id": message_id,
+                        "creationDate": datetime.now(UTC).isoformat(),
+                        "runId": run_id,
+                    },
+                    message_id=message_id,
+                    correlation_id=str(event.id),
+                )
+            except Exception:
+                logger.exception(
+                    "Failed to publish planning-completed event (run_id=%s).",
+                    run_id,
+                )
+                raise
+            logger.info(
+                "Graph 2 finished (run_id=%s, status=%s, tool_calls=%s, "
+                "repair_rounds=%s, active_execution_ms=%s).",
+                run_id,
+                status,
+                result.get("tool_calls", 0),
+                result.get("repair_rounds", 0),
+                result.get("active_execution_ms", 0),
+            )
+            logger.info("Published planning-completed event (run_id=%s).", run_id)
+            return
+        failure = result.get("failure")
+        failure_code = failure.get("code") if isinstance(failure, dict) else "unknown"
+        if status == "limit_reached":
+            logger.warning(
+                "Graph 2 finished (run_id=%s, status=%s, code=%s, tool_calls=%s, "
+                "repair_rounds=%s, active_execution_ms=%s).",
+                run_id,
+                status,
+                failure_code,
+                result.get("tool_calls", 0),
+                result.get("repair_rounds", 0),
+                result.get("active_execution_ms", 0),
+            )
+        else:
+            logger.error(
+                "Graph 2 finished (run_id=%s, status=%s, code=%s, tool_calls=%s, "
+                "repair_rounds=%s, active_execution_ms=%s).",
+                run_id,
+                status,
+                failure_code,
+                result.get("tool_calls", 0),
+                result.get("repair_rounds", 0),
+                result.get("active_execution_ms", 0),
+            )
+
+    async def _invoke_configured_graph(self, run_id: str) -> AgentState:
+        storage = CloudinaryJsonClient.from_settings(self._settings)
+        tools = HttpPlanningToolClient.from_settings(self._settings)
+        model: GeminiItineraryModel | None = None
+        try:
+            model = GeminiItineraryModel.from_settings(self._settings)
+            dependencies = GraphDependencies(
+                run_context_loader=CloudinaryRunContextLoader(storage),
+                confirmed_context_store=CloudinaryConfirmedContextStore(storage),
+                tools=tools,
+                model=model,
+            )
+            graph = build_planning_graph(dependencies)
+            return await graph.ainvoke({"run_id": run_id})
+        finally:
+            await tools.aclose()
+            if model is not None:
+                await model.aclose()
 
 
 class PlanningCompletedIntegrationEventHandler:

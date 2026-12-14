@@ -1,1 +1,1 @@
-"""Agent graph scaffolding."""
+"""Reusable agent integrations."""

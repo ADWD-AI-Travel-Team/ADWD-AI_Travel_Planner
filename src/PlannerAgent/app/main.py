@@ -16,11 +16,13 @@ from app.messaging.consumer import RabbitMQConsumer
 from app.messaging.event_dispatcher import EventDispatcher
 from app.messaging.events import (
     EventRoutingKey,
+    PlacesConfirmedIntegrationEvent,
     PlanningChangedToAwaitingConfirmationIntegrationEvent,
     PlanningCompletedIntegrationEvent,
     PlanningRequestedIntegrationEvent,
 )
 from app.messaging.integration_event_handlers import (
+    PlacesConfirmedIntegrationEventHandler,
     PlanningChangedToAwaitingConfirmationIntegrationEventHandler,
     PlanningCompletedIntegrationEventHandler,
     PlanningRequestedIntegrationEventHandler,
@@ -65,6 +67,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 EventRoutingKey.PLANNING_CHANGED_TO_AWAITING_CONFIRMATION.value,
                 PlanningChangedToAwaitingConfirmationIntegrationEvent,
                 PlanningChangedToAwaitingConfirmationIntegrationEventHandler,
+            )
+            event_dispatcher.register(
+                EventRoutingKey.PLACES_CONFIRMED.value,
+                PlacesConfirmedIntegrationEvent,
+                lambda: PlacesConfirmedIntegrationEventHandler(
+                    active_settings,
+                    publisher=publisher,
+                ),
             )
             event_dispatcher.register(
                 EventRoutingKey.PLANNING_COMPLETED.value,

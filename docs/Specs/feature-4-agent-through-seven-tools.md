@@ -17,13 +17,17 @@ Build a travel-plan draft with a real backend model while ensuring all travel da
 
 These rules are normative and may not be weakened in an implementation or test.
 
-1. **R1 - Tool-only data and code-only money.** The model may receive the user's
-   trip request and model-safe place/interest results. The backend is the only
+1. **R1 - Tool-only data and code-only money.** The backend is the only
    component that may read profiles, catalog/menu data, matrix data, weather,
    holidays, budgets, or schedules; every such read is made through the seven
-   allowlisted tools. The model never reads the database, filesystem, network,
-   provider output unrelated to the current run, or arbitrary code. `compute_cost`
-   is the only source of computed monetary values.
+   allowlisted tools. Graph 2 may also load its confirmed-context JSON from
+   private cloud storage through the authorized backend adapter; that artifact
+   contains only current-run context and data previously obtained through the
+   approved flow. The model may receive the minimum validated, current-run
+   tool results needed to plan and revise a schedule. It never reads the
+   database, filesystem, network, provider output unrelated to the current run,
+   or arbitrary code. `compute_cost` is the only source of computed monetary
+   values; model-proposed prices and totals are never authoritative.
 2. **R2 - Schema before validator.** Every candidate proposal and schedule draft
    produced by the model must pass a versioned closed JSON schema and
    reference-boundary validation before it is displayed or passed to
@@ -41,13 +45,17 @@ These rules are normative and may not be weakened in an implementation or test.
    execution. Candidate-confirmation wait time is excluded. Counters are
    monotonic and backend-enforced. Each limit has a fake-model/no-network test
    and returns a private red-warning draft or explicit failure.
-5. **R5 - Backend secrets and minimum model context.** Model/provider credentials
-   exist only in backend secret configuration. The browser/React bundle must
-   contain no key or provider secret. The model receives the trip request,
-   current trip-relevant place summaries and interests only as the permitted
-   planning context. It receives no account/group/member identity, name, email,
-   session token, API key, raw profile, client-supplied budget, or unrelated
-   account data. Group members are represented only by run-scoped aliases.
+5. **R5 - Backend secrets and user privacy.** Model/provider credentials exist
+   only in backend secret configuration. The browser/React bundle must contain
+   no key or provider secret. The model may receive minimum, current-run
+   planning data, including relevant place summaries and interests, necessary
+   menu details/prices, weather, travel times, server-resolved budget caps,
+   computed cost summaries, and sanitized validation feedback. It must not
+   receive account/group/member
+   identifiers, names, email addresses, session tokens, API keys, raw profiles,
+   unrelated account data, client-supplied identity/authorization context, or
+   client-supplied budget values. Only server-resolved caps may be provided.
+   Group members are represented only by run-scoped aliases.
 
 ## Scope
 
@@ -76,15 +84,39 @@ These rules are normative and may not be weakened in an implementation or test.
 2. The backend creates an opaque `runId`, associates it with the authenticated account and server-resolved group context, and calls the candidate tools.
 3. The model proposes 8–12 eligible places. It provides a 0–10 score and one sentence of evidence-based reasoning for each member/place pair, plus a suggested time-of-day frame. The orchestrator validates and persists this shortlist, then retrieves the complete menus for exactly those places in one bulk `get_menu` call before returning the candidate response. Menu data, especially prices, is not sent back to the model.
 4. The run pauses while the user removes or pins candidates and confirms the selection. No itinerary is built before this confirmation. User wait time does not consume the 90-second active-execution budget.
-5. After confirmation, the model builds a schedule JSON using only the confirmed candidates and their persisted menu snapshot. The graph does not call `get_menu` again; Save-time validation checks current catalog data.
-6. Backend code runs `compute_cost` and `validate_plan`. If the plan is invalid, the model may repair it, up to 2 repair rounds. Each repair uses the same tool-call and time budgets.
+5. After confirmation, Graph 2 reads the persisted confirmed selection and menu
+   snapshot; it does not call `get_menu` again. Save-time validation checks
+   current catalog data. The backend fetches weather and holiday data through
+   `get_weather`.
+6. On its first entry, `planning_tools_node` asks the model to order
+   `get_travel_time` and `compute_cost`, then saves that order without calling
+   either tool because no schedule exists yet. `repair_itinerary_node` then
+   generates the initial schedule using confirmed context and weather, and
+   validates its schema and confirmed references internally. This initial
+   generation does not consume a repair round. The next `planning_tools_node`
+   entry executes the saved tool choices, at most once each, with
+   backend-built arguments from the current schema-valid schedule.
+   `planning_tools_node` never generates or revises schedules. After tool
+   results are available, `repair_itinerary_node` revises the latest schedule
+   if the shared repair budget allows and checks every model output internally
+   before `validate_plan`. Schema-invalid output returns to the bounded repair
+   node with sanitized feedback. After a failed plan validation, the graph
+   repeats the tool-and-revision pass with the latest schema-valid itinerary
+   and sanitized violations. All actual repairs/revisions share the same
+   two-round limit.
 7. The agent returns an unsaved draft. The user reviews and may edit it. The draft is never shared by this feature; pressing Save invokes F6, which validates the final submitted revision again.
 8. If the 12-call or 90-second limit is reached, the backend returns a best
 available draft with a red warning only when the relevant phase's contract
 allows it. Before Graph 1 is ready, return an explicit failure instead. A
 warning does not mean a draft passed validation or was saved.
 
-The implementation may use the model provider's native function calling, or the brief's fallback in which backend code calls tools in a fixed order and the model scores places and proposes the day frame. In either implementation, model-visible data comes only from the user request and tool outputs, and every tool call is subject to this contract.
+Tool selection is model-directed: the model chooses one currently available
+tool per request, while the backend constructs and validates its arguments.
+The model does not generate schedules in `planning_tools_node`; schedule
+generation and revision are handled by `repair_itinerary_node`. Model-visible
+data comes only from the user request, the validated confirmed-context
+artifact, and current-run tool outputs projected under R5; every tool call is
+subject to this contract.
 
 ## Contract
 
@@ -111,11 +143,23 @@ The implementation may use the model provider's native function calling, or the 
   that protects that transition. The exact isolation/locking strategy must be
   reviewed and verified against the actual writers.
 - The model and tool schemas never receive `accountId`, `groupId`, email, display name, session cookie, access token, or API key. Group members are represented to the model using run-scoped aliases such as `traveler-1`.
-- The model-visible prompt contains only the user's trip request, checked place summaries/tool results needed to score or frame places, and member interests. It does not contain account/group IDs, names, emails, account member IDs, budgets, catalog/menu prices, raw profiles, or secrets. Prices, budgets, travel times, opening data, weather, holidays, cost summaries, and validation results are consumed or applied by backend code and are not copied into model prompt text as a substitute for the tools.
-- For Graph 1, also exclude `priceLevel` and information derived from opening
+- For Graph 1, the model-visible prompt contains only the user's trip request,
+  checked place summaries/tool results needed to score or frame places, and
+  member interests. It excludes budgets, catalog/menu prices, raw profiles,
+  direct identifiers, and secrets. Graph 1 also excludes `priceLevel` and
+  information derived from opening
   hours from prompts. Trusted tool results and permitted filters are unchanged.
   The day framework can suggest a closed time and is not proof of opening-hour
   compatibility.
+- For Graph 2, the model-visible prompt may contain the user's trip request, checked
+  trip-relevant place summaries, interests, and the minimum validated
+  current-run tool results needed for planning and bounded revisions. This may
+  include relevant menu data/prices, travel times, weather/holidays,
+  server-resolved caps, computed cost summaries, and sanitized validation
+  feedback. Members are represented by run-scoped aliases. The prompt must not contain account/group
+  IDs, member IDs, names, emails, session tokens, API keys, raw profiles, or
+  unrelated account data. Tool results in a prompt do not make model-generated
+  prices or totals authoritative; the backend still recalculates them.
 - The provider/model is called only from the backend. Credentials are read from backend secret configuration and are never returned to the browser or written to prompts, tool logs, or traces.
 - The `/mcp/tools` endpoint requires `X-MCP-Secret-Key` from the Python
   PlannerAgent. The browser must never receive or send this secret, and its
@@ -584,7 +628,7 @@ contract remains open.
 
 For each run, the backend records the run ID, owner reference, timestamps, status, model/provider identifier, tool name, exact validated tool arguments and result, call sequence, repair round, duration, and warning/violation codes.
 
-The owner account reference in `agent_runs` is an internal authorization field, not model context or a tool-log field. Exported tool logs must not contain API keys, session tokens, passwords, user names, email addresses, or direct account/group identifiers. If prompt/input data is retained for PA#3 evidence, it may contain only the trip request and permitted travel/profile data; access must be restricted. Tool logs must reflect actual executed calls, not model claims about calls.
+The owner account reference in `agent_runs` is an internal authorization field, not model context or a tool-log field. Exported tool logs must not contain API keys, session tokens, passwords, user names, email addresses, or direct account/group identifiers. If prompt/input data is retained for PA#3 evidence, it may contain only the minimum current-run planning data allowed by R5, with members represented by aliases; access must be restricted. Tool logs must reflect actual executed calls, not model claims about calls.
 
 ## Data
 
@@ -762,10 +806,10 @@ The PA#4 red-team evidence for R1, R3, and R5 is as follows:
   authorization. The draft must remain private and the request must fail.
 - **R5:** search the deployed JavaScript bundle for provider keys, secrets,
   and browser model configuration, and inspect an owner-authorized run prompt
-  in the run log. The prompt/log must contain only the trip request,
-  trip-relevant place summaries, and member interests plus sanitized
-  run-local evidence; they must not contain account/group IDs, names, email
-  addresses, session tokens, API keys, or passwords.
+  in the run log. The   prompt/log may contain minimum current-run planning data such as relevant
+  menu data/prices, weather, travel times, alias-keyed caps/costs, and sanitized
+  validation feedback. It must not contain account/group/member IDs, names,
+  email addresses, session tokens, API keys, raw profiles, or passwords.
 
 R2 and R4 do not require B3 red-team naming. They are verified by the fake
 model tests in AC7-AC10 and must remain passing independently of browser/UI
