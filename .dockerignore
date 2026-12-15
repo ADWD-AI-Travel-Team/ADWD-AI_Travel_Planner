@@ -1,0 +1,13 @@
+# Keep the Docker build context small and avoid leaking local state.
+**/bin/
+**/obj/
+**/node_modules/
+**/.venv/
+**/dist/
+.git/
+.vs/
+.vscode/
+artifacts/
+atp-data-export/*.md
+src/PlannerAgent/.env
+**/*.user
