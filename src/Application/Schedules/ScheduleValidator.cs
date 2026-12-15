@@ -35,7 +35,11 @@ public static class ScheduleValidator
         memberTotals = totals;
         var order = new Dictionary<string, int>(StringComparer.Ordinal)
         {
-            ["V1"] = 1, ["V2"] = 2, ["V3"] = 3, ["V4"] = 4, ["V5"] = 5
+            ["V1"] = 1,
+            ["V2"] = 2,
+            ["V3"] = 3,
+            ["V4"] = 4,
+            ["V5"] = 5
         };
         return violations
             .OrderBy(violation => order[violation.Rule])

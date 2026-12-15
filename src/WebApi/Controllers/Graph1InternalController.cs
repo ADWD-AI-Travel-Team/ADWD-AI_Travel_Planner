@@ -20,6 +20,12 @@ public sealed class Graph1InternalController(
     IGraph1RepairReservations repairReservations,
     IConfiguration configuration) : ControllerBase
 {
+    private static readonly JsonSerializerOptions InternalRequestJsonOptions =
+        new(JsonSerializerDefaults.Web)
+        {
+            UnmappedMemberHandling =
+                System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow
+        };
     [HttpPost("repair-reservations")]
     [EndpointSummary("Reserve an idempotent Graph 1 repair round")]
     [Produces("application/json", "application/problem+json")]
@@ -391,11 +397,7 @@ public sealed class Graph1InternalController(
             {
                 days = JsonSerializer.Deserialize<IReadOnlyList<SaveDay>>(
                     daysElement.GetRawText(),
-                    new JsonSerializerOptions(JsonSerializerDefaults.Web)
-                    {
-                        UnmappedMemberHandling =
-                            System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow
-                    });
+                    InternalRequestJsonOptions);
             }
             catch (JsonException)
             {

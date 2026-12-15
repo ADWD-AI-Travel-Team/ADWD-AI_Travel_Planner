@@ -8,6 +8,8 @@ namespace AITravelPlanner.Infrastructure.Persistence.Migrations
     /// <inheritdoc />
     public partial class AddSchedules : Migration
     {
+        private static readonly string[] ContentHashIndexColumns = ["schedule_id", "content_hash"];
+
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
@@ -86,7 +88,7 @@ namespace AITravelPlanner.Infrastructure.Persistence.Migrations
             migrationBuilder.CreateIndex(
                 name: "IX_schedule_revisions_schedule_id_content_hash",
                 table: "schedule_revisions",
-                columns: new[] { "schedule_id", "content_hash" });
+                columns: ContentHashIndexColumns);
 
             migrationBuilder.CreateIndex(
                 name: "IX_schedules_planning_session_id",

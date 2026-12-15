@@ -1,39 +1,31 @@
-# Self-assessment — PA#2: Harness and quality gate
+# Self-assessment — PA#3: Prototype with the LLM feature running
 
 Submitted by:
 - 23127325 — Lê Gia Bảo
 - 23127443 — Trần Phạm Trọng Nhân
 
-Total I claim: **94 / 100**
+Total I claim: **70 / 100**
 
 | Criterion | Max | I claim | Evidence |
 |---|---:|---:|---|
-| Rules file | 15 | 13 | [AGENTS.md](AGENTS.md) has the four required sections.|
-| Permissions and secrets | 10 | 10 | [AI-PERMISSIONS.md](AI-PERMISSIONS.md) defines Allowed, Ask First, and Never. [.env.example](src/WebFrontend/.env.example) lists variables without values, and the [frontend .gitignore](src/WebFrontend/.gitignore) ignores `.env`. Tracked [appsettings.json](src/WebApi/appsettings.json) contains non-secret defaults and no API key; [.gitignore](.gitignore) excludes `appsettings.Development.json`. [README.md](README.md) requires model keys to stay on the backend. This review has not verified an actual provider spending cap, alerts or a full secret-history audit; the existing full-credit claim therefore still needs human justification. The PA#2 endpoint/tests make no model calls. |
-| One command for every check | 10 | 10 | [README.md](README.md), the [check scripts](scripts/), and [CI workflow](.github/workflows/ci.yml) use the same four commands. [PR #4](https://github.com/ADWD-AI-Travel-Team/ADWD-AI_Travel_Planner/pull/4) and [CI run 45547596703](https://github.com/ADWD-AI-Travel-Team/ADWD-AI_Travel_Planner/actions/runs/45547596703) document the fresh-clone and passing CI checks. |
-| CI that blocks a merge | 20 | 19 | [PA2.md](PA2.md) includes branch-ruleset screenshots, including required `lint`, `format`, `typecheck`, and `test` checks. [PR #9](https://github.com/ADWD-AI-Travel-Team/ADWD-AI_Travel_Planner/pull/9) was blocked during the intentional violation with a failing required test check in [run 45646715518](https://github.com/ADWD-AI-Travel-Team/ADWD-AI_Travel_Planner/actions/runs/45646715518); the same PR then passed after [fix 13773cf](https://github.com/ADWD-AI-Travel-Team/ADWD-AI_Travel_Planner/commit/13773cf2800d37fc72a440d56054ae100b5841b4) in [green run 45733073631](https://github.com/ADWD-AI-Travel-Team/ADWD-AI_Travel_Planner/actions/runs/45733073631) and was merged. See [the blocked-merge screenshot](docs/evidence/required-check-blocked.png). Earlier passing CI evidence is in [PR #4](https://github.com/ADWD-AI-Travel-Team/ADWD-AI_Travel_Planner/pull/4) and [run 45547596703](https://github.com/ADWD-AI-Travel-Team/ADWD-AI_Travel_Planner/actions/runs/45547596703). |
-| Contract of one AI Travel Planner endpoint | 25 | 24 | [GET /places contract](docs/contract/get-places.md) specifies public access, request and response rules, pagination, RFC 9457 error types/statuses, examples, compatibility, and a contract-test matrix. |
-| Contract tests that bite | 15 | 14 | [PR #9](https://github.com/ADWD-AI-Travel-Team/ADWD-AI_Travel_Planner/pull/9) reports 137 passing tests for the implementation. The deliberate incorrect-ordering commit [11d5ba7](https://github.com/ADWD-AI-Travel-Team/ADWD-AI_Travel_Planner/commit/11d5ba76d260a4a067610a5ff2a749982d0f6be1) caused the test job to fail in [CI run 45646699706](https://github.com/ADWD-AI-Travel-Team/ADWD-AI_Travel_Planner/actions/runs/45646699706). The implementation-only fix [13773cf](https://github.com/ADWD-AI-Travel-Team/ADWD-AI_Travel_Planner/commit/13773cf2800d37fc72a440d56054ae100b5841b4) restored green [pull-request CI](https://github.com/ADWD-AI-Travel-Team/ADWD-AI_Travel_Planner/actions/runs/45733073631). [The evidence index](docs/evidence/pa2-contract-gate.md) links all four screenshots and the unchanged test expectations. The endpoint is public, so a per-user ownership check does not apply. |
-| AI-LOG.md | 5 | 4 | [AI_LOG_PA2.md](docs/AI_LOG/AI_LOG_PA2.md) identifies tools and work. The 2026-11-26 human review addendum records actual contract corrections and check-parity feedback, distinguishing human-directed revisions from assistant-authored edits. Historical `TODO(human)` fields remain unchanged; additional manual changes/rejections are not invented. |
+| 1 Search and groups, on your deployment | 20 | 14 | Search by type, district, time, price level and the detail page exist in [PlaceController](src/WebApi/Controllers/PlaceController.cs) and the Places pages; groups with a total and a per-member cap exist in [GroupsController](src/WebApi/Controllers/GroupsController.cs), where another member's cap is refused. The deployment was not re-checked for this report, so this is not a full-credit claim. |
+| 2 The agent, through the seven tools | 25 | 17 | The Graph 2 loop reaches data only through the seven MCP tools and money only through `compute_cost` ([SchedulingGraph](src/PlannerAgent/app/agent/SchedulingGraph/)); the user and group come from the run context. The 2/12/90 limits are in [contracts.py](src/PlannerAgent/app/agent/SchedulingGraph/contracts.py) with fake-model tests in [test_graph.py](src/PlannerAgent/tests/test_graph.py). The run was not re-verified on the deployment. |
+| 3 The two confirmations | 15 | 10 | Candidate confirmation in [Graph1RunsController](src/WebApi/Controllers/Graph1RunsController.cs) and the owner's Review page with edits and Save ([ReviewPlanPage](src/WebFrontend/src/pages/ReviewPlanPage.tsx)). Before Save, draft endpoints are owner-only ([ScheduleDraftStore](src/Infrastructure/Schedules/ScheduleDraftStore.cs)). The second-member check through direct requests was not run on the deployment. |
+| 4 The validator in the backend | 20 | 16 | [ScheduleValidator](src/Application/Schedules/ScheduleValidator.cs) runs in Save for V1–V5; [ScheduleSaveHttpContractTests](tests/AITravelPlanner.ContractTests/ScheduleSaveHttpContractTests.cs) and [ScheduleValidatorTests](tests/AITravelPlanner.ContractTests/ScheduleValidatorTests.cs) cover each rule, 403/409/422/400 and the 201/200 retry on PostgreSQL. The migration is written but not applied to any database, so it is not shown on the deployment. |
+| 5 The agent command and a first eval | 10 | 7 | [PA3.md](PA3.md) gives one command; the committed run [runs/pa3/dev-run](runs/pa3/dev-run) prints PASS with the unchanged [eval.mjs](runs/pa3/eval.mjs). The planner is deterministic, not a live model, so this is not a full-credit claim. |
+| 6 Tests first, one part per commit | 5 | 4 | The CLI tests and the code share commit `ad05998`; the validator and Save tests share commit `1d4c259`. Earlier parts came from merged branches with mixed commits. |
+| 7 AI-LOG.md | 5 | 5 | [AI_LOG_PA3.md](docs/AI_LOG/AI_LOG_PA3.md) names the tool, the part and the branch, with real Changed and Rejected entries (for example the rejected validation of the client body and the rejected Gemini run). |
 
 ## What we did not manage
 
-- Submission-tag CI evidence remains pending. A trigger for the exact tag pa2
-  has been merged, but no actual tag run is supplied yet. [PA2 section 5](PA2.md#5-ci-run-for-submission-tag) supplies a stable tag-run lookup and explains post-tag verification without moving the tag. No branch/PR run is presented as a tag-triggered run.
-- Historical AI-log TODO fields remain. An append-only human review addendum
-  now records the actual feedback available for contract design and check
-  parity; other manual changes/rejections have not been reported.
-  [The root AI-LOG entry point](AI-LOG.md) explains this distinction.
-- The rules file has four sections, but two product-specific rules traced to
-  actual incidents have not been established by this final documentation review.
-- Provider cap/alert configuration and a full Git-history secret audit have not
-  been verified by this documentation task. A clean source pattern scan alone
-  is not proof that all history is secret-free.
-- The four-check gate verifies C# formatting and .NET tests; a frontend formatter
-  and frontend test runner have not been added. Type checking and lint cover
-  both C# and the frontend.
-
-The claimed marks and total above are the team's existing self-assessment;
-this evidence update does not independently certify those scores or audit all
-claims about provider spending caps, secret history or rules-file traceability.
-
+- The public deployment, its four test accounts, the recording and the live
+  second-member check are not verified in this report; PA3.md marks them as
+  to fill in.
+- The committed run is deterministic, not a live Gemini run, because a live run
+  spends money and needs approval.
+- The schedule migration has not been run against any database (approval
+  required), so Save is proven in tests but not on the deployment.
+- Group invitation by link and cap editing were not re-tested on the
+  deployment for this report.
+- Tests for some earlier parts landed in commits that mix several parts, so
+  criterion 6 is not claimed in full.
