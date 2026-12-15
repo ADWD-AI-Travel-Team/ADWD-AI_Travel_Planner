@@ -40,6 +40,15 @@ def describe_provider_error(error: BaseException) -> str:
     return f"{type(error).__name__}: {error}"
 
 
+def _finish_reason(response: Any) -> str | None:
+    """Read the first candidate's finish reason, if the response has one."""
+    candidates = getattr(response, "candidates", None)
+    if not candidates:
+        return None
+    reason = getattr(candidates[0], "finish_reason", None)
+    return getattr(reason, "name", reason)
+
+
 class GraphAlreadyHandled(GraphFailure):
     pass
 
@@ -198,8 +207,17 @@ class GeminiCandidateModel:
         config: types.GenerateContentConfig,
     ) -> Any:
         for attempt in range(_PROVIDER_ATTEMPTS):
+            attempt_number = attempt + 1
+            logger.info(
+                "Gemini request started (model=%s, mime=%s, attempt=%s/%s, contents_chars=%s).",
+                self._model_name,
+                config.response_mime_type,
+                attempt_number,
+                _PROVIDER_ATTEMPTS,
+                len(contents),
+            )
             try:
-                return await self._client.aio.models.generate_content(
+                response = await self._client.aio.models.generate_content(
                     model=self._model_name,
                     contents=contents,
                     config=config,
@@ -209,9 +227,41 @@ class GeminiCandidateModel:
                     error.code in _TRANSIENT_PROVIDER_CODES
                     or error.status in _TRANSIENT_PROVIDER_STATUSES
                 )
+                logger.warning(
+                    "Gemini request failed (attempt=%s/%s, transient=%s): %s",
+                    attempt_number,
+                    _PROVIDER_ATTEMPTS,
+                    transient,
+                    describe_provider_error(error),
+                )
                 if not transient or attempt == _PROVIDER_ATTEMPTS - 1:
                     raise
-                await asyncio.sleep(_PROVIDER_RETRY_BASE_DELAY_SECONDS * (2**attempt))
+                delay = _PROVIDER_RETRY_BASE_DELAY_SECONDS * (2**attempt)
+                logger.info("Retrying Gemini request in %.1f seconds.", delay)
+                await asyncio.sleep(delay)
+                continue
+            except Exception as error:
+                logger.exception(
+                    "Gemini request raised a non-API error (attempt=%s/%s): %s",
+                    attempt_number,
+                    _PROVIDER_ATTEMPTS,
+                    describe_provider_error(error),
+                )
+                raise
+            text = response.text
+            usage = getattr(response, "usage_metadata", None)
+            logger.info(
+                "Gemini request succeeded (model=%s, attempt=%s/%s, response_chars=%s, "
+                "prompt_tokens=%s, candidate_tokens=%s, finish_reason=%s).",
+                self._model_name,
+                attempt_number,
+                _PROVIDER_ATTEMPTS,
+                len(text) if isinstance(text, str) else None,
+                getattr(usage, "prompt_token_count", None),
+                getattr(usage, "candidates_token_count", None),
+                _finish_reason(response),
+            )
+            return response
         raise AssertionError("provider retry loop exited without a result")
 
     async def select_tool(
@@ -317,7 +367,7 @@ def proposal_schema(planning_data: str) -> dict[str, Any]:
                     "score": (
                         {"type": "integer", "minimum": 0, "maximum": 10}
                         if member["interests"]
-                        else {"type": "integer", "const": 5}
+                        else {"type": "integer", "minimum": 5, "maximum": 5}
                     ),
                     "reason": {"type": "string", "minLength": 1, "maxLength": 300},
                 },
@@ -640,12 +690,22 @@ async def execute_command(settings: Settings, run_id: UUID, command_id: UUID) ->
         try:
             await core.claim(command_id)
             await _run_with_heartbeat(core, model)
-        except GraphAlreadyHandled:
+        except GraphAlreadyHandled as error:
+            logger.info("Graph 1 command already handled (run_id=%s, code=%s).", run_id, error.code)
             return
         except GraphFailure as error:
+            logger.error(
+                "Graph 1 command failed (run_id=%s, code=%s, cause=%s).",
+                run_id,
+                error.code,
+                describe_provider_error(error.__cause__) if error.__cause__ else None,
+            )
             if core.lease is None:
                 raise
             await core.fail(error.code)
+        except Exception:
+            logger.exception("Graph 1 command crashed unexpectedly (run_id=%s).", run_id)
+            raise
         finally:
             await model.aclose()
 
@@ -668,6 +728,7 @@ async def _run_with_heartbeat(core: CoreClient, model: GeminiCandidateModel) -> 
                 raise GraphFailure("worker-interrupted")
             await graph_task
     except TimeoutError as error:
+        logger.error("Graph 1 command exceeded the 90 second candidate time limit.")
         raise GraphFailure("candidate-time-limit") from error
     finally:
         for task in (heartbeat_task, graph_task):
