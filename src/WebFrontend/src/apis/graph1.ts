@@ -42,6 +42,37 @@ export async function getGraph1RunHistory(): Promise<Graph1RunHistoryItem[]> {
   return data.items
 }
 
+/**
+ * What a failure code means for the user. The codes come from the backend's
+ * run failure codes (Graph1RunsController maps them to HTTP statuses).
+ */
+export function runFailureExplanation(code: string | null | undefined): string {
+  switch (code) {
+    case 'provider-unavailable':
+      return 'The AI model is temporarily unavailable. Retry in a few minutes.'
+    case 'candidate-dispatch-timeout':
+      return 'The planner worker did not start in time. Retry the request.'
+    case 'candidate-time-limit':
+      return 'Candidate discovery took too long. Try fewer days or a smaller group.'
+    case 'candidate-tool-limit':
+      return 'The agent used its tool-call limit before proposing places.'
+    case 'candidate-repair-limit':
+      return 'The agent could not repair its proposal within the allowed rounds.'
+    case 'candidate-catalog-changed':
+      return 'The place catalog changed while planning. Start a new request.'
+    case 'insufficient-candidates':
+      return 'Too few places matched your group and dates. Widen the dates or interests.'
+    case 'model-input-too-large':
+      return 'The request was too large for the model.'
+    case 'worker-interrupted':
+      return 'The planner worker stopped before finishing. Retry the request.'
+    case 'synthetic-fixture-required':
+      return 'This environment is missing planning data.'
+    default:
+      return code ? `The run failed (${code}).` : 'The run failed for an unknown reason.'
+  }
+}
+
 export async function createGraph1Run(request: Graph1Request, key: string): Promise<Graph1Run> {
   try {
     const { data } = await apiClient.post<Graph1Run>('/agent/runs', request, {

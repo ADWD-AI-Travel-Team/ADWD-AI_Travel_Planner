@@ -117,6 +117,7 @@
 .g1-history-main > span, .g1-history-state time { color: var(--color-on-surface-variant); font-size: 13px; }
 .g1-history-main small { color: var(--color-on-surface-variant); overflow-wrap: anywhere; }
 .g1-history-state { justify-items: start; }
+.g1-history-failure { color: var(--color-error); font-size: 12px; font-weight: 700; }
 .g1-history-open { color: var(--color-primary); font-size: 13px; font-weight: 700; white-space: nowrap; }
 
 .g1-run-column { min-width: 0; display: grid; gap: 18px; }
