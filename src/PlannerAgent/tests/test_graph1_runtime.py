@@ -13,8 +13,12 @@ from app.agent.graph1_runtime import (
     GraphFailure,
     Lease,
     build_candidate_graph,
+    build_day_framework,
     execute_command,
     proposal_schema,
+    rank_candidates,
+    read_place_facets,
+    select_final_proposal,
 )
 from app.config import Settings
 
@@ -335,7 +339,7 @@ async def test_tool_selection_rejects_unavailable_choice() -> None:
         await model.select_tool({}, ["get_profile", "search_places"])
 
 
-def test_proposal_schema_accepts_between_eight_and_twelve_candidates() -> None:
+def test_proposal_schema_scores_up_to_twenty_candidates() -> None:
     planning_data = json.dumps(
         {
             "trip": {"dates": ["2026-12-20"]},
@@ -348,4 +352,97 @@ def test_proposal_schema_accepts_between_eight_and_twelve_candidates() -> None:
 
     candidates = schema["properties"]["candidates"]
     assert candidates["minItems"] == 8
-    assert candidates["maxItems"] == 12
+    assert candidates["maxItems"] == 20
+
+
+PLANNING_DATA = json.dumps(
+    {
+        "trip": {"dates": ["2026-12-20", "2026-12-21"], "dailyWindow": {"startTime": "09:00", "endTime": "21:00"}},
+        "places": [
+            {"placeId": "m1", "category": "museum", "district": "Q1", "indoorOutdoor": "indoor"},
+            {"placeId": "m2", "category": "museum", "district": "Q1", "indoorOutdoor": "indoor"},
+            {"placeId": "c1", "category": "cafe", "district": "Q3", "indoorOutdoor": "indoor"},
+            {"placeId": "l1", "category": "landmark", "district": "Q1", "indoorOutdoor": "outdoor"},
+            {"placeId": "f1", "category": "street_food", "district": "Q10", "indoorOutdoor": "outdoor"},
+            {"placeId": "p1", "category": "park_nature", "district": "Q5", "indoorOutdoor": "outdoor"},
+            {"placeId": "a1", "category": "art_culture", "district": "Q3", "indoorOutdoor": "indoor"},
+            {"placeId": "s1", "category": "shopping_mall", "district": "Q7", "indoorOutdoor": "indoor"},
+        ],
+    }
+)
+
+
+def _candidate(place_id: str, score: int) -> dict[str, object]:
+    return {
+        "placeId": place_id,
+        "scores": [{"travelerAlias": "traveler-1", "score": score, "reason": "Reasonable."}],
+    }
+
+
+def test_rank_candidates_breaks_equal_scores_by_content_diversity() -> None:
+    candidates = [_candidate(f"m{i}", 8) for i in (1, 2)] + [
+        _candidate(place_id, 8) for place_id in ("c1", "l1", "f1", "p1", "a1", "s1")
+    ]
+
+    ranked = rank_candidates(candidates, read_place_facets(PLANNING_DATA))
+
+    ids = [candidate["placeId"] for candidate in ranked]
+    categories = [read_place_facets(PLANNING_DATA)[place_id][0] for place_id in ids]
+    # Every distinct category is used before the second museum is accepted.
+    assert len(set(categories[:7])) == 7
+    assert ids.index("m2") == 7
+
+
+def test_rank_candidates_never_lets_diversity_beat_a_higher_score() -> None:
+    candidates = [_candidate("m1", 10), _candidate("m2", 9), _candidate("c1", 8)]
+
+    ranked = rank_candidates(candidates, read_place_facets(PLANNING_DATA))
+
+    assert [candidate["placeId"] for candidate in ranked] == ["m1", "m2", "c1"]
+
+
+def test_rank_candidates_fills_the_limit_with_repeats_when_data_is_uniform() -> None:
+    data = json.dumps(
+        {
+            "places": [
+                {"placeId": f"x{i}", "category": "museum", "district": "Q1", "indoorOutdoor": "indoor"}
+                for i in range(1, 15)
+            ]
+        }
+    )
+    candidates = [_candidate(f"x{i}", 5) for i in range(1, 15)]
+
+    ranked = rank_candidates(candidates, read_place_facets(data))
+
+    assert len(ranked) == 12
+
+
+def test_build_day_framework_spreads_places_and_respects_the_daily_window() -> None:
+    framework = build_day_framework(
+        ["2026-12-20", "2026-12-21"], [f"p{i}" for i in range(1, 7)], "09:00"
+    )
+
+    assert [day["date"] for day in framework] == ["2026-12-20", "2026-12-21"]
+    assert [day["morning"] + day["afternoon"] + day["evening"] for day in framework] == [
+        ["p1", "p2", "p3"],
+        ["p4", "p5", "p6"],
+    ]
+
+
+def test_build_day_framework_skips_slots_before_a_late_daily_start() -> None:
+    framework = build_day_framework(["2026-12-20"], ["p1", "p2"], "18:00")
+
+    assert framework == [{"date": "2026-12-20", "morning": [], "afternoon": [], "evening": ["p1"]}]
+
+
+def test_select_final_proposal_keeps_between_eight_and_twelve_candidates() -> None:
+    proposal = {
+        "candidates": [_candidate(f"m{i}", 8) for i in (1, 2)]
+        + [_candidate(place_id, 8) for place_id in ("c1", "l1", "f1", "p1", "a1", "s1")],
+        "dayFramework": [],
+    }
+
+    final = select_final_proposal(proposal, PLANNING_DATA)
+
+    assert 8 <= len(final["candidates"]) <= 12
+    assert final["dayFramework"][0]["date"] == "2026-12-20"

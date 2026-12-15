@@ -1,5 +1,51 @@
 # AI-LOG — Feature specifications
 
+## 2026-12-15 — Keep 8-12 Graph 1 candidates by score with a diversity tie-break
+
+- **Tool / model:** Cursor / Claude Opus 4.6 (Agent mode).
+- **Part of the work:** Feature 4 Graph 1 candidate selection.
+- **Branch:** `docs/graph1-candidate-diversity`.
+- **Task given:** The user agreed that score order is authoritative and asked
+  whether the model could return 8-12 directly. Implement the decision:
+  the model scores up to 20 places, the backend keeps 8-12.
+- **Sources read:** `src/PlannerAgent/app/agent/graph1_runtime.py`,
+  `src/Infrastructure/Mcp/McpToolService.cs`,
+  `src/Application/Graph1/Graph1ProposalValidator.cs`,
+  `docs/contract/feature-4/graph1-candidates.md`, `atp-data-export/places.json`,
+  and `src/PlannerAgent/tests/test_graph1_runtime.py`.
+- **How we found the problem:** The model was forced to exactly 8 candidates
+  by prose and schema, and `search_places` returned a source-ID prefix whose
+  first twelve rows are all museums (the dataset groups categories by ID).
+- **What the assistant produced:** In PlannerAgent, `propose` now asks for up
+  to 20 scored places (schema `maxItems` 20); `rank_candidates` keeps the top
+  8-12 by summed score, breaking equal-score ties for distinct
+  category/district with stable `placeId` order; `build_day_framework`
+  deterministically spreads the shortlist over the trip dates; and
+  `select_final_proposal` combines them before the proposal is sent to Core.
+  In Core, `RepresentativePlaces.Select` interleaves the eligible pool by
+  category/district/setting before the 50-place cap instead of taking an ID
+  prefix.
+- **Changed:** `src/PlannerAgent/app/agent/graph1_runtime.py`,
+  `src/PlannerAgent/tests/test_graph1_runtime.py`,
+  `src/Infrastructure/Mcp/McpToolService.cs`,
+  `src/Infrastructure/Places/RepresentativePlaces.cs` (new),
+  `tests/AITravelPlanner.ContractTests/RepresentativePlacesTests.cs` (new), and
+  `docs/contract/feature-4/graph1-candidates.md`.
+- **Rejected:** No change to Graph 2 or `ItinerarySchedule`; no database
+  migration was applied. Directly letting the model return 8-12 was rejected
+  because it leaves no pool for a deterministic top-down selection. A hard
+  diversity filter was rejected because a uniform catalog must still fill the
+  shortlist.
+- **Validation:** PlannerAgent suite 51 passed, 1 skipped; .NET contract suite
+  363 passed, 2 skipped; `dotnet format --verify-no-changes` and
+  `scripts/check-lint.sh` passed (one pre-existing frontend Fast Refresh
+  warning). The Debug build failed only because a running WebApi process held
+  its DLLs, so Release was used.
+- **Evidence:** `src/PlannerAgent/app/agent/graph1_runtime.py`,
+  `src/Infrastructure/Places/RepresentativePlaces.cs`.
+- **Suggested commit:** `feat(f4): rank Graph 1 candidates by score with a diversity tie-break`.
+- **Led to rules-file line:** none.
+
 ## 2026-12-15 — Record Graph 1 candidate count and diversity decisions
 
 - **Tool / model:** Cursor / Claude Opus 4.6 (Agent mode).

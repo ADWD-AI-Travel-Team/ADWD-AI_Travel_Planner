@@ -221,17 +221,14 @@ class GeminiCandidateModel:
 
     async def propose(self, planning_data: str, *, repair: bool) -> dict[str, Any]:
         instruction = (
-            "Choose between 8 and 12 distinct places from the provided places, "
-            "preferring 12 when enough diverse places are available. "
+            f"Score up to {MAX_PROPOSED_CANDIDATES} distinct places from the provided places "
+            "and return at least 12 when the data has that many. The backend keeps the best "
+            "8 to 12 by score, so score every place you include honestly. "
             "Return JSON with exactly candidates and dayFramework. Each candidate has "
             "placeId and scores, with exactly one score per supplied member, never invent "
             "additional members. Each score contains travelerAlias, "
             "an integer score from 0 to 10, and a reason of at most 8 words grounded in the data. "
             "For a member with no interests use score 5 and explain why. "
-            "When places have equal scores, prefer places whose category, district, "
-            "indoorOutdoor setting and menu item kinds differ from the candidates already "
-            "chosen; do not pick several places of the same category while a different "
-            "category with an equal score is available. Higher scores always win over diversity. "
             "dayFramework contains each trip date once with morning, afternoon and "
             "evening arrays. For each day, put only one place in a slot appropriate to "
             "the daily window and leave the other slots empty. Every ID in dayFramework "
@@ -298,7 +295,7 @@ def proposal_schema(planning_data: str) -> dict[str, Any]:
             "candidates": {
                 "type": "array",
                 "minItems": 8,
-                "maxItems": 12,
+                "maxItems": MAX_PROPOSED_CANDIDATES,
                 "items": {
                     "type": "object",
                     "properties": {
@@ -397,6 +394,134 @@ class CandidateState(TypedDict, total=False):
     planning_data: str
 
 
+MAX_PROPOSED_CANDIDATES = 20
+MAX_FINAL_CANDIDATES = 12
+
+
+@dataclass(frozen=True)
+class ProposedPlace:
+    place_id: str
+    total_score: int
+
+
+def read_place_facets(planning_data: str) -> dict[str, tuple[str, str, str]]:
+    try:
+        data = json.loads(planning_data)
+        places = data["places"]
+    except (ValueError, KeyError, TypeError) as error:
+        raise GraphFailure("worker-interrupted") from error
+    facets: dict[str, tuple[str, str, str]] = {}
+    for place in places:
+        try:
+            facets[place["placeId"]] = (
+                place["category"],
+                place["district"],
+                place["indoorOutdoor"],
+            )
+        except (KeyError, TypeError) as error:
+            raise GraphFailure("worker-interrupted") from error
+    return facets
+
+
+def rank_candidates(
+    candidates: list[dict[str, Any]],
+    facets: dict[str, tuple[str, str, str]],
+    limit: int = MAX_FINAL_CANDIDATES,
+) -> list[dict[str, Any]]:
+    """Pick the top candidates by score, breaking ties for content diversity.
+
+    Score always wins: tiers are emitted in descending score order and a
+    lower-scored candidate can never move ahead of a higher one. Inside one
+    equal-score tier, a candidate that repeats an already used category and
+    district goes after one that does not. Order within a tier is stable by
+    place ID, so the same input always gives the same shortlist.
+    """
+    scored: list[tuple[int, str, dict[str, Any]]] = []
+    for candidate in candidates:
+        try:
+            total = sum(int(score["score"]) for score in candidate["scores"])
+            place_id = candidate["placeId"]
+        except (KeyError, TypeError, ValueError) as error:
+            raise GraphFailure("invalid-candidate-proposal") from error
+        scored.append((total, place_id, candidate))
+    scored.sort(key=lambda item: (-item[0], item[1]))
+
+    used_categories: set[str] = set()
+    used_districts: set[str] = set()
+    ranked: list[dict[str, Any]] = []
+    index = 0
+    while index < len(scored):
+        tier_score = scored[index][0]
+        distinct: list[dict[str, Any]] = []
+        repeated: list[dict[str, Any]] = []
+        while index < len(scored) and scored[index][0] == tier_score:
+            _, place_id, candidate = scored[index]
+            index += 1
+            category, district, _ = facets.get(place_id, ("", "", ""))
+            if category in used_categories and district in used_districts:
+                repeated.append(candidate)
+                continue
+            used_categories.add(category)
+            used_districts.add(district)
+            distinct.append(candidate)
+        ranked.extend(distinct)
+        ranked.extend(repeated)
+    return ranked[:limit]
+
+
+def build_day_framework(
+    dates: list[str],
+    place_ids: list[str],
+    start_time: str,
+) -> list[dict[str, list[str]]]:
+    """Spread the chosen places over the trip dates, at most one per day slot."""
+    slots = ("morning", "afternoon", "evening")
+    if start_time < "12:00":
+        first_slot = 0
+    elif start_time < "17:00":
+        first_slot = 1
+    else:
+        first_slot = 2
+
+    framework = [
+        {"date": date, "morning": [], "afternoon": [], "evening": []} for date in dates
+    ]
+    next_place = 0
+    for day_index, day in enumerate(framework):
+        for slot_index in range(len(slots)):
+            if day_index == 0 and slot_index < first_slot:
+                continue
+            if next_place == len(place_ids):
+                return framework
+            day[slots[slot_index]] = [place_ids[next_place]]
+            next_place += 1
+    # More places than slots: extra places are simply not in the framework.
+    # A candidate may be absent from the framework, so this stays valid.
+    return framework
+
+
+def select_final_proposal(proposal: dict[str, Any], planning_data: str) -> dict[str, Any]:
+    """Trim an over-generated proposal to the final diverse shortlist."""
+    try:
+        candidates = proposal["candidates"]
+        context = json.loads(planning_data)
+        dates = context["trip"]["dates"]
+        start_time = context["trip"]["dailyWindow"]["startTime"]
+    except (KeyError, TypeError, ValueError) as error:
+        raise GraphFailure("worker-interrupted") from error
+    if not isinstance(candidates, list) or not candidates:
+        raise GraphFailure("invalid-candidate-proposal")
+
+    ranked = rank_candidates(candidates, read_place_facets(planning_data))
+    if len(ranked) < 8:
+        raise GraphFailure("invalid-candidate-proposal")
+    place_ids = [candidate["placeId"] for candidate in ranked]
+    return {
+        "candidates": ranked,
+        "dayFramework": build_day_framework(dates, place_ids, start_time),
+    }
+
+
 def build_candidate_graph(core: CoreClient, model: GeminiCandidateModel) -> Any:
     async def discover(state: CandidateState) -> CandidateState:
         context = await core.context()
@@ -437,6 +562,7 @@ def build_candidate_graph(core: CoreClient, model: GeminiCandidateModel) -> Any:
                 await core.reserve_repair()
             try:
                 proposal = await model.propose(state["planning_data"], repair=repair_count > 0)
+                proposal = select_final_proposal(proposal, state["planning_data"])
                 version = await core.proposal(copy.deepcopy(proposal))
             except GraphFailure as error:
                 if error.code != "invalid-candidate-proposal":
