@@ -9,7 +9,7 @@ using Microsoft.Extensions.Options;
 
 namespace AITravelPlanner.Infrastructure.Storage;
 
-public sealed class CloudinaryJsonAssetStore(
+public sealed partial class CloudinaryJsonAssetStore(
     IOptions<CloudinaryOptions> options,
     IHttpClientFactory httpClientFactory) : IJsonAssetStore, IJsonAssetReader
 {
@@ -54,7 +54,7 @@ public sealed class CloudinaryJsonAssetStore(
         CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(publicId);
-        if (!Regex.IsMatch(publicId, @"\A[A-Za-z0-9_-]{1,128}\.json\z", RegexOptions.CultureInvariant))
+        if (!PublicIdRegex().IsMatch(publicId))
             throw new ArgumentException("The Cloudinary JSON public ID is invalid.", nameof(publicId));
 
         var settings = options.Value;
@@ -110,4 +110,7 @@ public sealed class CloudinaryJsonAssetStore(
 
     private static string FileName(string publicId)
         => publicId.EndsWith(".json", StringComparison.Ordinal) ? publicId : $"{publicId}.json";
+
+    [GeneratedRegex(@"\A[A-Za-z0-9_-]{1,128}\.json\z", RegexOptions.CultureInvariant)]
+    private static partial Regex PublicIdRegex();
 }
