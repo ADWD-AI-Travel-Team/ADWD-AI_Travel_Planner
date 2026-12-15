@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Awaitable, Callable
 
 from .contracts import (
@@ -25,6 +26,7 @@ from .validation import (
 )
 
 Node = Callable[[AgentState], Awaitable[AgentState]]
+logger = logging.getLogger(__name__)
 
 
 def create_context_nodes(dependencies: GraphDependencies) -> dict[str, Node]:
@@ -43,6 +45,11 @@ def create_context_nodes(dependencies: GraphDependencies) -> dict[str, Node]:
         try:
             run_context = _validate_run_context(result.value)
         except ContextLoadError as error:
+            logger.error(
+                "Graph 2 run context validation failed (run_id=%s, detail=%s).",
+                run_id,
+                " ".join(str(error).split())[:400],
+            )
             return _terminal_update(state, "INVALID_RUN_CONTEXT", str(error))
 
         if run_context.repair_rounds > MAX_REPAIR_ROUNDS:
@@ -63,6 +70,17 @@ def create_context_nodes(dependencies: GraphDependencies) -> dict[str, Node]:
                 "TIME_LIMIT",
                 "The run has already used its active-time allowance.",
             )
+        logger.info(
+            "Graph 2 run context loaded (run_id=%s, travelers=%s, dates=%s, "
+            "tool_calls=%s, repair_rounds=%s).",
+            run_id,
+            len(run_context.traveler_aliases),
+            len(run_context.trip_request.get("dates", []))
+            if isinstance(run_context.trip_request.get("dates"), list)
+            else "range",
+            run_context.tool_calls,
+            run_context.repair_rounds,
+        )
         return {
             **result.state_update,
             "confirmed_context_ref": run_context.confirmed_context_ref,
@@ -94,7 +112,7 @@ def create_context_nodes(dependencies: GraphDependencies) -> dict[str, Node]:
             return result.state_update
         try:
             context = _plain_dict(result.value, "Confirmed context")
-            candidates, _, _ = _validate_confirmed_context(context, run_id)
+            candidates, selected_ids, pinned_ids = _validate_confirmed_context(context, run_id)
             items_by_place = _menu_items_by_place(candidates)
             aliases = state.get("traveler_aliases", [])
             interests = state.get("traveler_interests", [])
@@ -111,8 +129,19 @@ def create_context_nodes(dependencies: GraphDependencies) -> dict[str, Node]:
                 raise ContextLoadError("Traveler interests must use run-scoped aliases")
             _model_safe_places(candidates)
         except ContextLoadError as error:
+            logger.error(
+                "Graph 2 confirmed places validation failed (run_id=%s, detail=%s).",
+                run_id,
+                " ".join(str(error).split())[:400],
+            )
             return _terminal_update(state, "INVALID_CONFIRMED_CONTEXT", str(error))
 
+        logger.info(
+            "Graph 2 confirmed places loaded (run_id=%s, selected_places=%s, pinned_places=%s).",
+            run_id,
+            len(selected_ids),
+            len(pinned_ids),
+        )
         return {
             **result.state_update,
             "confirmed_context": context,
@@ -149,6 +178,12 @@ def create_context_nodes(dependencies: GraphDependencies) -> dict[str, Node]:
             return _terminal_update(
                 state, "INVALID_WEATHER_RESULT", "Weather result is incomplete."
             )
+        logger.info(
+            "Graph 2 weather data loaded (run_id=%s, days=%s, holidays=%s).",
+            state.get("run_id", "unknown"),
+            len(weather["days"]),
+            len(weather["publicHolidays"]),
+        )
         reference_data = dict(state.get("reference_data", {}))
         reference_data["weather"] = weather
         return {**result.state_update, "reference_data": reference_data}

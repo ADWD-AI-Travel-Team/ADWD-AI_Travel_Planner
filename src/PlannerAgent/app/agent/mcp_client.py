@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 from collections.abc import Mapping
 from urllib.parse import urlsplit
 from uuid import UUID
@@ -120,6 +121,7 @@ class HttpPlanningToolClient(PlanningToolClient):
                     "X-Fencing-Token": self._fencing_token or "",
                 }
             )
+        started = time.monotonic()
         try:
             response = await self._http_client.post(
                 self._endpoint,
@@ -128,10 +130,24 @@ class HttpPlanningToolClient(PlanningToolClient):
                 follow_redirects=False,
             )
         except httpx.HTTPError as error:
+            logger.error(
+                "MCP tool request failed (run_id=%s, tool=%s, error_type=%s).",
+                run_id,
+                tool_name,
+                type(error).__name__,
+            )
             raise ToolExecutionError(f"MCP HTTP request failed ({type(error).__name__})") from error
 
         if response.status_code != 200:
-            raise _problem_error(response)
+            problem = _problem_error(response)
+            logger.warning(
+                "MCP tool request rejected (run_id=%s, tool=%s, status=%s, detail=%s).",
+                run_id,
+                tool_name,
+                response.status_code,
+                " ".join(str(problem).split())[:300],
+            )
+            raise problem
         content_type = response.headers.get("content-type", "").split(";", 1)[0].strip().lower()
         if content_type != "application/json":
             raise ToolExecutionError("MCP endpoint returned an unexpected content type")
@@ -145,7 +161,20 @@ class HttpPlanningToolClient(PlanningToolClient):
             or envelope.get("toolName") != tool_name
             or not isinstance(result, Mapping)
         ):
+            logger.error(
+                "MCP tool returned invalid response envelope (run_id=%s, tool=%s, status=%s).",
+                run_id,
+                tool_name,
+                response.status_code,
+            )
             raise ToolExecutionError("MCP endpoint returned an invalid response envelope")
+        logger.info(
+            "MCP tool request completed (run_id=%s, tool=%s, status=%s, elapsed_ms=%s).",
+            run_id,
+            tool_name,
+            response.status_code,
+            int((time.monotonic() - started) * 1000),
+        )
         return dict(result)
 
     async def claim_graph2(self, run_id: str) -> None:
@@ -164,11 +193,23 @@ class HttpPlanningToolClient(PlanningToolClient):
                 follow_redirects=False,
             )
         except httpx.HTTPError as error:
+            logger.error(
+                "Graph 2 lease claim request failed (run_id=%s, error_type=%s).",
+                run_id,
+                type(error).__name__,
+            )
             raise ToolExecutionError(
                 f"Graph 2 claim request failed ({type(error).__name__})"
             ) from error
         if response.status_code != 200:
-            raise _problem_error(response)
+            problem = _problem_error(response)
+            logger.warning(
+                "Graph 2 lease claim rejected (run_id=%s, status=%s, detail=%s).",
+                run_id,
+                response.status_code,
+                " ".join(str(problem).split())[:300],
+            )
+            raise problem
         try:
             claim = response.json()
             lease_id = str(UUID(claim["leaseId"]))
@@ -183,6 +224,7 @@ class HttpPlanningToolClient(PlanningToolClient):
         self._fencing_token = fence
         self._capability = capability
         self._heartbeat_task = asyncio.create_task(self._renew_lease())
+        logger.info("Graph 2 lease claimed (run_id=%s).", run_id)
 
     async def _renew_lease(self) -> None:
         assert self._run_id is not None
@@ -211,7 +253,12 @@ class HttpPlanningToolClient(PlanningToolClient):
                 if isinstance(error, ToolExecutionError)
                 else ToolExecutionError(f"Graph 2 lease renewal failed ({type(error).__name__})")
             )
-            logger.warning("Graph 2 worker lease renewal failed.")
+            logger.warning(
+                "Graph 2 worker lease renewal failed (run_id=%s, error_type=%s, detail=%s).",
+                self._run_id,
+                type(error).__name__,
+                " ".join(str(error).split())[:300],
+            )
 
     async def aclose(self) -> None:
         if self._heartbeat_task is not None:

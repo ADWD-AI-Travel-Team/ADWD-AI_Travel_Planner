@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import io
 import json
+import logging
 import re
 import time
 from collections.abc import Mapping
@@ -28,6 +29,7 @@ _RUN_ID_PATTERN = re.compile(r"[A-Za-z0-9_-]{1,128}\Z")
 _CONFIRMED_REFERENCE_PATTERN = re.compile(
     r"cloudinary://([A-Za-z0-9_-]{1,128}_confirmed_places\.json)\Z"
 )
+logger = logging.getLogger(__name__)
 
 
 class CloudinaryJsonClient:
@@ -66,6 +68,7 @@ class CloudinaryJsonClient:
         )
 
     async def load_json(self, public_id: str) -> JsonObject:
+        logger.info("Downloading Cloudinary JSON asset (public_id=%s).", public_id)
         url = cloudinary.utils.private_download_url(
             public_id,
             "json",
@@ -82,13 +85,28 @@ class CloudinaryJsonClient:
                 response.raise_for_status()
                 payload = response.json()
         except httpx.HTTPError as error:
+            response = getattr(error, "response", None)
+            status_code = response.status_code if response is not None else None
+            logger.error(
+                "Cloudinary JSON download failed (public_id=%s, error_type=%s, status=%s).",
+                public_id,
+                type(error).__name__,
+                status_code or "unavailable",
+            )
             raise ContextLoadError(
                 f"Cloudinary JSON download failed ({type(error).__name__})"
             ) from error
         except ValueError as error:
+            logger.error("Cloudinary returned invalid JSON (public_id=%s).", public_id)
             raise ContextLoadError("Cloudinary returned invalid JSON") from error
         if not isinstance(payload, Mapping):
+            logger.error("Cloudinary JSON asset is not an object (public_id=%s).", public_id)
             raise ContextLoadError("Cloudinary JSON asset must contain a JSON object")
+        logger.info(
+            "Downloaded Cloudinary JSON asset (public_id=%s, top_level_fields=%s).",
+            public_id,
+            len(payload),
+        )
         return dict(payload)
 
     async def upload_json(self, public_id: str, payload: JsonObject) -> None:
@@ -115,10 +133,20 @@ class CloudinaryJsonClient:
                 api_secret=self._api_secret,
             )
         except Exception as error:
+            logger.exception(
+                "Cloudinary JSON upload failed (public_id=%s, error_type=%s).",
+                public_id,
+                type(error).__name__,
+            )
             raise RuntimeError(f"Cloudinary JSON upload failed ({type(error).__name__})") from error
 
         if not isinstance(result, dict) or result.get("public_id") != public_id:
+            logger.error(
+                "Cloudinary upload response did not confirm asset (public_id=%s).",
+                public_id,
+            )
             raise RuntimeError("Cloudinary did not confirm the requested JSON asset upload")
+        logger.info("Cloudinary JSON upload confirmed (public_id=%s).", public_id)
 
 
 class CloudinaryRunContextLoader(RunContextLoader):

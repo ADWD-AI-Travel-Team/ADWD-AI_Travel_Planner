@@ -123,7 +123,7 @@ async def test_cloudinary_adapters_load_run_context_and_exact_confirmed_asset_na
     storage = FakeCloudinaryStorage(
         {
             "run-123_group_context.json": group_context,
-            "run-123_confirmed_places": confirmed_places,
+            "run-123_confirmed_places.json": confirmed_places,
         },
     )
     run_loader = CloudinaryRunContextLoader(cast(CloudinaryJsonClient, storage))
@@ -134,7 +134,7 @@ async def test_cloudinary_adapters_load_run_context_and_exact_confirmed_asset_na
 
     assert storage.requested_public_ids == [
         "run-123_group_context.json",
-        "run-123_confirmed_places",
+        "run-123_confirmed_places.json",
     ]
     assert run_context.group_budget == 50000
     assert run_context.tool_calls == 2

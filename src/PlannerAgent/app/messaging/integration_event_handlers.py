@@ -40,8 +40,22 @@ class PlanningRequestedIntegrationEventHandler:
             if payload["schemaVersion"] != 1 or correlation_id.int == 0:
                 raise ValueError("Invalid command.")
         except (KeyError, ValueError, TypeError) as error:
+            logger.exception(
+                "Rejected invalid planning-requested event (message_id=%s).",
+                event.id,
+            )
             raise RuntimeError("Invalid Graph 1 command.") from error
-        await execute_command(self._settings, run_id, event.id)
+        logger.info(
+            "Received planning-requested event (run_id=%s, message_id=%s).",
+            run_id,
+            event.id,
+        )
+        try:
+            await execute_command(self._settings, run_id, event.id)
+        except Exception:
+            logger.exception("Graph 1 command failed (run_id=%s).", run_id)
+            raise
+        logger.info("Graph 1 command completed (run_id=%s).", run_id)
 
 
 class PlanningChangedToAwaitingConfirmationIntegrationEventHandler:
@@ -193,11 +207,27 @@ class PlanningCompletedIntegrationEventHandler:
 
 
 async def send_email(event: PlanningCompletedIntegrationEvent) -> None:
-    print(f"Sending email for {event.payload.get('planId')}")
+    plan_id = event.payload.get("planId")
+    if not plan_id:
+        logger.warning(
+            "Email handler received planning-completed event without planId (run_id=%s); "
+            "no email sent.",
+            event.payload.get("runId", "unknown"),
+        )
+        return
+    logger.warning("Email delivery is not configured (plan_id=%s).", plan_id)
 
 
 async def send_notification(event: PlanningCompletedIntegrationEvent) -> None:
-    print(f"Sending notification for {event.payload.get('planId')}")
+    plan_id = event.payload.get("planId")
+    if not plan_id:
+        logger.warning(
+            "Notification handler received planning-completed event without planId "
+            "(run_id=%s); no notification sent.",
+            event.payload.get("runId", "unknown"),
+        )
+        return
+    logger.warning("Notification delivery is not configured (plan_id=%s).", plan_id)
 
 
 def _safe_failure_detail(value: object) -> str:

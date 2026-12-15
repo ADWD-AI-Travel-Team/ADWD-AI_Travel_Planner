@@ -118,6 +118,15 @@ def create_itinerary_nodes(dependencies: GraphDependencies) -> dict[str, Node]:
                     {"code": "invalid-schema", "message": message} for message in errors
                 ],
             }
+        logger.info(
+            "Graph 2 itinerary schema accepted (run_id=%s, stage=%s, repair_round=%s, "
+            "days=%s, stops=%s).",
+            state.get("run_id", "unknown"),
+            state.get("revision_stage", "initial"),
+            state.get("repair_rounds", 0),
+            len(schedule.get("days", [])),
+            sum(len(day.get("stops", [])) for day in schedule.get("days", [])),
+        )
         return {
             "schema_valid": True,
             "schema_errors": [],
@@ -382,6 +391,14 @@ def create_itinerary_nodes(dependencies: GraphDependencies) -> dict[str, Node]:
 
         if repair_rounds >= MAX_REPAIR_ROUNDS:
             return _terminal_update(state, "REPAIR_LIMIT", "The run reached two repair rounds.")
+        logger.info(
+            "Graph 2 itinerary repair started (run_id=%s, repair_round=%s, stage=%s, "
+            "schema_valid=%s).",
+            state.get("run_id", "unknown"),
+            repair_rounds + 1,
+            state.get("revision_stage", "initial"),
+            state.get("schema_valid"),
+        )
         try:
             model_context = prepare_model_context_node(state, revision=True)
         except ContextLoadError as error:
@@ -450,6 +467,12 @@ def create_itinerary_nodes(dependencies: GraphDependencies) -> dict[str, Node]:
                 "INVALID_VALIDATION_RESULT",
                 "Plan validator returned an incomplete result.",
             )
+        logger.info(
+            "Graph 2 plan validation completed (run_id=%s, valid=%s, violations=%s).",
+            state.get("run_id", "unknown"),
+            validation["valid"],
+            len(validation["violations"]),
+        )
         return {**result.state_update, "validation_result": validation}
 
     async def update_best_draft_node(state: AgentState) -> AgentState:

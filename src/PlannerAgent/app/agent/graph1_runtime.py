@@ -114,7 +114,8 @@ class CoreClient:
             response = await self._http.request(method, path, headers=headers, json=body)
         except httpx.HTTPError as error:
             logger.warning(
-                "Core request failed (operation=%s, error_type=%s, detail=%s).",
+                "Core request failed (run_id=%s, operation=%s, error_type=%s, detail=%s).",
+                self._run_id,
                 operation,
                 type(error).__name__,
                 str(error),
@@ -127,7 +128,8 @@ class CoreClient:
             except (ValueError, AttributeError):
                 code = None
             logger.warning(
-                "Core rejected request (operation=%s, status=%s, error_code=%s).",
+                "Core rejected request (run_id=%s, operation=%s, status=%s, error_code=%s).",
+                self._run_id,
                 operation,
                 response.status_code,
                 code or "unavailable",

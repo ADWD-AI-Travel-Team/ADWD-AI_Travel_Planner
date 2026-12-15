@@ -59,8 +59,12 @@ class RabbitMQConsumer:
                 await self._retry_message(message, retry_count)
                 self._metrics.messages_retried.add(1)
                 self._logger.warning(
-                    "Retried RabbitMQ message %s after handler failure: %s",
+                    "Retried RabbitMQ message %s (event_type=%s, retry=%s/%s) after "
+                    "handler failure: %s",
                     message.message_id,
+                    message.type or "unknown",
+                    retry_count + 1,
+                    self._settings.rabbitmq_max_retries,
                     error,
                 )
                 return
@@ -68,8 +72,11 @@ class RabbitMQConsumer:
             await message.reject(requeue=False)
             self._metrics.messages_dead_lettered.add(1)
             self._logger.error(
-                "Dead-lettered RabbitMQ message %s after retries were exhausted: %s",
+                "Dead-lettered RabbitMQ message %s (event_type=%s, retries=%s) after "
+                "handler failure: %s",
                 message.message_id,
+                message.type or "unknown",
+                retry_count,
                 error,
             )
             return
