@@ -11,6 +11,7 @@ using AITravelPlanner.WebApi.Auth;
 using AITravelPlanner.WebApi.Middleware;
 using AITravelPlanner.WebApi.Shared;
 using Domain.Shared;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.DataProtection;
 using AITravelPlanner.Application.Mcp;
@@ -141,7 +142,18 @@ builder.Services.AddAntiforgery(options =>
     options.Cookie.SecurePolicy = builder.Environment.IsDevelopment()
         ? CookieSecurePolicy.SameAsRequest
         : CookieSecurePolicy.Always;
+    options.Cookie.SameSite = AuthCookiePolicy.SameSite;
 });
+
+var frontendOrigin = builder.Configuration["Auth:FrontendOrigin"];
+if (!string.IsNullOrWhiteSpace(frontendOrigin))
+{
+    builder.Services.AddCors(options => options.AddDefaultPolicy(policy => policy
+        .WithOrigins(frontendOrigin)
+        .AllowAnyHeader()
+        .AllowAnyMethod()
+        .AllowCredentials()));
+}
 builder.Services.AddHealthChecks();
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<ApiExceptionHandler>();
@@ -230,7 +242,20 @@ if (app.Environment.IsDevelopment())
     });
 }
 
+// Render terminates TLS in front of the container, so trust the proxy headers
+// before anything that inspects the request scheme (https redirection, antiforgery).
+if (!app.Environment.IsDevelopment())
+{
+    app.UseForwardedHeaders(new ForwardedHeadersOptions
+    {
+        ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto,
+        KnownIPNetworks = { },
+        KnownProxies = { }
+    });
+}
+
 app.UseHttpsRedirection();
+app.UseCors();
 app.MapPlaces();
 app.MapControllers();
 app.MapHealthChecks("/health");
