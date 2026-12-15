@@ -483,9 +483,7 @@ def build_day_framework(
     else:
         first_slot = 2
 
-    framework = [
-        {"date": date, "morning": [], "afternoon": [], "evening": []} for date in dates
-    ]
+    framework = [{"date": date, "morning": [], "afternoon": [], "evening": []} for date in dates]
     next_place = 0
     for day_index, day in enumerate(framework):
         for slot_index in range(len(slots)):
