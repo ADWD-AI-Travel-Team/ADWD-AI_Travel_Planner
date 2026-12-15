@@ -1,0 +1,301 @@
+"""Tests for the agent CLI: preflight, file weather, validator rules and limits."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+
+from app.agent.SchedulingGraph.contracts import (
+    MAX_ACTIVE_EXECUTION_MS,
+    MAX_REPAIR_ROUNDS,
+    MAX_TOOL_CALLS,
+)
+from app.cli import main as cli
+from app.cli.data_source import TravelData, load_data
+from app.cli.planner import parse_request
+from app.cli.tools import validate_schedule
+
+PLACES = [
+    {
+        "id": "p1",
+        "name": "Museum",
+        "category": "museum",
+        "district": "Quan 1",
+        "indoor_outdoor": "indoor",
+        "price_level": 2,
+        "interests": ["history"],
+        "typical_duration_min": 60,
+        "opening_hours": {
+            day: [["08:00", "11:00"], ["13:00", "17:00"]]
+            for day in ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+        },
+    },
+    {
+        "id": "p2",
+        "name": "Park",
+        "category": "park_nature",
+        "district": "Quan 1",
+        "indoor_outdoor": "outdoor",
+        "price_level": 1,
+        "interests": ["nature"],
+        "typical_duration_min": 60,
+        "opening_hours": {
+            day: [["06:00", "20:00"]] for day in ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+        },
+    },
+    {
+        "id": "p3",
+        "name": "Late bar",
+        "category": "nightlife",
+        "district": "Quan 3",
+        "indoor_outdoor": "indoor",
+        "price_level": 3,
+        "interests": ["nightlife"],
+        "typical_duration_min": 60,
+        "opening_hours": {
+            day: [["18:00", "26:00"]] for day in ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+        },
+    },
+]
+MENU = [
+    {"item_id": "p1-m1", "place_id": "p1", "name": "Ticket", "kind": "ticket", "price_vnd": 50_000},
+    {"item_id": "p2-m1", "place_id": "p2", "name": "Entry", "kind": "ticket", "price_vnd": 0},
+    {"item_id": "p3-m1", "place_id": "p3", "name": "Drink", "kind": "drink", "price_vnd": 70_000},
+]
+NODES = ["start", "p1", "p2", "p3"]
+
+
+def _write_data(root: Path, rain: list[int | None] | None = None) -> Path:
+    root.mkdir(parents=True, exist_ok=True)
+    (root / "places.json").write_text(json.dumps(PLACES), encoding="utf-8")
+    (root / "menu_items.json").write_text(json.dumps(MENU), encoding="utf-8")
+    matrix = [[0 if a == b else 10 for b in NODES] for a in NODES]
+    (root / "travel_time_matrix.json").write_text(
+        json.dumps({"place_ids": NODES, "minutes": matrix}), encoding="utf-8"
+    )
+    hours = rain if rain is not None else [0] * 24
+    (root / "weather.json").write_text(
+        json.dumps({"days": {"2026-12-14": {"holiday": None, "rain": hours}}}),
+        encoding="utf-8",
+    )
+    return root
+
+
+REQUEST = {
+    "id": "r01",
+    "asOf": "2026-12-14",
+    "dates": ["2026-12-14"],
+    "hours": {"from": "08:00", "to": "20:00"},
+    "startingPoint": "start",
+    "budget": {
+        "kind": "group",
+        "total": 1_000_000,
+        "members": [{"id": "m1", "cap": 200_000}, {"id": "m2"}],
+    },
+    "interests": {"m1": ["history"], "m2": ["nature"]},
+}
+
+
+def _write_requests(root: Path, requests: list[dict[str, object]]) -> Path:
+    path = root / "requests.jsonl"
+    lines = [json.dumps(r, ensure_ascii=False) for r in requests]
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return path
+
+
+def _run(tmp_path: Path, data: Path, requests: Path, out: Path) -> int:
+    args = cli._parser().parse_args(
+        ["--data", str(data), "--requests", str(requests), "--out", str(out)]
+    )
+    return __import__("asyncio").run(cli.run(args))
+
+
+def _load(root: Path, rain: list[int | None] | None = None) -> TravelData:
+    return load_data(_write_data(root, rain))
+
+
+def _stop(
+    place: str,
+    start: str,
+    end: str,
+    items: list[dict[str, object]],
+    date: str = "2026-12-14",
+) -> dict[str, object]:
+    return {"date": date, "placeId": place, "startTime": start, "endTime": end, "items": items}
+
+
+def _item(item_id: str, alias: str = "m1", quantity: int = 1) -> dict[str, object]:
+    return {"itemId": item_id, "travelerAlias": alias, "quantity": quantity}
+
+
+# ---------------------------------------------------------------- limits
+def test_shared_limits_are_the_contract_limits() -> None:
+    assert (MAX_REPAIR_ROUNDS, MAX_TOOL_CALLS, MAX_ACTIVE_EXECUTION_MS) == (2, 12, 90_000)
+
+
+# --------------------------------------------------------------- preflight
+def test_existing_output_folder_is_refused_and_left_intact(tmp_path: Path) -> None:
+    data = _write_data(tmp_path / "data")
+    requests = _write_requests(tmp_path, [REQUEST])
+    out = tmp_path / "out"
+    out.mkdir()
+    (out / "plans.jsonl").write_text("old\n", encoding="utf-8")
+
+    assert _run(tmp_path, data, requests, out) == 2
+    assert (out / "plans.jsonl").read_text(encoding="utf-8") == "old\n"
+    assert [p.name for p in out.iterdir()] == ["plans.jsonl"]
+
+
+def test_missing_weather_file_fails_before_planning(tmp_path: Path) -> None:
+    data = _write_data(tmp_path / "data")
+    (data / "weather.json").unlink()
+    requests = _write_requests(tmp_path, [REQUEST])
+    out = tmp_path / "out"
+
+    assert _run(tmp_path, data, requests, out) == 2
+    assert not out.exists()
+
+
+def test_invalid_request_line_fails_before_planning(tmp_path: Path) -> None:
+    data = _write_data(tmp_path / "data")
+    requests = _write_requests(tmp_path, [{**REQUEST, "hours": {"from": "20:00", "to": "08:00"}}])
+    out = tmp_path / "out"
+
+    assert _run(tmp_path, data, requests, out) == 2
+    assert not out.exists()
+
+
+def test_unknown_starting_point_fails_before_planning(tmp_path: Path) -> None:
+    data = _write_data(tmp_path / "data")
+    requests = _write_requests(tmp_path, [{**REQUEST, "startingPoint": "p999"}])
+    out = tmp_path / "out"
+
+    assert _run(tmp_path, data, requests, out) == 2
+    assert not out.exists()
+
+
+# ----------------------------------------------------------- file weather
+def test_outdoor_place_is_skipped_when_the_file_forecast_is_rainy(tmp_path: Path) -> None:
+    rain = [0] * 8 + [80] * 12 + [0] * 4
+    data = _load(tmp_path / "data", rain)
+    requests = _write_requests(tmp_path, [REQUEST])
+    out = tmp_path / "out"
+
+    assert _run(tmp_path, data.source_root, requests, out) == 0
+    plan = json.loads((out / "plans.jsonl").read_text(encoding="utf-8").splitlines()[0])
+    assert plan["stops"], "at least one stop is expected"
+    assert all(stop["place"] != "p2" for stop in plan["stops"])
+
+
+def test_indoor_place_is_kept_during_the_same_rainy_hours(tmp_path: Path) -> None:
+    rain = [0] * 8 + [80] * 12 + [0] * 4
+    data = _load(tmp_path / "data", rain)
+    stops = [
+        _stop("p1", "09:00", "10:00", [_item("p1-m1")]),
+    ]
+
+    assert (
+        validate_schedule(
+            data,
+            stops,
+            members=["m1", "m2"],
+            caps={"m1": 200_000},
+            group_total=1_000_000,
+            as_of="2026-12-14",
+        )
+        == []
+    )
+
+
+# ------------------------------------------------------- validator rules
+def test_rain_rule_passes_at_60_and_fails_above_and_when_missing(tmp_path: Path) -> None:
+    rain: list[int | None] = [0] * 9 + [60] + [61] + [None] * 13
+    data = _load(tmp_path / "data", rain)
+    kwargs = {"members": ["m1"], "caps": {}, "group_total": None, "as_of": "2026-12-14"}
+
+    at_60 = [_stop("p2", "09:00", "10:00", [_item("p2-m1")])]
+    assert validate_schedule(data, at_60, **kwargs) == []
+    above_60 = [_stop("p2", "10:00", "11:00", [_item("p2-m1")])]
+    violations = validate_schedule(data, above_60, **kwargs)
+    assert [v["rule"] for v in violations] == ["V5"]
+
+    missing = [_stop("p2", "11:00", "12:00", [_item("p2-m1")])]
+    violations = validate_schedule(data, missing, **kwargs)
+    assert [v["code"] for v in violations] == ["rain-risk-too-high"]
+
+
+def test_stop_inside_a_midday_break_is_outside_opening_hours(tmp_path: Path) -> None:
+    data = _load(tmp_path / "data")
+    stops = [_stop("p1", "10:30", "13:30", [_item("p1-m1")])]
+
+    violations = validate_schedule(
+        data, stops, members=["m1"], caps={}, group_total=None, as_of="2026-12-14"
+    )
+    assert [v["rule"] for v in violations] == ["V2"]
+
+
+def test_carry_over_hours_cover_the_next_morning(tmp_path: Path) -> None:
+    data = _load(tmp_path / "data")
+    stops = [_stop("p3", "00:30", "01:00", [_item("p3-m1")], date="2026-12-15")]
+
+    assert (
+        validate_schedule(
+            data, stops, members=["m1"], caps={}, group_total=None, as_of="2026-12-14"
+        )
+        == []
+    )
+
+
+def test_member_over_the_lowest_cap_is_a_v4_violation(tmp_path: Path) -> None:
+    data = _load(tmp_path / "data")
+    stops = [_stop("p3", "18:30", "19:30", [_item("p3-m1", quantity=2)])]
+
+    violations = validate_schedule(
+        data,
+        stops,
+        members=["m1", "m2"],
+        caps={"m1": 100_000, "m2": 500_000},
+        group_total=1_000_000,
+        as_of="2026-12-14",
+    )
+    assert [v["rule"] for v in violations] == ["V4"]
+
+
+def test_travel_gap_shorter_than_the_matrix_is_a_v3_violation(tmp_path: Path) -> None:
+    data = _load(tmp_path / "data")
+    stops = [
+        _stop("p1", "08:00", "09:00", [_item("p1-m1")]),
+        _stop("p3", "09:05", "10:05", [_item("p3-m1")]),
+    ]
+
+    violations = validate_schedule(
+        data, stops, members=["m1"], caps={}, group_total=None, as_of="2026-12-14"
+    )
+    assert "V3" in [v["rule"] for v in violations]
+
+
+# -------------------------------------------------------------- plan shape
+def test_parse_request_keeps_group_caps_and_member_ids() -> None:
+    request = parse_request(REQUEST, 1)
+
+    assert request.members == ["m1", "m2"]
+    assert request.caps == {"m1": 200_000}
+    assert request.group_total == 1_000_000
+
+
+@pytest.mark.parametrize("budget_kind", ["individual", "group"])
+def test_every_plan_states_costs_for_all_members(tmp_path: Path, budget_kind: str) -> None:
+    data = _write_data(tmp_path / "data")
+    request = dict(REQUEST)
+    if budget_kind == "individual":
+        request["budget"] = {"kind": "individual", "amount": 500_000}
+        request["interests"] = {"me": ["history"]}
+    requests = _write_requests(tmp_path, [request])
+    out = tmp_path / "out"
+
+    assert _run(tmp_path, data, requests, out) == 0
+    plan = json.loads((out / "plans.jsonl").read_text(encoding="utf-8").splitlines()[0])
+    expected = ["m1", "m2"] if budget_kind == "group" else ["me"]
+    assert sorted(plan["perPersonCost"]) == sorted(expected)

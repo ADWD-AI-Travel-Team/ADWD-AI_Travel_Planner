@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using AITravelPlanner.Application.Graph1;
+using AITravelPlanner.Application.Schedules;
 using Domain.Shared;
 using Microsoft.AspNetCore.Mvc;
 
@@ -19,6 +20,12 @@ public sealed class Graph1InternalController(
     IGraph1RepairReservations repairReservations,
     IConfiguration configuration) : ControllerBase
 {
+    private static readonly JsonSerializerOptions InternalRequestJsonOptions =
+        new(JsonSerializerDefaults.Web)
+        {
+            UnmappedMemberHandling =
+                System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow
+        };
     [HttpPost("repair-reservations")]
     [EndpointSummary("Reserve an idempotent Graph 1 repair round")]
     [Produces("application/json", "application/problem+json")]
@@ -319,6 +326,103 @@ public sealed class Graph1InternalController(
 
             var result = await workerClaims.ClaimGraph2Async(runId, cancellationToken);
             return result.IsSuccess ? Ok(result.Value) : MapFailure(result.Error);
+        }
+    }
+
+    [HttpPost("itinerary-drafts")]
+    [EndpointSummary("Store a Graph 2 itinerary as the run's private draft")]
+    [EndpointDescription("Creates or advances the run's private schedule revision. It never publishes the schedule.")]
+    [Produces("application/json", "application/problem+json")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    [RequestSizeLimit(262144)]
+    public async Task<IActionResult> StoreItineraryDraft(
+        Guid runId,
+        [FromServices] IGraph2DraftHandoff handoff,
+        CancellationToken cancellationToken)
+    {
+        Response.Headers.CacheControl = "no-store";
+        var authenticationFailure = AuthenticateWorker();
+        if (authenticationFailure is not null)
+            return authenticationFailure;
+        if (!TryReadCredentials(runId, out var credentials))
+            return Failure(StatusCodes.Status403Forbidden, "run-capability-invalid",
+                "The run capability or lease is missing or invalid.");
+        if (Request.Query.Count > 0 || !Request.HasJsonContentType())
+            return InvalidInternalRequest();
+
+        JsonDocument document;
+        try
+        {
+            document = await JsonDocument.ParseAsync(Request.Body, cancellationToken: cancellationToken);
+        }
+        catch (JsonException)
+        {
+            return InvalidInternalRequest();
+        }
+
+        using (document)
+        {
+            var body = document.RootElement;
+            if (body.ValueKind != JsonValueKind.Object
+                || body.EnumerateObject().Select(property => property.Name)
+                    .Distinct(StringComparer.Ordinal).Count() != body.EnumerateObject().Count()
+                || !body.TryGetProperty("schemaVersion", out var schemaVersion)
+                || !schemaVersion.TryGetInt32(out var version) || version != 1
+                || !body.TryGetProperty("status", out var status)
+                || status.ValueKind != JsonValueKind.String
+                || status.GetString() is not ("draft_ready" or "limit_reached")
+                || !body.TryGetProperty("warning", out var warning)
+                || (warning.ValueKind != JsonValueKind.Null && warning.ValueKind != JsonValueKind.String)
+                || !body.TryGetProperty("schedule", out var scheduleElement)
+                || scheduleElement.ValueKind != JsonValueKind.Object
+                || !scheduleElement.TryGetProperty("days", out var daysElement)
+                || daysElement.ValueKind != JsonValueKind.Array
+                || !body.TryGetProperty("counters", out var counters)
+                || counters.ValueKind != JsonValueKind.Object
+                || !counters.TryGetProperty("toolCalls", out var toolCalls)
+                || !toolCalls.TryGetInt64(out var toolCallsValue) || toolCallsValue < 0
+                || !counters.TryGetProperty("repairRounds", out var repairRounds)
+                || !repairRounds.TryGetInt64(out var repairRoundsValue) || repairRoundsValue < 0
+                || !counters.TryGetProperty("activeExecutionMs", out var activeMs)
+                || !activeMs.TryGetInt64(out var activeMsValue) || activeMsValue < 0)
+                return InvalidInternalRequest();
+
+            IReadOnlyList<SaveDay>? days;
+            try
+            {
+                days = JsonSerializer.Deserialize<IReadOnlyList<SaveDay>>(
+                    daysElement.GetRawText(),
+                    InternalRequestJsonOptions);
+            }
+            catch (JsonException)
+            {
+                return InvalidInternalRequest();
+            }
+
+            if (days is null || days.Count is < 1 or > 7
+                || days.Any(day => day.Stops is null || day.Stops.Count is < 1 or > 12)
+                || days.Any(day => day.Stops.Any(stop => stop.Items is null || stop.Items.Count < 1)))
+                return InvalidInternalRequest();
+
+            var outcome = await handoff.HandoffAsync(
+                runId,
+                credentials!.Capability,
+                new HandoffRequest(
+                    status.GetString()!,
+                    warning.ValueKind == JsonValueKind.String ? warning.GetString() : null,
+                    days,
+                    toolCallsValue,
+                    repairRoundsValue,
+                    activeMsValue),
+                cancellationToken);
+            return outcome.IsSuccess
+                ? Ok(new { scheduleId = outcome.ScheduleId, revision = outcome.Revision })
+                : Failure(outcome.StatusCode, outcome.Code!, outcome.Detail!);
         }
     }
 

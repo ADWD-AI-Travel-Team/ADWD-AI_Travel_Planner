@@ -22,6 +22,8 @@ using AITravelPlanner.Application.Mcp;
 using AITravelPlanner.Infrastructure.Mcp;
 using AITravelPlanner.Application.Graph1;
 using AITravelPlanner.Infrastructure.Graph1;
+using AITravelPlanner.Application.Schedules;
+using AITravelPlanner.Infrastructure.Schedules;
 using AITravelPlanner.Infrastructure.Storage;
 using Application.Abstractions.Storage;
 
@@ -74,6 +76,11 @@ public static class DependencyInjection
         services.AddScoped<IJsonAssetStore>(provider => provider.GetRequiredService<CloudinaryJsonAssetStore>());
         services.AddScoped<IJsonAssetReader>(provider => provider.GetRequiredService<CloudinaryJsonAssetStore>());
         services.AddScoped<IGraph1ItineraryDraftReader, Graph1ItineraryDraftReader>();
+        services.AddScoped<IScheduleDraftStore, ScheduleDraftStore>();
+        services.AddScoped<IScheduleSave, ScheduleSave>();
+        services.AddScoped<IGraph2DraftHandoff, Graph2DraftHandoff>();
+        services.AddScoped<IGraph2ScheduleReader>(provider =>
+            (Graph2DraftHandoff)provider.GetRequiredService<IGraph2DraftHandoff>());
         services.AddOptions<CloudinaryOptions>().BindConfiguration("Cloudinary");
         services.AddOptions<RabbitMqOptions>().BindConfiguration("RabbitMQ");
         services.AddSingleton<IEventBus, RabbitMqEventBus>();

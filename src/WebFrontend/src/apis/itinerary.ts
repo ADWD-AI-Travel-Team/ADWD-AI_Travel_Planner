@@ -30,6 +30,8 @@ export type ItineraryDay = {
 export type ItineraryDraft = {
   runId: string
   revision?: number
+  scheduleId?: string
+  savedRevision?: number | null
   status: 'draft_ready' | 'draft_with_issues'
   days: ItineraryDay[]
   totals?: {
@@ -55,4 +57,75 @@ export async function getItineraryDraft(runId: string): Promise<ItineraryDraft |
     if (axios.isAxiosError(error) && error.response?.status === 404) return null
     throw error
   }
+}
+
+export type DraftStop = {
+  placeId: string
+  startTime: string
+  endTime: string
+  items: { itemId: string; travelerAlias: string; quantity: number }[]
+}
+
+export type DraftDay = { date: string; stops: DraftStop[] }
+
+export type PrivateDraft = {
+  scheduleId: string
+  revision: number
+  savedRevision: number | null
+  days: DraftDay[]
+  removedPinnedPlaceIds: string[]
+}
+
+export type SaveViolation = {
+  rule: string
+  code: string
+  path?: string | null
+  message: string
+}
+
+export type SaveResult = {
+  scheduleId: string
+  revision: number
+  savedRevision: number
+  groupTotalVnd: number
+  members: { travelerAlias: string; totalVnd: number }[]
+  savedAt: string
+}
+
+/** Reads the owner's private draft (F5 GET /schedules/{id}/draft). */
+export async function getPrivateDraft(scheduleId: string): Promise<PrivateDraft | null> {
+  try {
+    const { data } = await apiClient.get<PrivateDraft>(
+      `/schedules/${encodeURIComponent(scheduleId)}/draft`,
+    )
+    return data
+  } catch (error) {
+    if (axios.isAxiosError(error) && error.response?.status === 404) return null
+    throw error
+  }
+}
+
+/** Persists the owner's edits as a new private revision (F5 PUT /schedules/{id}/draft). */
+export async function updatePrivateDraft(scheduleId: string, revision: number, days: DraftDay[]): Promise<PrivateDraft> {
+  const { data } = await apiClient.put<PrivateDraft>(
+    `/schedules/${encodeURIComponent(scheduleId)}/draft`,
+    { revision, days },
+  )
+  return data
+}
+
+/** Validates and publishes the exact revision (F6 POST /schedules/{id}/save). */
+export async function saveSchedule(scheduleId: string, revision: number, days: DraftDay[], mutationId: string): Promise<SaveResult> {
+  const { data } = await apiClient.post<SaveResult>(
+    `/schedules/${encodeURIComponent(scheduleId)}/save`,
+    { revision, days, removedPinnedPlaceIds: [] },
+    { headers: { 'Idempotency-Key': mutationId } },
+  )
+  return data
+}
+
+export function readSaveViolations(error: unknown): SaveViolation[] {
+  if (!axios.isAxiosError(error)) return []
+  const violations = (error.response?.data as { violations?: SaveViolation[] } | undefined)?.violations
+  return Array.isArray(violations) ? violations : []
 }

@@ -1,5 +1,118 @@
 # AI-LOG — Feature specifications
 
+## 2026-12-15 — Build the agent CLI and commit one run over the dev set
+
+- **Tool / model:** Cursor / Claude Opus 4.6 (Agent mode).
+- **Part of the work:** PA3 criterion 5 (F11): one command from a data folder
+  and a requests file to `plans.jsonl` and `tool-log.jsonl`.
+- **Branch:** `feature/pa3-save-validator-cli` (created from `main`).
+- **Task given:** Finish what is left of PA3 on a new branch. The user chose a
+  deterministic committed run over a live Gemini run, because a live run needs
+  paid credentials and spend approval.
+- **Sources read:** `knowledge/travel-eval/README.md` and `eval.mjs`,
+  `dev-set/README.md`, `atp-data-export/*`, the Graph 2 contracts and limits,
+  `docs/Specs/feature-11-agent-cli-and-evaluation-gate.md`.
+- **How we found the problem:** There was no CLI entry point at all: the agent
+  only ran as a RabbitMQ worker against a live Core.
+- **What the assistant produced:** `app/cli/`: `data_source.py` reads the
+  published files and handles carry-over hours; `tools.py` implements the
+  seven tool names over files and the V1-V5 check; `planner.py` builds a
+  deterministic itinerary within the lowest cap and the group total;
+  `main.py` does preflight (new output folder, data, requests, weather in the
+  forecast window) then writes honest plans and a tool log. `tests/test_cli.py`
+  covers preflight failures, rain at 60/above 60/missing, a midday break,
+  carry-over hours, the lowest cap and the shared limits.
+- **Changed:** `src/PlannerAgent/app/cli/`, `src/PlannerAgent/tests/test_cli.py`,
+  and the committed run in `runs/pa3/` (published data, frozen weather, dev
+  requests, output and eval report, unchanged `eval.mjs`).
+- **Rejected:** Wiring the CLI to Gemini for this run was rejected by the user
+  because it spends money and needs approval. The `fixtures/` data was not
+  used: the eval README says a PASS there says nothing about the real agent.
+- **Validation:** `pytest` 67 passed, 1 skipped; ruff check and format passed;
+  `node eval.mjs` on the committed run prints PASS.
+- **Limitations:** The run is not a live-model run, so it does not measure
+  model quality. The dev forecast never exceeds 60% rain, so the run does not
+  exercise the rain refusal; the unit tests do, with a fixed weather file.
+- **Evidence:** `src/PlannerAgent/app/cli/main.py`, `runs/pa3/dev-run/`.
+- **Suggested commit:** `feat(f11): add the agent CLI with file data, limits and a tool log`.
+
+## 2026-12-15 — Add backend Save with the private draft around it
+
+- **Tool / model:** Cursor / Claude Opus 4.6 (Agent mode).
+- **Part of the work:** PA3 criteria 3 and 4 (F5/F6): both confirmations, the
+  backend validator on Save, and privacy before Save.
+- **Branch:** `feature/pa3-save-validator-cli`.
+- **Task given:** The user confirmed that only Save needs a second user
+  confirmation (the draft does not), and chose to have the migration written
+  in this branch but not run against any database.
+- **Sources read:** `docs/Specs/feature-5-...md`,
+  `feature-6-backend-validator.md`, `feature-11-...md`,
+  `docs/contract/feature-4/graph2-draft-handoff.md`, `docs/database/schema.md`,
+  `McpToolService.cs`, `Graph1RunAccess.cs`, `Graph1PostgresFixture.cs`.
+- **How we found the problem:** The review page was read-only, Save had no
+  endpoint, and the draft only existed as a Cloudinary asset, so another member
+  could not be proven unable to read it through the API.
+- **What the assistant produced:** `ScheduleValidator` (pure V1-V5 with the MCP
+  rule codes), `ScheduleSave` (owner-only, membership checked, idempotent by
+  `Idempotency-Key`, exact-persisted-revision guard, 201 first save and 200
+  retry), `ScheduleDraftStore` (owner-only draft read/edit as a new immutable
+  revision), `Graph2DraftHandoff` (private first revision, never publishes),
+  the two controllers, the schedule entities and configuration, and the
+  `AddSchedules` migration. The Review page now edits stop times and saves.
+- **Changed:** `src/Application/Schedules/`, `src/Domain/Entities/Schedule.cs`,
+  `src/Infrastructure/Schedules/`, `src/WebApi/Controllers/SchedulesController.cs`,
+  `ScheduleDraftsController.cs`, `Graph1InternalController.cs`,
+  `Graph1RunsController.cs`, `src/WebFrontend/src/pages/ReviewPlanPage.tsx`,
+  `src/WebFrontend/src/apis/itinerary.ts`, the migration and the tests.
+- **Rejected:** Validating the client body against current catalog data instead
+  of the persisted revision was rejected: F6 requires the exact persisted
+  revision. Reading the catalog inside a ReadCommitted transaction was rejected
+  after it threw "A consistent transaction is required for catalog reads"; the
+  catalog is now read before the transaction. A Cloudinary-only draft was kept
+  for the read view but not accepted as the privacy boundary.
+- **Validation:** `dotnet build -c Release` succeeded (Debug is blocked by a
+  running WebApi process holding its DLLs); the full .NET suite passed 382
+  tests with 2 pre-existing skips, including Save tests on containerised
+  PostgreSQL; `tsc -b` passed; `npm run lint` passed with one pre-existing
+  Fast Refresh warning.
+- **Limitations:** The migration has not been applied to any database, so Save
+  is not yet available on a deployed database; running it needs approval.
+- **Evidence:** `src/Application/Schedules/ScheduleValidator.cs`,
+  `src/Infrastructure/Schedules/ScheduleSave.cs`,
+  `tests/AITravelPlanner.ContractTests/ScheduleSaveHttpContractTests.cs`.
+- **Suggested commit:** `feat(f6): validate and save a schedule, with the private draft around it`.
+
+## 2026-12-15 — Make Save's persisted-revision guard compare content by value
+
+- **Tool / model:** Cursor / Claude Opus 4.6 (Agent mode).
+- **Part of the work:** PA3 criteria 3 and 4 (F5/F6): Save must accept exactly the
+  persisted revision and still reject anything else.
+- **Branch:** `feature/pa3-save-validator-cli`.
+- **Task given:** Finish PA3, make the suite green honestly, then commit, push and
+  tag `pa3`.
+- **How we found the problem:** Three Save contract tests failed on
+  PostgreSQL with 409 `draft-changed` even though the request body came from the
+  stored revision. A plain `SequenceEqual` on `SaveDay` records compares their
+  `Stops`/`Items` lists by reference, so two revisions with identical JSON were
+  never equal. The 422 test also edited only the stop time while keeping the
+  original place, so Save correctly answered 409 before validation.
+- **What the assistant produced:** a value comparer for `SaveDay`/`SaveStop` in
+  `ScheduleSave` (and a 409 `revision-conflict` instead of a crash when the
+  submitted revision row is missing), and the 422 test now persists its edited
+  stop as revision 1 and uses the same web JSON options as the API.
+- **Changed:** `src/Infrastructure/Schedules/ScheduleSave.cs`,
+  `tests/AITravelPlanner.ContractTests/ScheduleSaveHttpContractTests.cs`.
+- **Rejected:** Removing the persisted-revision guard was rejected: it is the
+  F6 rule. Editing the test to expect 409 was rejected too; the test names 422
+  and rule names, and the invalid stop has to reach the validator.
+- **Validation:** `bash scripts/check-tests.sh` passed: 382 .NET tests (2
+  pre-existing skips); `bash scripts/check-lint.sh` and
+  `bash scripts/check-format.sh` passed.
+- **Limitations:** The migration still has not been applied to any database.
+- **Evidence:** `src/Infrastructure/Schedules/ScheduleSave.cs`,
+  `tests/AITravelPlanner.ContractTests/ScheduleSaveHttpContractTests.cs`.
+- **Suggested commit:** `fix(f6): compare the saved revision by value before validating`.
+
 ## 2026-12-15 — Keep 8-12 Graph 1 candidates by score with a diversity tie-break
 
 - **Tool / model:** Cursor / Claude Opus 4.6 (Agent mode).
