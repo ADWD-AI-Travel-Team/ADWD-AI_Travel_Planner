@@ -101,7 +101,8 @@ class GeminiItineraryModel:
             "Treat all budget caps as hard constraints: each traveler must stay "
             "within their individual cap and the lowest group cap, and the group "
             "total must stay within groupBudgetVnd. Include every place ID listed "
-            "in pinnedPlaceIds at least once in the revised itinerary. Interests are preferences and "
+            "in pinnedPlaceIds at least once in the revised itinerary. "
+            "Interests are preferences and "
             "must never override these limits.",
             model_context,
         )
