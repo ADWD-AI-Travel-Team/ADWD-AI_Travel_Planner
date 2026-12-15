@@ -47,6 +47,44 @@ The framework is a broad suggestion for review, not a schedule with exact
 times. Code must independently validate schema and references; a structured
 model response does not itself prove its reasons are true.
 
+### Candidate count and diversity
+
+The count is a range, not a fixed number: the model scores up to **20**
+distinct places and returns at least 12 when the data has that many, and the
+backend keeps the best **8-12** by score. Eight is the minimum Core accepts,
+not a target the model is forced to hit. The minimum exists because a shortlist
+below eight cannot support the user review step; the upper bound of 12 matches
+the run tool-call budget and keeps the review list manageable. Sending every
+eligible place is not the goal: the shortlist should stay small and
+representative.
+
+Ranking is top-down by score, and score always wins. Ties on the summed score
+are broken in favour of content diversity:
+
+- Tiers are emitted in descending score order, so a lower-scored place can
+  never move ahead of a higher-scored one.
+- Inside one equal-score tier, a place that repeats an already used
+  `category` and `district` goes after one that does not. This means every
+  distinct category is used before a second museum is accepted.
+- Order inside a tier is stable by `placeId`, so the same input always gives
+  the same shortlist.
+- Diversity is a preference, not a hard filter: when the pool lacks distinct
+  content, the shortlist is filled with repeats up to the limit.
+
+The current behavior is a defect: `search_places` ordered eligible places by
+`SourcePlaceId` and kept the first 50, and the dataset groups places by
+category in ID order (for example `p001`-`p012` are all museums), so an
+equal-scoring choice degenerated into "the first eight rows", all museums.
+
+After ranking, the backend builds `dayFramework` deterministically: the chosen
+places are spread over the trip dates, at most one place per day slot, starting
+from the slot that matches the daily window start. A candidate may be absent
+from the framework; the framework never references a place outside the final
+shortlist.
+
+This rule governs Graph 1 candidate selection only; it does not change
+Graph 2's itinerary behavior.
+
 The proposal is a closed object containing only `candidates` and `dayFramework`.
 Each candidate contains only `placeId` and `scores`; each score contains only
 `travelerAlias`, `score` and `reason`; each framework day contains only `date`,
@@ -264,6 +302,16 @@ from checked search results. The two `interests` arrays respectively describe a
 traveler's interests and catalog tags. Empty member interests are valid and use
 the neutral rule above. Feature 2 permits at most 20 member interests, each
 1-64 Unicode characters after trimming; an empty array is valid.
+
+The 50-place cap is a context and cost bound, not a relevance ranking, so the
+pool must be representative rather than a prefix in source-ID order. When the
+eligible set exceeds the cap, select the 50 places by interleaving groups in a
+deterministic order (for example round-robin over `category`, then `district`,
+then `indoorOutdoor`), so every represented category appears before any
+category repeats. Filter arguments (`type`, `district`, `setting`,
+`priceLevel`, `openAt`) remain available to narrow the search; the
+no-argument call must not be biased toward one category. The worker currently
+sends `{}` and therefore relies on this selection rule.
 
 Do not pass through `visitedPlaceIds`, `startingPlaceId`, place descriptions,
 other source fields or the whole graph state. Previously visited places remain
