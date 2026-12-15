@@ -165,7 +165,7 @@ public sealed class McpToolService(
 
         ValidatePublishedFilters(request, publicPlaces);
 
-        var items = publicPlaces
+        var filtered = publicPlaces
             .Where(place => PlacePlanningEligibility.GetEligibility(place).Eligible)
             .Where(place =>
                 (request.Type is null || place.Category == request.Type)
@@ -174,9 +174,9 @@ public sealed class McpToolService(
                 && (request.PriceLevel is null || place.PriceLevel == request.PriceLevel)
                 && (openAt is null || PlacePlanningEligibility.IsOpenAt(place, openAt.Value)))
             .OrderBy(place => place.SourcePlaceId, StringComparer.Ordinal)
-            .Take(50)
             .ToArray();
 
+        var items = RepresentativePlaces.Select(filtered, 50).ToArray();
         var result = new McpPlaceSearchResult(items.Select(ToPlaceSummary).ToArray());
         await PersistCandidatePoolAsync(
             runId,

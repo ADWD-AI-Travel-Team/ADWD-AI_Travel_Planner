@@ -14,6 +14,7 @@ from app.agent.graph1_runtime import (
     Lease,
     build_candidate_graph,
     execute_command,
+    proposal_schema,
 )
 from app.config import Settings
 
@@ -332,3 +333,19 @@ async def test_tool_selection_rejects_unavailable_choice() -> None:
 
     with pytest.raises(GraphFailure, match="provider-unavailable"):
         await model.select_tool({}, ["get_profile", "search_places"])
+
+
+def test_proposal_schema_accepts_between_eight_and_twelve_candidates() -> None:
+    planning_data = json.dumps(
+        {
+            "trip": {"dates": ["2026-12-20"]},
+            "members": [{"travelerAlias": "traveler-1", "interests": ["history"]}],
+            "places": [{"placeId": "p001"}],
+        }
+    )
+
+    schema = proposal_schema(planning_data)
+
+    candidates = schema["properties"]["candidates"]
+    assert candidates["minItems"] == 8
+    assert candidates["maxItems"] == 12
