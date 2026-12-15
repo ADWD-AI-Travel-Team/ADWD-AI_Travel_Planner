@@ -4,9 +4,16 @@ Class 23KTPM1 · AI Travel Planner · PA#3 submission notes.
 
 ## 1. Deployment
 
-The public deployment of the WebApi and the WebFrontend is described in
-[README.md](README.md). It is not re-verified here: this document does not
-claim that the deployment answered when it was written.
+- WebApi: <https://ai-travel-planner-api-bc2w.onrender.com> (`GET /health`
+  answered 200 "Healthy" on 2026-12-15).
+- WebFrontend: <https://ai-travel-planner-web-lkul.onrender.com> (the origin
+  the API allows, from `src/WebApi/appsettings.json`).
+
+The deployment serves `main`, not this PA3 branch: on 2026-12-15
+`GET /schedules/{id}/draft` returned 404 there, so the Save and draft
+endpoints are not yet deployed. The migration has not been applied to the
+deployed database either. Everything else in this document was checked in
+tests on a containerised PostgreSQL, not on the deployment.
 
 Test accounts for one group, with no real data:
 
@@ -94,7 +101,8 @@ the entries for this work.
 
 ## What is not done
 
-- The deployment was not re-checked for this document.
+- The PA3 branch is not merged into `main`, so the deployment does not serve
+  the Save and draft endpoints yet (checked 2026-12-15).
 - The committed run is not a live-model run.
 - Group invitation by link and cap editing on the deployment were not
   re-verified here.
