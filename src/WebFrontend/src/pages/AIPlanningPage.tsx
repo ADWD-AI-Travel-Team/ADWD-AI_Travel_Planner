@@ -15,6 +15,7 @@ import {
   createGraph1Run,
   getGraph1RunHistory,
   getGraph1Run,
+  runFailureExplanation,
   type Graph1Request,
   type Graph1RunHistoryItem,
   type Graph1Run,
@@ -347,6 +348,9 @@ function RunHistory({
                         <span className={`g1-tag ${item.status === 'failed' ? 'g1-tag-error' : item.status === 'candidates_confirmed' ? 'g1-tag-success' : 'g1-tag-warning'}`}>
                           {runStatusLabel(item.status)}
                         </span>
+                        {item.status === 'failed' && item.failureCode && (
+                          <small className="g1-history-failure">{item.failureCode}</small>
+                        )}
                         <time dateTime={item.startedAt}>{new Date(item.startedAt).toLocaleString()}</time>
                       </div>
                       <span className="g1-history-open" aria-hidden="true">Open →</span>
@@ -408,10 +412,12 @@ function RunPanel({ runId }: { runId: string }) {
     )
   }
   if (run.status === 'failed') {
+    const code = run.error?.code
     return (
       <div className="g1-panel g1-state" role="alert">
         <h2>Candidate discovery did not complete</h2>
-        <p>Error: {run.error?.code ?? 'Unknown failure'}</p>
+        <p>{runFailureExplanation(code)}</p>
+        {code && <p className="g1-muted g1-mono">{code}</p>}
         <Link className="g1-primary" to="/plan">Start a new request</Link>
       </div>
     )
