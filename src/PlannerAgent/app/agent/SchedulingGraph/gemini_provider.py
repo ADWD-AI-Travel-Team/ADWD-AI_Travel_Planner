@@ -177,8 +177,7 @@ def _gemini_itinerary_schema() -> dict[str, object]:
             definitions = normalized.get(definition_key)
             if isinstance(definitions, dict):
                 normalized[definition_key] = {
-                    name: normalize_schema(definition)
-                    for name, definition in definitions.items()
+                    name: normalize_schema(definition) for name, definition in definitions.items()
                 }
         items = normalized.get("items")
         if isinstance(items, dict):

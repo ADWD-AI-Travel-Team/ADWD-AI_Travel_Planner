@@ -68,7 +68,7 @@ def create_itinerary_nodes(dependencies: GraphDependencies) -> dict[str, Node]:
                 "Budget caps are mandatory. Interests and preferences must never "
                 "override an individual cap, the lowest group cap, or the group budget.",
                 "Every place ID in pinnedPlaceIds must appear at least once in the itinerary. "
-                "Do not omit a pinned place when creating or revising the schedule."
+                "Do not omit a pinned place when creating or revising the schedule.",
             ],
         }
         if revision:

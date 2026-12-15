@@ -115,9 +115,7 @@ class CloudinaryJsonClient:
                 api_secret=self._api_secret,
             )
         except Exception as error:
-            raise RuntimeError(
-                f"Cloudinary JSON upload failed ({type(error).__name__})"
-            ) from error
+            raise RuntimeError(f"Cloudinary JSON upload failed ({type(error).__name__})") from error
 
         if not isinstance(result, dict) or result.get("public_id") != public_id:
             raise RuntimeError("Cloudinary did not confirm the requested JSON asset upload")
