@@ -16,5 +16,9 @@ public interface IGraph1WorkerClaims
         Guid commandId,
         CancellationToken cancellationToken);
 
+    Task<Result<Graph1WorkerClaim>> ClaimGraph2Async(
+        Guid runId,
+        CancellationToken cancellationToken);
+
     Task<Result<DateTimeOffset>> RenewAsync(Graph1McpCredentials credentials, CancellationToken cancellationToken);
 }

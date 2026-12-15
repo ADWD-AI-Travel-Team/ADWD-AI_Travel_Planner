@@ -5,7 +5,9 @@ from __future__ import annotations
 import json
 
 from google import genai
+from google.genai import errors as genai_errors
 from google.genai import types
+from pydantic import ValidationError
 
 from app.config import Settings
 
@@ -45,7 +47,8 @@ class GeminiItineraryModel:
             "Return only a JSON object matching the required itinerary schema. "
             "Treat all budget caps as hard constraints: each traveler must stay "
             "within their individual cap and the lowest group cap, and the group "
-            "total must stay within groupBudgetVnd. Interests are preferences and "
+            "total must stay within groupBudgetVnd. Include every place ID listed "
+            "in pinnedPlaceIds at least once in the itinerary. Interests are preferences and "
             "must never override these limits.",
             model_context,
         )
@@ -97,7 +100,8 @@ class GeminiItineraryModel:
             "Return only a JSON object matching the required itinerary schema. "
             "Treat all budget caps as hard constraints: each traveler must stay "
             "within their individual cap and the lowest group cap, and the group "
-            "total must stay within groupBudgetVnd. Interests are preferences and "
+            "total must stay within groupBudgetVnd. Include every place ID listed "
+            "in pinnedPlaceIds at least once in the revised itinerary. Interests are preferences and "
             "must never override these limits.",
             model_context,
         )
@@ -114,9 +118,26 @@ class GeminiItineraryModel:
                 config=types.GenerateContentConfig(
                     system_instruction=instruction,
                     response_mime_type="application/json",
-                    response_schema=ItinerarySchedule,
+                    response_schema=_gemini_itinerary_schema(),
                 ),
             )
+        except ValidationError as error:
+            details = error.errors(include_input=False, include_context=False)
+            summary = "; ".join(
+                f"{'.'.join(str(part) for part in item.get('loc', ())) or 'response'}: "
+                f"{item.get('type', 'validation_error')} ({item.get('msg', 'invalid value')})"
+                for item in details[:4]
+            )
+            raise ModelInvocationError(
+                "Gemini itinerary generation response validation failed"
+                + (f" ({summary[:240]})" if summary else "")
+            ) from error
+        except genai_errors.APIError as error:
+            message = " ".join(str(error.message).split())[:240]
+            detail = f": {message}" if message else ""
+            raise ModelInvocationError(
+                f"Gemini itinerary generation failed (HTTP {error.code}{detail})"
+            ) from error
         except Exception as error:
             raise ModelInvocationError(
                 f"Gemini itinerary generation failed ({type(error).__name__})"
@@ -131,3 +152,36 @@ class GeminiItineraryModel:
         if not isinstance(output, dict):
             raise ModelInvocationError("Gemini itinerary output must be a JSON object")
         return output
+
+
+def _gemini_itinerary_schema() -> dict[str, object]:
+    supported_keys = {
+        "$defs",
+        "$id",
+        "$ref",
+        "$anchor",
+        "type",
+        "title",
+        "description",
+        "items",
+        "properties",
+        "required",
+    }
+
+    def normalize_schema(node: object) -> dict[str, object]:
+        if not isinstance(node, dict):
+            return {}
+        normalized = {key: value for key, value in node.items() if key in supported_keys}
+        for definition_key in ("$defs", "properties"):
+            definitions = normalized.get(definition_key)
+            if isinstance(definitions, dict):
+                normalized[definition_key] = {
+                    name: normalize_schema(definition)
+                    for name, definition in definitions.items()
+                }
+        items = normalized.get("items")
+        if isinstance(items, dict):
+            normalized["items"] = normalize_schema(items)
+        return normalized
+
+    return normalize_schema(ItinerarySchedule.model_json_schema(by_alias=True))

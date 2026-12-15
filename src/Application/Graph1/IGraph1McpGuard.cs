@@ -2,7 +2,12 @@ using Domain.Shared;
 
 namespace AITravelPlanner.Application.Graph1;
 
-public sealed record Graph1McpCredentials(Guid RunId, Guid LeaseId, long FencingToken, string Capability);
+public sealed record Graph1McpCredentials(
+    Guid RunId,
+    Guid LeaseId,
+    long FencingToken,
+    string Capability,
+    string WorkerStage = "graph1");
 
 public interface IGraph1McpGuard : IAsyncDisposable
 {

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+import logging
 from collections.abc import Mapping
 from urllib.parse import urlsplit
 from uuid import UUID
@@ -28,6 +30,7 @@ _MCP_TOOL_NAMES = frozenset(
     }
 )
 _LOCAL_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
+logger = logging.getLogger(__name__)
 
 
 class HttpPlanningToolClient(PlanningToolClient):
@@ -45,7 +48,14 @@ class HttpPlanningToolClient(PlanningToolClient):
             raise ToolExecutionError("MCP_SECRET_KEY is required")
         endpoint = _mcp_endpoint(base_url, environment)
         self._endpoint = endpoint
+        self._base_url = base_url.rstrip("/")
         self._secret_key = secret_key
+        self._run_id: str | None = None
+        self._lease_id: str | None = None
+        self._fencing_token: str | None = None
+        self._capability: str | None = None
+        self._heartbeat_task: asyncio.Task[None] | None = None
+        self._heartbeat_error: ToolExecutionError | None = None
         self._http_client = (
             http_client
             if http_client is not None
@@ -93,14 +103,28 @@ class HttpPlanningToolClient(PlanningToolClient):
             "toolName": tool_name,
             "arguments": arguments,
         }
+        if self._heartbeat_error is not None:
+            raise self._heartbeat_error
+        headers = {
+            "Accept": "application/json",
+            "X-MCP-Secret-Key": self._secret_key,
+        }
+        if self._run_id is not None:
+            if run_id != self._run_id:
+                raise ToolExecutionError("MCP lease is bound to a different run")
+            headers.update(
+                {
+                    "X-Worker-Stage": "graph2",
+                    "X-Run-Capability": self._capability or "",
+                    "X-Lease-Id": self._lease_id or "",
+                    "X-Fencing-Token": self._fencing_token or "",
+                }
+            )
         try:
             response = await self._http_client.post(
                 self._endpoint,
                 json=request_body,
-                headers={
-                    "Accept": "application/json",
-                    "X-MCP-Secret-Key": self._secret_key,
-                },
+                headers=headers,
                 follow_redirects=False,
             )
         except httpx.HTTPError as error:
@@ -124,7 +148,75 @@ class HttpPlanningToolClient(PlanningToolClient):
             raise ToolExecutionError("MCP endpoint returned an invalid response envelope")
         return dict(result)
 
+    async def claim_graph2(self, run_id: str) -> None:
+        _validate_run_id(run_id)
+        if self._run_id is not None:
+            raise ToolExecutionError("A Graph 2 lease has already been claimed")
+        url = f"{self._base_url}/internal/agent/runs/{run_id}/graph2-claims"
+        try:
+            response = await self._http_client.post(
+                url,
+                json={},
+                headers={
+                    "Accept": "application/json",
+                    "X-MCP-Secret-Key": self._secret_key,
+                },
+                follow_redirects=False,
+            )
+        except httpx.HTTPError as error:
+            raise ToolExecutionError(
+                f"Graph 2 claim request failed ({type(error).__name__})"
+            ) from error
+        if response.status_code != 200:
+            raise _problem_error(response)
+        try:
+            claim = response.json()
+            lease_id = str(UUID(claim["leaseId"]))
+            fence = str(claim["fencingToken"])
+            capability = claim["capability"]
+            if not isinstance(capability, str) or not capability.strip() or int(fence) < 1:
+                raise ValueError("invalid claim")
+        except (KeyError, TypeError, ValueError) as error:
+            raise ToolExecutionError("Core returned an invalid Graph 2 lease") from error
+        self._run_id = run_id
+        self._lease_id = lease_id
+        self._fencing_token = fence
+        self._capability = capability
+        self._heartbeat_task = asyncio.create_task(self._renew_lease())
+
+    async def _renew_lease(self) -> None:
+        assert self._run_id is not None
+        url = f"{self._base_url}/internal/agent/runs/{self._run_id}/lease-renewals"
+        headers = {
+            "Accept": "application/json",
+            "X-MCP-Secret-Key": self._secret_key,
+            "X-Worker-Stage": "graph2",
+            "X-Run-Capability": self._capability or "",
+            "X-Lease-Id": self._lease_id or "",
+            "X-Fencing-Token": self._fencing_token or "",
+        }
+        try:
+            while True:
+                await asyncio.sleep(10)
+                response = await self._http_client.post(
+                    url, json={}, headers=headers, follow_redirects=False
+                )
+                if response.status_code != 200:
+                    raise _problem_error(response)
+        except asyncio.CancelledError:
+            raise
+        except (httpx.HTTPError, ToolExecutionError) as error:
+            self._heartbeat_error = (
+                error
+                if isinstance(error, ToolExecutionError)
+                else ToolExecutionError(f"Graph 2 lease renewal failed ({type(error).__name__})")
+            )
+            logger.warning("Graph 2 worker lease renewal failed.")
+
     async def aclose(self) -> None:
+        if self._heartbeat_task is not None:
+            self._heartbeat_task.cancel()
+            await asyncio.gather(self._heartbeat_task, return_exceptions=True)
         if self._owns_http_client:
             await self._http_client.aclose()
 

@@ -84,10 +84,10 @@ export function ReviewPlanPage() {
 
         <section className="g1-summary-strip" aria-label="Plan summary">
           <div><span className="g1-mini-label">Run</span><p className="g1-mono">{runId}</p></div>
-          <div><span className="g1-mini-label">Status</span><p>{run?.status ?? 'Loading…'}</p></div>
+          <div><span className="g1-mini-label">Status</span><p>{draft?.status === 'draft_with_issues' ? 'Draft ready · validation issues' : draft?.status ?? run?.status ?? 'Loading…'}</p></div>
           <div><span className="g1-mini-label">Days</span><p>{draft?.days.length ?? '–'}</p></div>
           <div><span className="g1-mini-label">Stops</span><p>{draft ? totalStops : '–'}</p></div>
-          <div><span className="g1-mini-label">Revision</span><p className="g1-mono">{draft ? `rev-${draft.revision}` : '–'}</p></div>
+          <div><span className="g1-mini-label">Revision</span><p className="g1-mono">{draft?.revision ? `rev-${draft.revision}` : '–'}</p></div>
         </section>
 
         {error
@@ -100,7 +100,7 @@ export function ReviewPlanPage() {
                   <div className="g1-panel-heading">
                     <div>
                       <h2>Itinerary</h2>
-                      <p className="g1-muted">{draft.status === 'draft' ? 'Generated draft, pending final validation.' : draft.status === 'validated' ? 'Validated against hours, travel gaps and budgets.' : 'Saved plan.'}</p>
+                      <p className="g1-muted">Generated itinerary from your confirmed places.</p>
                     </div>
                     {draft.validation && (
                       draft.validation.valid
@@ -118,10 +118,12 @@ export function ReviewPlanPage() {
                 <aside className="g1-sidebar">
                   <section className="g1-panel">
                     <div className="g1-panel-heading"><h2>Spending &amp; budget</h2><span className="g1-mini-label">Server-computed</span></div>
-                    <div className="g1-spend-row"><span>Per person</span><strong className="g1-mono">{draft.totals ? vnd(draft.totals.perPersonVnd) : '–'}</strong></div>
                     <div className="g1-spend-row"><span>Group total</span><strong className="g1-mono">{draft.totals ? vnd(draft.totals.groupTotalVnd) : '–'}</strong></div>
                     <div className="g1-spend-row"><span>Group budget</span><span className="g1-mono">{draft.totals?.groupBudgetVnd !== undefined ? vnd(draft.totals.groupBudgetVnd) : '–'}</span></div>
                     <div className="g1-spend-row"><span>Lowest cap</span><span className="g1-mono">{draft.totals?.lowestCapVnd !== undefined ? vnd(draft.totals.lowestCapVnd) : '–'}</span></div>
+                    {draft.totals?.members.map((member) => (
+                      <div className="g1-spend-row" key={member.travelerAlias}><span>{member.travelerAlias}</span><span className="g1-mono">{vnd(member.totalVnd)}</span></div>
+                    ))}
                     <p className="g1-help">Costs come from catalog prices. The planner never estimates prices.</p>
                   </section>
 
@@ -147,8 +149,8 @@ export function ReviewPlanPage() {
                   </section>
 
                   <section className="g1-panel">
-                    <div className="g1-panel-heading"><h2>Next steps</h2></div>
-                    <p className="g1-help">Saving and sharing this plan with your group is handled by the server once the draft is validated. This page is read-only.</p>
+                    <div className="g1-panel-heading"><h2>Read-only draft</h2></div>
+                    <p className="g1-help">This page displays the generated itinerary. Editing and saving are not available here.</p>
                     <Link className="g1-secondary" to={`/plan/${encodeURIComponent(runId)}`}>Back to candidate review</Link>
                   </section>
                 </aside>
@@ -205,7 +207,11 @@ function StopItem({ stop }: { stop: ItineraryStop }) {
           {stop.pinned && <span className="g1-tag g1-tag-pin">Pinned</span>}
         </div>
         {(stop.category || stop.district) && <p className="g1-meta">{[stop.category, stop.district].filter(Boolean).join(' · ')}</p>}
-        {stop.itemName && <p className="g1-meta">{stop.itemName}</p>}
+        {stop.items.map((item) => (
+          <p className="g1-meta" key={`${item.itemId}-${item.travelerAlias}`}>
+            {item.name} × {item.quantity} · {item.travelerAlias} · {vnd(item.totalPriceVnd)}
+          </p>
+        ))}
       </div>
       <span className="g1-stop-cost g1-mono">{stop.costVnd === 0 ? 'Free' : vnd(stop.costVnd)}</span>
     </li>

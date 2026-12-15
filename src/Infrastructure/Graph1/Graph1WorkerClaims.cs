@@ -77,6 +77,62 @@ public sealed class Graph1WorkerClaims(AppDbContext dbContext, IGraph1McpGuard g
         }
     }
 
+    public async Task<Result<Graph1WorkerClaim>> ClaimGraph2Async(
+        Guid runId,
+        CancellationToken cancellationToken)
+    {
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(
+            IsolationLevel.RepeatableRead, cancellationToken);
+        var runs = await dbContext.AgentRuns
+            .FromSqlInterpolated($"SELECT * FROM agent_runs WHERE run_id = {runId} FOR UPDATE")
+            .ToArrayAsync(cancellationToken);
+        var run = runs.SingleOrDefault();
+        if (run is null || run.Status != "candidates_confirmed" || run.ConfirmedSelection is null)
+            return Result.Failure<Graph1WorkerClaim>(NotClaimable);
+
+        var now = await dbContext.Database
+            .SqlQueryRaw<DateTimeOffset>("SELECT clock_timestamp() AS \"Value\"")
+            .SingleAsync(cancellationToken);
+        if (run.WorkerLeaseId is not null && run.WorkerLeaseExpiresAt > now)
+            return Result.Failure<Graph1WorkerClaim>(NotClaimable);
+
+        var session = await dbContext.PlanningSessions.AsNoTracking()
+            .Include(item => item.Members)
+            .SingleAsync(item => item.PlanningSessionId == run.PlanningSessionId, cancellationToken);
+        var owners = await dbContext.Users
+            .FromSqlInterpolated($"""SELECT * FROM "AspNetUsers" WHERE id = {session.OwnerAccountId} FOR SHARE""")
+            .AsNoTracking().ToArrayAsync(cancellationToken);
+        if (owners.SingleOrDefault()?.Status != "active"
+            || !await Graph1GroupLock.AcquireAsync(dbContext, session.GroupId, cancellationToken))
+        {
+            return Result.Failure<Graph1WorkerClaim>(MembershipRequired);
+        }
+
+        var currentMembers = await dbContext.GroupMemberships.AsNoTracking()
+            .Where(item => item.GroupId == session.GroupId)
+            .Select(item => item.AccountId)
+            .ToArrayAsync(cancellationToken);
+        if (!currentMembers.Contains(session.OwnerAccountId))
+            return Result.Failure<Graph1WorkerClaim>(MembershipRequired);
+        if (!currentMembers.ToHashSet().SetEquals(session.Members.Select(item => item.AccountId)))
+            return Result.Failure<Graph1WorkerClaim>(ContextChanged);
+
+        var capability = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))
+            .TrimEnd('=').Replace('+', '-').Replace('/', '_');
+        run.WorkerLeaseId = Guid.NewGuid();
+        run.WorkerStartedAt = now;
+        run.WorkerFencingToken = checked(run.WorkerFencingToken + 1);
+        run.WorkerCapabilityHash = SHA256.HashData(Encoding.UTF8.GetBytes(capability));
+        run.WorkerLeaseExpiresAt = now.AddSeconds(30);
+        await dbContext.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return Result.Success(new Graph1WorkerClaim(
+            run.WorkerLeaseId.Value,
+            run.WorkerFencingToken.ToString(CultureInfo.InvariantCulture),
+            run.WorkerLeaseExpiresAt.Value,
+            capability));
+    }
+
     private async Task<Result<Graph1WorkerClaim>> ClaimOnceAsync(
         Guid runId,
         Guid commandId,

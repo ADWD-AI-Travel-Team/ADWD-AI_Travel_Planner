@@ -87,6 +87,12 @@ public sealed class Graph1RunAccess(AppDbContext dbContext) : IGraph1RunAccess
 
             run.ConfirmedSelection = input.Clone();
             run.Status = "candidates_confirmed";
+            // Confirmation ends Graph 1 authority. Graph 2 claims a fresh lease
+            // after consuming the outbox event.
+            run.WorkerLeaseId = null;
+            run.WorkerStartedAt = null;
+            run.WorkerLeaseExpiresAt = null;
+            run.WorkerCapabilityHash = null;
             var placesConfirmed = new PlacesConfirmedIntegrationEvent(runId);
             dbContext.OutboxMessages.Add(new OutboxMessage
             {

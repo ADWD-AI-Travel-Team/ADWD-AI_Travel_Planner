@@ -75,7 +75,15 @@ public sealed class McpToolsController(
                 return InvalidToolRequest("A canonical runId is required.");
             }
 
-            var credentials = new Graph1McpCredentials(runId, leaseId, fence, capability[0]!);
+            var workerStage = "graph1";
+            if (Request.Headers.TryGetValue("X-Worker-Stage", out var stageHeader))
+            {
+                if (stageHeader.Count != 1 || stageHeader[0] is not ("graph1" or "graph2"))
+                    return HandleMcpFailure(Result.Failure(CreateError(
+                        "unauthenticated", "A valid worker stage is required.")));
+                workerStage = stageHeader[0]!;
+            }
+            var credentials = new Graph1McpCredentials(runId, leaseId, fence, capability[0]!, workerStage);
             var attempt = await guard.ReserveAsync(credentials, cancellationToken);
             if (!attempt.IsSuccess)
                 return HandleMcpFailure(attempt);

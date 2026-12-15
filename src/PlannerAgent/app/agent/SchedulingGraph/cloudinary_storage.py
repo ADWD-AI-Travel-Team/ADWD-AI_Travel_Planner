@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+import asyncio
+import io
+import json
 import re
 import time
 from collections.abc import Mapping
 
+import cloudinary.uploader
 import cloudinary.utils
 import httpx
 from pydantic import SecretStr
@@ -21,7 +25,9 @@ from .contracts import (
 )
 
 _RUN_ID_PATTERN = re.compile(r"[A-Za-z0-9_-]{1,128}\Z")
-_CONFIRMED_REFERENCE_PATTERN = re.compile(r"cloudinary://([A-Za-z0-9_-]{1,128}_confirmed_places)\Z")
+_CONFIRMED_REFERENCE_PATTERN = re.compile(
+    r"cloudinary://([A-Za-z0-9_-]{1,128}_confirmed_places\.json)\Z"
+)
 
 
 class CloudinaryJsonClient:
@@ -85,6 +91,37 @@ class CloudinaryJsonClient:
             raise ContextLoadError("Cloudinary JSON asset must contain a JSON object")
         return dict(payload)
 
+    async def upload_json(self, public_id: str, payload: JsonObject) -> None:
+        if not public_id.endswith(".json") or not re.fullmatch(
+            r"[A-Za-z0-9_-]{1,128}\.json", public_id
+        ):
+            raise ValueError("Cloudinary JSON public ID must be a safe .json name")
+
+        content = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        file = io.BytesIO(content)
+
+        try:
+            result = await asyncio.to_thread(
+                cloudinary.uploader.upload,
+                file,
+                resource_type="raw",
+                public_id=public_id,
+                type=self._delivery_type,
+                overwrite=True,
+                invalidate=True,
+                filename_override=public_id,
+                cloud_name=self._cloud_name,
+                api_key=self._api_key,
+                api_secret=self._api_secret,
+            )
+        except Exception as error:
+            raise RuntimeError(
+                f"Cloudinary JSON upload failed ({type(error).__name__})"
+            ) from error
+
+        if not isinstance(result, dict) or result.get("public_id") != public_id:
+            raise RuntimeError("Cloudinary did not confirm the requested JSON asset upload")
+
 
 class CloudinaryRunContextLoader(RunContextLoader):
     def __init__(self, storage: CloudinaryJsonClient) -> None:
@@ -124,7 +161,7 @@ class CloudinaryRunContextLoader(RunContextLoader):
             raise ContextLoadError("Group context contains invalid member caps")
 
         return RunContext(
-            confirmed_context_ref=f"cloudinary://{run_id}_confirmed_places",
+            confirmed_context_ref=f"cloudinary://{run_id}_confirmed_places.json",
             trip_request=trip_request,
             traveler_aliases=traveler_aliases,
             traveler_interests=traveler_interests,
