@@ -136,21 +136,25 @@ public sealed class ScheduleSave(
                 409, "revision-conflict", "The schedule changed. Reload it before saving.",
                 currentRevision: schedule.CurrentRevision);
 
+        if (request.Days.Count is < 1 or > 7
+            || request.Days.Any(day => day.Stops.Count is < 1 or > 12))
+            return SaveOutcome.Failure(422, "schedule-too-large", "The schedule exceeds the structural limits.");
+
         var persisted = await dbContext.ScheduleRevisions.AsNoTracking()
-            .SingleAsync(item => item.ScheduleId == scheduleId && item.Revision == request.Revision,
+            .SingleOrDefaultAsync(item => item.ScheduleId == scheduleId && item.Revision == request.Revision,
                 cancellationToken);
+        if (persisted is null)
+            return SaveOutcome.Failure(
+                409, "revision-conflict", "The schedule changed. Reload it before saving.",
+                currentRevision: schedule.CurrentRevision);
         var persistedDays = JsonSerializer.Deserialize<IReadOnlyList<SaveDay>>(
             persisted.Days, RequestJsonOptions) ?? [];
-        if (!persistedDays.SequenceEqual(request.Days))
+        if (!persistedDays.SequenceEqual(request.Days, DaysJsonComparer.Instance))
             return SaveOutcome.Failure(
                 409,
                 "draft-changed",
                 "The submitted schedule is not the persisted revision. Save your edits to the draft first.",
                 currentRevision: schedule.CurrentRevision);
-
-        if (request.Days.Count is < 1 or > 7
-            || request.Days.Any(day => day.Stops.Count is < 1 or > 12))
-            return SaveOutcome.Failure(422, "schedule-too-large", "The schedule exceeds the structural limits.");
 
         if (planning.TotalBudgetVnd is not { } groupTotal)
             return SaveOutcome.Failure(422, "invalid-schedule", "A required budget is not configured.");
@@ -323,5 +327,38 @@ public sealed class ScheduleSave(
     {
         var canonical = JsonSerializer.Serialize(request);
         return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(canonical)));
+    }
+
+    /// <summary>
+    /// Compares a persisted revision with a submitted one by value. The records are
+    /// positional, but their list members compare by reference, so a plain
+    /// <c>SequenceEqual</c> would report every valid submission as changed.
+    /// </summary>
+    private sealed class DaysJsonComparer : IEqualityComparer<SaveDay>
+    {
+        public static readonly DaysJsonComparer Instance = new();
+
+        public bool Equals(SaveDay? left, SaveDay? right)
+            => left is not null && right is not null
+                && string.Equals(left.Date, right.Date, StringComparison.Ordinal)
+                && left.Stops.SequenceEqual(right.Stops, StopComparer.Instance);
+
+        public int GetHashCode(SaveDay day)
+            => HashCode.Combine(day.Date, day.Stops.Count);
+    }
+
+    private sealed class StopComparer : IEqualityComparer<SaveStop>
+    {
+        public static readonly StopComparer Instance = new();
+
+        public bool Equals(SaveStop? left, SaveStop? right)
+            => left is not null && right is not null
+                && string.Equals(left.PlaceId, right.PlaceId, StringComparison.Ordinal)
+                && string.Equals(left.StartTime, right.StartTime, StringComparison.Ordinal)
+                && string.Equals(left.EndTime, right.EndTime, StringComparison.Ordinal)
+                && left.Items.SequenceEqual(right.Items);
+
+        public int GetHashCode(SaveStop stop)
+            => HashCode.Combine(stop.PlaceId, stop.StartTime, stop.EndTime, stop.Items.Count);
     }
 }

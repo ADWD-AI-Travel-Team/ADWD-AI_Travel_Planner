@@ -12,6 +12,7 @@ namespace AITravelPlanner.ContractTests;
 public sealed class ScheduleSaveHttpContractTests(Graph1PostgresFixture fixture)
     : IClassFixture<Graph1PostgresFixture>
 {
+    private static readonly string[] DatesFixture = ["2026-12-14"];
     [Fact]
     public async Task Save_requires_a_session()
     {
@@ -109,40 +110,33 @@ public sealed class ScheduleSaveHttpContractTests(Graph1PostgresFixture fixture)
     public async Task Save_rejects_an_invalid_schedule_with_422_and_rule_names()
     {
         var (scheduleId, _) = await SeedScheduleAsync();
-        var body = await DraftBodyAsync(scheduleId);
-        using var edited = JsonDocument.Parse(body);
-        var stop = edited.RootElement.GetProperty("days")[0].GetProperty("stops")[0];
+        var days = await PersistedDaysAsync(scheduleId);
+        var edited = new[]
+        {
+            days[0] with { Stops = new[] { days[0].Stops[0] with { PlaceId = "p999" } } }
+        };
+        // The review page persists edits as a draft revision before Save, so do the
+        // same here: Save refuses content that is not the persisted revision.
+        await using (var seedDb = fixture.CreateDbContext())
+        {
+            var revision = await seedDb.ScheduleRevisions
+                .SingleAsync(item => item.ScheduleId == scheduleId && item.Revision == 1);
+            seedDb.Entry(revision).Property(item => item.Days).CurrentValue =
+                JsonSerializer.Serialize(edited, JsonSerializerOptions.Web);
+            await seedDb.SaveChangesAsync();
+        }
         var invalid = JsonSerializer.Serialize(new
         {
             revision = 1,
-            days = new[]
-            {
-                new
-                {
-                    date = "2026-12-14",
-                    stops = new object[]
-                    {
-                        new
-                        {
-                            placeId = "p999",
-                            startTime = stop.GetProperty("startTime").GetString(),
-                            endTime = stop.GetProperty("endTime").GetString(),
-                            items = new[]
-                            {
-                                new { itemId = "p001-m1", travelerAlias = "member-1", quantity = 1 }
-                            }
-                        }
-                    }
-                }
-            },
+            days = edited,
             removedPinnedPlaceIds = Array.Empty<string>()
-        });
+        }, JsonSerializerOptions.Web);
         using var client = fixture.CreateClient();
         var (csrf, csrfCookie) = await GetCsrfAsync(client);
         using var response = await client.SendAsync(
             SaveRequest(scheduleId, invalid, csrf, csrfCookie));
 
-        Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
+        Assert.True(response.StatusCode == HttpStatusCode.UnprocessableEntity, await response.Content.ReadAsStringAsync());
         Assert.Contains("\"V1\"", await response.Content.ReadAsStringAsync());
 
         await using var db = fixture.CreateDbContext();
@@ -202,7 +196,7 @@ public sealed class ScheduleSaveHttpContractTests(Graph1PostgresFixture fixture)
             StartingPlaceId = "p001",
             DailyStart = new TimeOnly(8, 0),
             DailyEnd = new TimeOnly(20, 0),
-            Dates = JsonSerializer.SerializeToElement(new[] { "2026-12-14" }),
+            Dates = JsonSerializer.SerializeToElement(DatesFixture),
             TotalBudgetVnd = group.TotalBudgetVnd,
             Members = memberships.Select((membership, index) => new PlanningMember
             {
@@ -278,16 +272,21 @@ public sealed class ScheduleSaveHttpContractTests(Graph1PostgresFixture fixture)
 
     private async Task<string> DraftBodyAsync(Guid scheduleId)
     {
-        await using var db = fixture.CreateDbContext();
-        var revision = await db.ScheduleRevisions.AsNoTracking()
-            .SingleAsync(item => item.ScheduleId == scheduleId && item.Revision == 1);
-        using var days = JsonDocument.Parse(revision.Days);
+        var days = await PersistedDaysAsync(scheduleId);
         return JsonSerializer.Serialize(new
         {
             revision = 1,
-            days = days.RootElement,
+            days = JsonSerializer.SerializeToElement(days, JsonSerializerOptions.Web),
             removedPinnedPlaceIds = Array.Empty<string>()
         });
+    }
+
+    private async Task<SaveDay[]> PersistedDaysAsync(Guid scheduleId)
+    {
+        await using var db = fixture.CreateDbContext();
+        var revision = await db.ScheduleRevisions.AsNoTracking()
+            .SingleAsync(item => item.ScheduleId == scheduleId && item.Revision == 1);
+        return JsonSerializer.Deserialize<SaveDay[]>(revision.Days, JsonSerializerOptions.Web)!;
     }
 
     private HttpRequestMessage SaveRequest(
