@@ -357,16 +357,39 @@ def test_proposal_schema_scores_up_to_twenty_candidates() -> None:
 
 PLANNING_DATA = json.dumps(
     {
-        "trip": {"dates": ["2026-12-20", "2026-12-21"], "dailyWindow": {"startTime": "09:00", "endTime": "21:00"}},
+        "trip": {
+            "dates": ["2026-12-20", "2026-12-21"],
+            "dailyWindow": {"startTime": "09:00", "endTime": "21:00"},
+        },
         "places": [
             {"placeId": "m1", "category": "museum", "district": "Q1", "indoorOutdoor": "indoor"},
             {"placeId": "m2", "category": "museum", "district": "Q1", "indoorOutdoor": "indoor"},
             {"placeId": "c1", "category": "cafe", "district": "Q3", "indoorOutdoor": "indoor"},
             {"placeId": "l1", "category": "landmark", "district": "Q1", "indoorOutdoor": "outdoor"},
-            {"placeId": "f1", "category": "street_food", "district": "Q10", "indoorOutdoor": "outdoor"},
-            {"placeId": "p1", "category": "park_nature", "district": "Q5", "indoorOutdoor": "outdoor"},
-            {"placeId": "a1", "category": "art_culture", "district": "Q3", "indoorOutdoor": "indoor"},
-            {"placeId": "s1", "category": "shopping_mall", "district": "Q7", "indoorOutdoor": "indoor"},
+            {
+                "placeId": "f1",
+                "category": "street_food",
+                "district": "Q10",
+                "indoorOutdoor": "outdoor",
+            },
+            {
+                "placeId": "p1",
+                "category": "park_nature",
+                "district": "Q5",
+                "indoorOutdoor": "outdoor",
+            },
+            {
+                "placeId": "a1",
+                "category": "art_culture",
+                "district": "Q3",
+                "indoorOutdoor": "indoor",
+            },
+            {
+                "placeId": "s1",
+                "category": "shopping_mall",
+                "district": "Q7",
+                "indoorOutdoor": "indoor",
+            },
         ],
     }
 )
@@ -405,7 +428,12 @@ def test_rank_candidates_fills_the_limit_with_repeats_when_data_is_uniform() -> 
     data = json.dumps(
         {
             "places": [
-                {"placeId": f"x{i}", "category": "museum", "district": "Q1", "indoorOutdoor": "indoor"}
+                {
+                    "placeId": f"x{i}",
+                    "category": "museum",
+                    "district": "Q1",
+                    "indoorOutdoor": "indoor",
+                }
                 for i in range(1, 15)
             ]
         }
