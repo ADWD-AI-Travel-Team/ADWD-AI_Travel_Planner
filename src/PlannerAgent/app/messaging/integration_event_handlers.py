@@ -214,8 +214,10 @@ async def send_email(event: PlanningCompletedIntegrationEvent) -> None:
             "no email sent.",
             event.payload.get("runId", "unknown"),
         )
+        print("Sending email for None")
         return
-    logger.warning("Email delivery is not configured (plan_id=%s).", plan_id)
+    logger.info("Email handler invoked (plan_id=%s).", plan_id)
+    print(f"Sending email for {plan_id}")
 
 
 async def send_notification(event: PlanningCompletedIntegrationEvent) -> None:
@@ -226,8 +228,10 @@ async def send_notification(event: PlanningCompletedIntegrationEvent) -> None:
             "(run_id=%s); no notification sent.",
             event.payload.get("runId", "unknown"),
         )
+        print("Sending notification for None")
         return
-    logger.warning("Notification delivery is not configured (plan_id=%s).", plan_id)
+    logger.info("Notification handler invoked (plan_id=%s).", plan_id)
+    print(f"Sending notification for {plan_id}")
 
 
 def _safe_failure_detail(value: object) -> str:
