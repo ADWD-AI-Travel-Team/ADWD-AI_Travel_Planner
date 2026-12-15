@@ -1,5 +1,68 @@
 # AI-LOG — Feature specifications
 
+## 2026-12-15 — Record Graph 1 candidate count and diversity decisions
+
+- **Tool / model:** Cursor / Claude Opus 4.6 (Agent mode).
+- **Part of the work:** Feature 4 Graph 1 candidate contract documentation.
+- **Branch:** `docs/graph1-candidate-diversity`.
+- **Task given:** After investigating why Graph 1 always proposes exactly 8
+  places and why equal-scoring candidates are all museums, record the decision
+  in the contract and create a branch for it.
+- **Sources read:** `src/PlannerAgent/app/agent/graph1_runtime.py`,
+  `src/Infrastructure/Mcp/McpToolService.cs`,
+  `src/Application/Graph1/Graph1ProposalValidator.cs`,
+  `docs/contract/feature-4/graph1-candidates.md`, and
+  `atp-data-export/places.json`.
+- **How we found the problem:** The proposal prose says "Choose exactly 8" and
+  `proposal_schema` sets `minItems`/`maxItems` to 8, while Core accepts 8-12.
+  `search_places` orders by `SourcePlaceId` and takes 50; the dataset groups
+  places by category in ID order (`p001`-`p012` are museums), so the model sees
+  twelve museums first and equal-score selection returns only museums.
+- **What the assistant produced:** Added a "Candidate count and diversity"
+  section to the Graph 1 candidate contract: the count is 8-12 (prefer 12),
+  ties are broken by content diversity (category, district, indoor/outdoor,
+  menu item kinds) with deterministic stable tie-breakers, and the 50-place cap
+  must be representative (round-robin grouping) rather than an ID prefix.
+- **Changed:** `docs/contract/feature-4/graph1-candidates.md` only.
+- **Rejected:** No code was changed, no database migration was applied, and
+  Graph 2 and its schema were not touched. Sending all 150 places was not
+  adopted; the 50-place cap is kept with a representativeness rule.
+- **Validation:** Documentation-only change; no build or test suite was run.
+- **Evidence:** `docs/contract/feature-4/graph1-candidates.md`.
+- **Suggested commit:** `docs(f4): require 8-12 diverse Graph 1 candidates`.
+- **Led to rules-file line:** none.
+
+## 2026-12-15 — Resolve the Graph 2 draft handoff contract decisions
+
+- **Tool / model:** Cursor / Claude Opus 4.6 (Agent mode).
+- **Part of the work:** Feature 4 contract documentation for the internal Graph 2
+  draft handoff (`POST /internal/agent/runs/{runId}/itinerary-drafts`).
+- **Task given:** After explaining the three open contract questions and why the
+  endpoint uses `POST`, record the proposed answers in the contract and write
+  this AI log entry with a commit name.
+- **Sources read:** `docs/contract/feature-4/graph2-draft-handoff.md`,
+  `docs/contract/feature-4/graph1-internal-operations.md` (context), and the
+  Graph 2 closed schema `ItinerarySchedule` in
+  `src/PlannerAgent/app/agent/SchedulingGraph/contracts.py`.
+- **What the assistant produced:** Replaced the "Open questions" section of the
+  handoff contract with "Resolved decisions": the first accepted draft creates
+  the schedule immediately; counters are stored monotonically as
+  `max(stored, payload)` until Core's active-time ledger becomes authoritative;
+  superseded private revisions are retained while the run is active and may be
+  pruned after a terminal run under a retention window, never deleting the
+  revision referenced by `saved_revision`. Added a "Why the handoff is `POST`"
+  section explaining collection-create semantics, server-assigned revision,
+  closed document body, content-hash retry, and server-decides outcome.
+- **Changed:** `docs/contract/feature-4/graph2-draft-handoff.md` only.
+- **Rejected:** No change to Graph 2 code or its schema; the contract keeps
+  reusing `ItinerarySchedule` from `contracts.py`. No implementation was
+  written.
+- **Validation:** Documentation-only change; no build or test suite was run.
+- **Evidence:** `docs/contract/feature-4/graph2-draft-handoff.md` and
+  `src/PlannerAgent/app/agent/SchedulingGraph/contracts.py`.
+- **Suggested commit:** `docs(f4): resolve Graph 2 draft handoff contract decisions`.
+- **Led to rules-file line:** none.
+
 ## 2026-12-15 — Upgrade the AI planning and Review your plan interfaces
 
 - **Tool / model:** Cursor / Claude Opus 4.6 (Agent mode).
