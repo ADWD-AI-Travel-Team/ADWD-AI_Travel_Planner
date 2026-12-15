@@ -23,6 +23,10 @@ const NAV_ITEMS: NavItem[] = [
 export function PlacesHeader({ isDetail = false }: PlacesHeaderProps) {
   const { pathname } = useLocation()
   const { status } = useAuth()
+  const planRunId = /^\/plan\/([^/]+)/.exec(pathname)?.[1]
+  const navItems = planRunId
+    ? [...NAV_ITEMS, { to: `/plan/${planRunId}/review`, label: 'Review plan', match: (path: string) => path === `/plan/${planRunId}/review` }]
+    : NAV_ITEMS
 
   return (
     <header className="profile-header">
@@ -43,7 +47,7 @@ export function PlacesHeader({ isDetail = false }: PlacesHeaderProps) {
           </div>
         </div>
         <nav className="profile-navigation" aria-label="Primary navigation">
-          {NAV_ITEMS.map((item) => {
+          {navItems.map((item) => {
             const active = item.match(pathname)
             return (
               <Link

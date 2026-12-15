@@ -1,5 +1,64 @@
 # AI-LOG — Feature specifications
 
+## 2026-12-15 — Upgrade the AI planning and Review your plan interfaces
+
+- **Tool / model:** Cursor / Claude Opus 4.6 (Agent mode).
+- **Part of the work:** PA3 frontend for the two-stage planning flow (Graph 1
+  candidate confirmation, Graph 2 itinerary draft review).
+- **Branch:** `feature/pa3-planning-review-ui` (created from `main`).
+- **Task given:** Before wiring the draft handoff, upgrade two UI prototypes
+  (`f4_ai_planning_workflow` and `f5_review_your_plan`): the planning page must
+  let the user pick the group, and candidate selection must happen inside that
+  page; add a Review your plan page that displays the draft when Core receives
+  it.
+- **Sources read:** The two HTML prototypes, `Graph1Page.tsx`, `graph1.ts`,
+  `groups.ts`, `Graph1RunsController.cs`, `PlacesHeader.tsx`, `App.tsx`, and
+  `graph1.css`.
+- **What the assistant produced:** The AI planning page now lists every group
+  with a "select group for this plan" dropdown (persisting the choice as the
+  active group via `PUT /me/active-group`), a read-only budget context card, a
+  six-stage workflow stepper, and a right-hand column that runs candidate
+  discovery and the shared candidate-review gate (retain/pin/confirm) inline.
+  A new `/plan/:runId/review` page renders the private itinerary draft
+  day-by-day with per-stop cost, spending summary, and validation issues. A new
+  `apis/itinerary.ts` client reads `/agent/runs/{runId}/itinerary-draft` and
+  treats 404 as "draft not ready", polling every 4 s while the run is
+  `candidates_confirmed`.
+- **Changed:** `src/WebFrontend/src/pages/AIPlanningPage.tsx` (renamed from
+  `Graph1Page.tsx`, now exports only `AIPlanningPage`; the old `Graph1RunPage`
+  was folded into a `RunPanel` inside the setup page),
+  `src/WebFrontend/src/pages/ReviewPlanPage.tsx` (new),
+  `src/WebFrontend/src/apis/itinerary.ts` (new), `src/WebFrontend/src/App.tsx`
+  (routes `/plan/:runId` and `/plan/:runId/review`), and
+  `src/WebFrontend/src/pages/planning.css` (renamed from `graph1.css`;
+  stepper, context card, tags, summary strip, itinerary days/stops,
+  validation lists).
+- **Follow-up (same day):** Fixed the overlapping layout: the planning grid is
+  now `minmax(320px, 400px) minmax(0, 1fr)` so the setup form can no longer
+  outgrow the candidate column; candidate cards use
+  `repeat(auto-fill, minmax(260px, 1fr))` with `min-width: 0` and
+  `overflow-wrap: anywhere`; the review heading wraps its action group. Page
+  files were renamed from Graph-numbered names to functional names
+  (`Graph1Page.tsx` → `AIPlanningPage.tsx`, `graph1.css` → `planning.css`).
+- **Rejected:** The standalone `/plan/:runId` run page was removed in favour of
+  the inline column. No backend endpoint was added, so the review page shows a
+  "being built" state until Core exposes the draft read endpoint. No HTML
+  prototype file was modified.
+- **Validation:** `npm run lint` passed (only the pre-existing
+  `PrototypeStateContext.tsx` Fast Refresh warning), `tsc -b` passed, and
+  `npm run build` produced a successful production bundle.
+- **Limitations:** The review page depends on
+  `GET /agent/runs/{runId}/itinerary-draft`, which does not exist in the WebApi
+  yet; until it is implemented the page polls and shows the waiting state.
+  Editing, saving, and sharing the draft are not implemented in the UI.
+- **Evidence:** `src/WebFrontend/src/pages/Graph1Page.tsx`,
+  `src/WebFrontend/src/pages/ReviewPlanPage.tsx`,
+  `src/WebFrontend/src/apis/itinerary.ts`, `src/WebFrontend/src/App.tsx`, and
+  `src/WebFrontend/src/pages/graph1.css`.
+- **Suggested commits:** `feat(f4): move candidate review into the AI planning page`
+  and `feat(f5): add review your plan page for the itinerary draft`.
+- **Led to rules-file line:** none.
+
 ## 2026-12-12 — Implement Feature 4 profile, search, and menu handlers
 
 - **Tool / model:** Copilot SDK / VS Code coding assistant.

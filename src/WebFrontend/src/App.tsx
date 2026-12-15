@@ -11,7 +11,8 @@ import { PlaceDetailPage } from './pages/PlaceDetailPage'
 import { GroupsPage } from './pages/GroupsPage'
 import { GroupDetailPage } from './pages/GroupDetailPage'
 import { GroupInvitationPage } from './pages/GroupInvitationPage'
-import { Graph1SetupPage, Graph1RunPage } from './pages/Graph1Page'
+import { AIPlanningPage } from './pages/AIPlanningPage'
+import { ReviewPlanPage } from './pages/ReviewPlanPage'
 import './App.css'
 import './pages/groups.css'
 
@@ -34,8 +35,9 @@ function App() {
               <Route path="/my-places" element={<MyPlacesPage />} />
               <Route path="/groups" element={<GroupsPage />} />
               <Route path="/groups/:groupId" element={<GroupDetailPage />} />
-              <Route path="/plan" element={<Graph1SetupPage />} />
-              <Route path="/plan/:runId" element={<Graph1RunPage />} />
+              <Route path="/plan" element={<AIPlanningPage />} />
+              <Route path="/plan/:runId" element={<AIPlanningPage />} />
+              <Route path="/plan/:runId/review" element={<ReviewPlanPage />} />
             </Route>
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
