@@ -14,6 +14,7 @@ public sealed class Graph1RunsController(
     IGraph1RunAccess runAccess,
     IGraph1RunCreator runCreator,
     IGraph1ItineraryDraftReader itineraryDraftReader,
+    AITravelPlanner.Application.Schedules.IGraph2ScheduleReader scheduleReader,
     IAuthService authService,
     IAntiforgery antiforgery,
     IConfiguration configuration,
@@ -149,9 +150,14 @@ public sealed class Graph1RunsController(
         try
         {
             var draft = await itineraryDraftReader.ReadAsync(runId, cancellationToken);
-            return draft is null
-                ? Failure(404, "draft-not-ready", "The itinerary draft is not available yet.")
-                : Ok(draft.Value);
+            if (draft is null)
+                return Failure(404, "draft-not-ready", "The itinerary draft is not available yet.");
+            var identity = await scheduleReader.ReadAsync(runId, cancellationToken);
+            var body = System.Text.Json.Nodes.JsonNode.Parse(draft.Value.GetRawText())!.AsObject();
+            body["scheduleId"] = identity?.ScheduleId.ToString("D");
+            body["revision"] = identity?.Revision;
+            body["savedRevision"] = identity?.SavedRevision;
+            return Ok(body);
         }
         catch (Exception exception) when (exception is HttpRequestException
             or JsonException or InvalidOperationException or FormatException or OverflowException)

@@ -1,0 +1,313 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text;
+using System.Text.Json;
+using AITravelPlanner.Application.Schedules;
+using Domain.Entities;
+using Infrastructure.Persistence.Contexts;
+using Microsoft.EntityFrameworkCore;
+
+namespace AITravelPlanner.ContractTests;
+
+public sealed class ScheduleSaveHttpContractTests(Graph1PostgresFixture fixture)
+    : IClassFixture<Graph1PostgresFixture>
+{
+    [Fact]
+    public async Task Save_requires_a_session()
+    {
+        using var client = fixture.CreateClient();
+        using var response = await client.PostAsync($"/schedules/{Guid.NewGuid():D}/save", Json("{}"));
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Save_refuses_another_members_schedule_without_content()
+    {
+        var (scheduleId, _) = await SeedScheduleAsync();
+        var otherMember = Guid.NewGuid();
+        await AddMemberAsync(otherMember);
+        var body = await DraftBodyAsync(scheduleId);
+        using var client = fixture.CreateClient();
+        var (csrf, csrfCookie) = await GetCsrfAsync(client);
+        using var request = SaveRequest(scheduleId, body, csrf, csrfCookie);
+
+        using var response = await client.SendAsync(request);
+
+        Assert.Contains(response.StatusCode, new[] { HttpStatusCode.Forbidden, HttpStatusCode.Conflict });
+        var text = await response.Content.ReadAsStringAsync();
+        Assert.DoesNotContain("stops", text);
+        if (response.StatusCode == HttpStatusCode.Conflict)
+            Assert.Contains("planning-context-changed", text);
+    }
+
+    [Fact]
+    public async Task Save_validates_and_returns_201_then_200_for_the_same_revision()
+    {
+        var (scheduleId, _) = await SeedScheduleAsync();
+        var body = await DraftBodyAsync(scheduleId);
+        var mutationId = Guid.NewGuid();
+        using var client = fixture.CreateClient();
+        var (csrf, csrfCookie) = await GetCsrfAsync(client);
+
+        using var first = await client.SendAsync(
+            SaveRequest(scheduleId, body, csrf, csrfCookie, mutationId));
+        var firstText = await first.Content.ReadAsStringAsync();
+        Assert.True(first.StatusCode == HttpStatusCode.Created, firstText);
+        using var firstBody = JsonDocument.Parse(firstText);
+        Assert.Equal(1, firstBody.RootElement.GetProperty("savedRevision").GetInt64());
+        Assert.True(firstBody.RootElement.GetProperty("groupTotalVnd").GetInt64() >= 0);
+
+        using var retry = await client.SendAsync(
+            SaveRequest(scheduleId, body, csrf, csrfCookie, mutationId));
+        Assert.Equal(HttpStatusCode.OK, retry.StatusCode);
+        using var retryBody = JsonDocument.Parse(await retry.Content.ReadAsStringAsync());
+        Assert.Equal(
+            firstBody.RootElement.GetProperty("scheduleId").GetGuid(),
+            retryBody.RootElement.GetProperty("scheduleId").GetGuid());
+    }
+
+    [Fact]
+    public async Task Save_rejects_a_stale_revision_with_409()
+    {
+        var (scheduleId, _) = await SeedScheduleAsync();
+        var body = await DraftBodyAsync(scheduleId);
+        using var client = fixture.CreateClient();
+        var (csrf, csrfCookie) = await GetCsrfAsync(client);
+        using (var first = await client.SendAsync(
+                   SaveRequest(scheduleId, body, csrf, csrfCookie)))
+        {
+            Assert.Equal(HttpStatusCode.Created, first.StatusCode);
+        }
+
+        await using var db = fixture.CreateDbContext();
+        var schedule = await db.Schedules
+            .Where(item => item.ScheduleId == scheduleId)
+            .SingleAsync();
+        var days = await db.ScheduleRevisions
+            .Where(item => item.ScheduleId == scheduleId)
+            .Select(item => item.Days)
+            .SingleAsync();
+        db.ScheduleRevisions.Add(new ScheduleRevision
+        {
+            ScheduleId = scheduleId,
+            Revision = 2,
+            Days = days,
+            RemovedPinnedPlaceIds = "[]",
+            ContentHash = "second",
+            EditedByAccountId = fixture.AccountId
+        });
+        schedule.CurrentRevision = 2;
+        await db.SaveChangesAsync();
+
+        using var stale = await client.SendAsync(
+            SaveRequest(scheduleId, body, csrf, csrfCookie));
+        Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
+    }
+
+    [Fact]
+    public async Task Save_rejects_an_invalid_schedule_with_422_and_rule_names()
+    {
+        var (scheduleId, _) = await SeedScheduleAsync();
+        var body = await DraftBodyAsync(scheduleId);
+        using var edited = JsonDocument.Parse(body);
+        var stop = edited.RootElement.GetProperty("days")[0].GetProperty("stops")[0];
+        var invalid = JsonSerializer.Serialize(new
+        {
+            revision = 1,
+            days = new[]
+            {
+                new
+                {
+                    date = "2026-12-14",
+                    stops = new object[]
+                    {
+                        new
+                        {
+                            placeId = "p999",
+                            startTime = stop.GetProperty("startTime").GetString(),
+                            endTime = stop.GetProperty("endTime").GetString(),
+                            items = new[]
+                            {
+                                new { itemId = "p001-m1", travelerAlias = "member-1", quantity = 1 }
+                            }
+                        }
+                    }
+                }
+            },
+            removedPinnedPlaceIds = Array.Empty<string>()
+        });
+        using var client = fixture.CreateClient();
+        var (csrf, csrfCookie) = await GetCsrfAsync(client);
+        using var response = await client.SendAsync(
+            SaveRequest(scheduleId, invalid, csrf, csrfCookie));
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
+        Assert.Contains("\"V1\"", await response.Content.ReadAsStringAsync());
+
+        await using var db = fixture.CreateDbContext();
+        Assert.Null((await db.Schedules
+            .Where(item => item.ScheduleId == scheduleId)
+            .SingleAsync()).SavedRevision);
+    }
+
+    [Fact]
+    public async Task Save_requires_an_idempotency_key()
+    {
+        var (scheduleId, _) = await SeedScheduleAsync();
+        var body = await DraftBodyAsync(scheduleId);
+        using var client = fixture.CreateClient();
+        var (csrf, csrfCookie) = await GetCsrfAsync(client);
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"/schedules/{scheduleId:D}/save")
+        {
+            Content = Json(body)
+        };
+        request.Headers.Add("Cookie", $"session_id={fixture.SessionId:N}; {csrfCookie}");
+        request.Headers.Add("X-CSRF-TOKEN", csrf);
+
+        using var response = await client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains("invalid-idempotency-key", await response.Content.ReadAsStringAsync());
+    }
+
+    // -- helpers ---------------------------------------------------------
+    private static async Task<(string Token, string Cookie)> GetCsrfAsync(HttpClient client)
+    {
+        using var response = await client.GetAsync("/auth/csrf");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var token = document.RootElement.GetProperty("requestToken").GetString()
+            ?? throw new InvalidOperationException("Missing CSRF token.");
+        var cookie = string.Join(
+            "; ",
+            response.Headers.GetValues("Set-Cookie")
+                .Select(value => value.Split(';', 2)[0]));
+        return (token, cookie);
+    }
+
+    private async Task<(Guid ScheduleId, Guid RunId)> SeedScheduleAsync()
+    {
+        await using var db = fixture.CreateDbContext();
+        var group = await db.Groups
+            .Include(item => item.Memberships)
+            .SingleAsync(item => item.GroupId == fixture.GroupId);
+        var memberships = group.Memberships.OrderBy(item => item.AccountId).ToArray();
+        var plan = new PlanningSession
+        {
+            PlanningSessionId = Guid.NewGuid(),
+            OwnerAccountId = fixture.AccountId,
+            GroupId = fixture.GroupId,
+            ClientSubmissionId = Guid.NewGuid(),
+            StartingPlaceId = "p001",
+            DailyStart = new TimeOnly(8, 0),
+            DailyEnd = new TimeOnly(20, 0),
+            Dates = JsonSerializer.SerializeToElement(new[] { "2026-12-14" }),
+            TotalBudgetVnd = group.TotalBudgetVnd,
+            Members = memberships.Select((membership, index) => new PlanningMember
+            {
+                PlanningSessionId = Guid.Empty,
+                AccountId = membership.AccountId,
+                TravelerAlias = $"member-{index + 1}",
+                CapVnd = membership.CapVnd
+            }).ToArray()
+        };
+        var run = new AgentRun { PlanningSessionId = plan.PlanningSessionId, Status = "candidates_confirmed" };
+        db.PlanningSessions.Add(plan);
+        db.AgentRuns.Add(run);
+        var days = JsonSerializer.Serialize(new[]
+        {
+            new
+            {
+                date = "2026-12-14",
+                stops = new[]
+                {
+                    new
+                    {
+                        placeId = "p001",
+                        startTime = "09:00",
+                        endTime = "10:00",
+                        items = new[]
+                        {
+                            new { itemId = "p001-m1", travelerAlias = "member-1", quantity = 1 }
+                        }
+                    }
+                }
+            }
+        });
+        var schedule = new Schedule { PlanningSessionId = plan.PlanningSessionId };
+        db.Schedules.Add(schedule);
+        db.ScheduleRevisions.Add(new ScheduleRevision
+        {
+            ScheduleId = schedule.ScheduleId,
+            Revision = 1,
+            Days = days,
+            RemovedPinnedPlaceIds = "[]",
+            ContentHash = "first",
+            EditedByAccountId = fixture.AccountId
+        });
+        await db.SaveChangesAsync();
+        return (schedule.ScheduleId, run.RunId);
+    }
+
+    private async Task AddMemberAsync(Guid accountId)
+    {
+        await using var db = fixture.CreateDbContext();
+        var groupId = await db.PlanningSessions
+            .Where(item => item.OwnerAccountId == fixture.AccountId)
+            .Select(item => item.GroupId).SingleAsync();
+        db.Users.Add(new User
+        {
+            Id = accountId,
+            UserName = "other-member",
+            NormalizedUserName = "OTHER-MEMBER",
+            Email = "other@example.test",
+            NormalizedEmail = "OTHER@EXAMPLE.TEST",
+            PasswordHash = "synthetic",
+            DisplayName = "Other member",
+            Status = "active"
+        });
+        db.GroupMemberships.Add(new GroupMembership
+        {
+            GroupId = groupId,
+            AccountId = accountId,
+            CapVnd = 500_000
+        });
+        await db.SaveChangesAsync();
+    }
+
+    private async Task<string> DraftBodyAsync(Guid scheduleId)
+    {
+        await using var db = fixture.CreateDbContext();
+        var revision = await db.ScheduleRevisions.AsNoTracking()
+            .SingleAsync(item => item.ScheduleId == scheduleId && item.Revision == 1);
+        using var days = JsonDocument.Parse(revision.Days);
+        return JsonSerializer.Serialize(new
+        {
+            revision = 1,
+            days = days.RootElement,
+            removedPinnedPlaceIds = Array.Empty<string>()
+        });
+    }
+
+    private HttpRequestMessage SaveRequest(
+        Guid scheduleId,
+        string body,
+        string csrf,
+        string csrfCookie,
+        Guid? mutationId = null)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, $"/schedules/{scheduleId:D}/save")
+        {
+            Content = Json(body)
+        };
+        request.Headers.Add("Cookie", $"session_id={fixture.SessionId:N}; {csrfCookie}");
+        request.Headers.Add("X-CSRF-TOKEN", csrf);
+        request.Headers.Add("Idempotency-Key", (mutationId ?? Guid.NewGuid()).ToString("D"));
+        return request;
+    }
+
+    private static StringContent Json(string body)
+        => new(body, Encoding.UTF8, "application/json");
+}
+

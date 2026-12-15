@@ -737,6 +737,134 @@ namespace AITravelPlanner.Infrastructure.Persistence.Migrations
                     b.ToTable("reviews", (string)null);
                 });
 
+            modelBuilder.Entity("Domain.Entities.Schedule", b =>
+                {
+                    b.Property<Guid>("ScheduleId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("schedule_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<long>("CurrentRevision")
+                        .HasColumnType("bigint")
+                        .HasColumnName("current_revision");
+
+                    b.Property<Guid>("PlanningSessionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("planning_session_id");
+
+                    b.Property<long?>("SavedRevision")
+                        .HasColumnType("bigint")
+                        .HasColumnName("saved_revision");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("ScheduleId");
+
+                    b.HasIndex("PlanningSessionId")
+                        .IsUnique();
+
+                    b.ToTable("schedules", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_schedules_revisions", "current_revision >= 1 AND (saved_revision IS NULL OR saved_revision BETWEEN 1 AND current_revision)");
+                        });
+                });
+
+            modelBuilder.Entity("Domain.Entities.ScheduleMutation", b =>
+                {
+                    b.Property<Guid>("ScheduleId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("schedule_id");
+
+                    b.Property<Guid>("ActorAccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_account_id");
+
+                    b.Property<Guid>("MutationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("mutation_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<long>("ExpectedRevision")
+                        .HasColumnType("bigint")
+                        .HasColumnName("expected_revision");
+
+                    b.Property<string>("RequestFingerprint")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("request_fingerprint");
+
+                    b.Property<long>("ResultRevision")
+                        .HasColumnType("bigint")
+                        .HasColumnName("result_revision");
+
+                    b.HasKey("ScheduleId", "ActorAccountId", "MutationId");
+
+                    b.ToTable("schedule_mutations", (string)null);
+                });
+
+            modelBuilder.Entity("Domain.Entities.ScheduleRevision", b =>
+                {
+                    b.Property<Guid>("ScheduleId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("schedule_id");
+
+                    b.Property<long>("Revision")
+                        .HasColumnType("bigint")
+                        .HasColumnName("revision");
+
+                    b.Property<string>("ContentHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("content_hash");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Days")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("days");
+
+                    b.Property<Guid>("EditedByAccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("edited_by_account_id");
+
+                    b.Property<string>("Preview")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("preview");
+
+                    b.Property<string>("RemovedPinnedPlaceIds")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("removed_pinned_place_ids");
+
+                    b.Property<DateTimeOffset?>("SavedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("saved_at");
+
+                    b.Property<string>("SavedEvidence")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("saved_evidence");
+
+                    b.HasKey("ScheduleId", "Revision");
+
+                    b.HasIndex("ScheduleId", "ContentHash");
+
+                    b.ToTable("schedule_revisions", (string)null);
+                });
+
             modelBuilder.Entity("Domain.Entities.Session", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1314,6 +1442,37 @@ namespace AITravelPlanner.Infrastructure.Persistence.Migrations
                     b.Navigation("Place");
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("Domain.Entities.Schedule", b =>
+                {
+                    b.HasOne("Domain.Entities.PlanningSession", "PlanningSession")
+                        .WithMany()
+                        .HasForeignKey("PlanningSessionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("PlanningSession");
+                });
+
+            modelBuilder.Entity("Domain.Entities.ScheduleMutation", b =>
+                {
+                    b.HasOne("Domain.Entities.Schedule", null)
+                        .WithMany()
+                        .HasForeignKey("ScheduleId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Domain.Entities.ScheduleRevision", b =>
+                {
+                    b.HasOne("Domain.Entities.Schedule", "Schedule")
+                        .WithMany()
+                        .HasForeignKey("ScheduleId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Schedule");
                 });
 
             modelBuilder.Entity("Domain.Entities.Session", b =>

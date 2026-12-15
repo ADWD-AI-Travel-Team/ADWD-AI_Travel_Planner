@@ -38,6 +38,9 @@ public class AppDbContext : IdentityDbContext<User, IdentityRole<Guid>, Guid>
     public DbSet<AgentRun> AgentRuns { get; set; } = null!;
     public DbSet<Graph1DispatchIntent> Graph1DispatchIntents { get; set; } = null!;
     public DbSet<Graph1RepairAttempt> Graph1RepairAttempts { get; set; } = null!;
+    public DbSet<Schedule> Schedules { get; set; } = null!;
+    public DbSet<ScheduleRevision> ScheduleRevisions { get; set; } = null!;
+    public DbSet<ScheduleMutation> ScheduleMutations { get; set; } = null!;
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
