@@ -111,6 +111,23 @@ public sealed class Graph1RunsController(
         return result.IsSuccess ? Ok(result.Value) : MapGraphFailure(result.Error);
     }
 
+    [HttpGet]
+    [EndpointSummary("List the current user's recent planning runs")]
+    [Produces("application/json", "application/problem+json")]
+    [ProducesResponseType(typeof(JsonElement), StatusCodes.Status200OK)]
+    public async Task<IActionResult> List(CancellationToken cancellationToken)
+    {
+        SetNoStore();
+        var caller = await GetCallerAsync(cancellationToken);
+        if (caller is null)
+            return Failure(401, "unauthenticated", "A valid enabled session is required.");
+        if (Request.Query.Count > 0 || Request.ContentLength is > 0 || Request.Headers.ContainsKey("Transfer-Encoding"))
+            return Failure(400, "invalid-agent-request", "The request is invalid.");
+        var result = await runAccess.ListAsync(
+            caller.Value.AccountId, caller.Value.SessionId, cancellationToken);
+        return result.IsSuccess ? Ok(result.Value) : MapGraphFailure(result.Error);
+    }
+
     [HttpGet("{runId:guid}/itinerary-draft")]
     [EndpointSummary("Read a Graph 2 itinerary draft")]
     [Produces("application/json", "application/problem+json")]

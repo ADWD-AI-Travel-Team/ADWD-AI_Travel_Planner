@@ -83,6 +83,8 @@
   .g1-stepper { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .g1-summary-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .g1-stop { grid-template-columns: 1fr; }
+  .g1-history-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .g1-history-open { grid-column: 1 / -1; }
 }
 @media (max-width: 420px) {
   .g1-fields { grid-template-columns: 1fr; }
@@ -103,6 +105,19 @@
 .g1-step-item-active { border-color: var(--color-primary); background: var(--color-secondary-container); color: var(--color-on-secondary-container); }
 .g1-step-index { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--color-surface-container); color: var(--color-on-surface); font-size: 11px; font-weight: 700; flex: 0 0 20px; }
 .g1-step-item-active .g1-step-index { background: var(--color-primary); color: white; }
+
+.g1-run-history { margin-bottom: 24px; }
+.g1-run-history .g1-panel-heading { margin-bottom: 12px; }
+.g1-history-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.g1-history-list li { min-width: 0; }
+.g1-history-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 18px; padding: 12px 14px; border: 1px solid var(--color-outline-variant); border-radius: 8px; color: var(--color-on-surface); text-decoration: none; }
+.g1-history-row:hover, .g1-history-row:focus-visible { border-color: var(--color-primary); background: #f7fbff; outline: none; }
+.g1-history-main, .g1-history-state { display: grid; gap: 4px; min-width: 0; }
+.g1-history-main strong { overflow-wrap: anywhere; }
+.g1-history-main > span, .g1-history-state time { color: var(--color-on-surface-variant); font-size: 13px; }
+.g1-history-main small { color: var(--color-on-surface-variant); overflow-wrap: anywhere; }
+.g1-history-state { justify-items: start; }
+.g1-history-open { color: var(--color-primary); font-size: 13px; font-weight: 700; white-space: nowrap; }
 
 .g1-run-column { min-width: 0; display: grid; gap: 18px; }
 .g1-empty-panel { display: flex; flex-direction: column; gap: 10px; }

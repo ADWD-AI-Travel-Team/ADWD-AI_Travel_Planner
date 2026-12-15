@@ -12,6 +12,49 @@ namespace AITravelPlanner.Infrastructure.Graph1;
 
 public sealed class Graph1RunAccess(AppDbContext dbContext) : IGraph1RunAccess
 {
+    public async Task<Result<JsonElement>> ListAsync(
+        Guid accountId, Guid sessionId, CancellationToken cancellationToken)
+    {
+        var session = await dbContext.Sessions.AsNoTracking()
+            .SingleOrDefaultAsync(item => item.Id == sessionId, cancellationToken);
+        if (session is null || session.AccountId != accountId || session.RevokedAt is not null
+            || session.ExpiresAt <= DateTimeOffset.UtcNow)
+        {
+            return Failure("unauthenticated", "A valid enabled session is required.");
+        }
+
+        var userStatus = await dbContext.Users.AsNoTracking()
+            .Where(item => item.Id == accountId)
+            .Select(item => item.Status)
+            .SingleOrDefaultAsync(cancellationToken);
+        if (userStatus != "active")
+            return Failure("unauthenticated", "A valid enabled session is required.");
+
+        var runs = await dbContext.PlanningSessions.AsNoTracking()
+            .Where(item => item.OwnerAccountId == accountId
+                && item.AgentRun != null
+                && dbContext.GroupMemberships.Any(membership => membership.GroupId == item.GroupId
+                    && membership.AccountId == accountId))
+            .OrderByDescending(item => item.AgentRun!.StartedAt)
+            .Take(100)
+            .Select(item => new
+            {
+                runId = item.AgentRun!.RunId,
+                status = item.AgentRun.Status,
+                startedAt = item.AgentRun.StartedAt,
+                failureCode = item.AgentRun.FailureCode,
+                groupName = item.Group.Name,
+                dates = item.Dates
+            })
+            .ToArrayAsync(cancellationToken);
+
+        return Result.Success(JsonSerializer.SerializeToElement(new
+        {
+            items = runs,
+            count = runs.Length
+        }));
+    }
+
     public Task<Result<JsonElement>> ReadAsync(
         Guid accountId, Guid sessionId, Guid runId, CancellationToken cancellationToken)
         => ExecuteAsync(accountId, sessionId, runId, null, cancellationToken);

@@ -13,8 +13,10 @@ import { getPlaces, type PlaceSummary, type PlacesPage } from '../apis/places'
 import {
   confirmGraph1Run,
   createGraph1Run,
+  getGraph1RunHistory,
   getGraph1Run,
   type Graph1Request,
+  type Graph1RunHistoryItem,
   type Graph1Run,
   type Selection,
 } from '../apis/graph1'
@@ -67,6 +69,10 @@ export function AIPlanningPage() {
   const [error, setError] = useState('')
   const [retryCatalog, setRetryCatalog] = useState(0)
   const [retryGroup, setRetryGroup] = useState(0)
+  const [history, setHistory] = useState<Graph1RunHistoryItem[]>([])
+  const [historyLoading, setHistoryLoading] = useState(true)
+  const [historyError, setHistoryError] = useState('')
+  const [retryHistory, setRetryHistory] = useState(0)
   const pending = useRef<{ fingerprint: string; key: string } | null>(null)
 
   const activeGroup = groups.find((item) => item.isActive) ?? null
@@ -86,6 +92,21 @@ export function AIPlanningPage() {
     })
     return () => { active = false }
   }, [retryGroup])
+
+  useEffect(() => {
+    let active = true
+    getGraph1RunHistory().then((items) => {
+      if (active) {
+        setHistory(items)
+        setHistoryError('')
+      }
+    }).catch((cause: unknown) => {
+      if (active) setHistoryError(getApiErrorMessage(cause, 'Could not load recent planning runs.'))
+    }).finally(() => {
+      if (active) setHistoryLoading(false)
+    })
+    return () => { active = false }
+  }, [retryHistory])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -275,9 +296,75 @@ export function AIPlanningPage() {
               )}
           </section>
         </div>
+
+        <RunHistory
+          items={history}
+          loading={historyLoading}
+          error={historyError}
+          onRetry={() => { setHistoryLoading(true); setRetryHistory((n) => n + 1) }}
+        />
       </main>
     </div>
   )
+}
+
+function RunHistory({
+  items,
+  loading,
+  error,
+  onRetry,
+}: {
+  items: Graph1RunHistoryItem[]
+  loading: boolean
+  error: string
+  onRetry: () => void
+}) {
+  return (
+    <section className="g1-panel g1-run-history" aria-labelledby="run-history-heading">
+      <div className="g1-panel-heading">
+        <div>
+          <h2 id="run-history-heading">Recent planning runs</h2>
+          <p className="g1-muted">Your last {items.length === 100 ? '100' : items.length} saved runs. Select one to reopen its details.</p>
+        </div>
+        <button className="g1-secondary" type="button" onClick={onRetry} disabled={loading}>Refresh list</button>
+      </div>
+      {loading
+        ? <p className="g1-muted">Loading planning history…</p>
+        : error
+          ? <p className="g1-error" role="alert">{error}</p>
+          : items.length === 0
+            ? <p className="g1-muted">No planning runs yet. Runs will remain here after you refresh or sign in again.</p>
+            : <ul className="g1-history-list">
+                {items.map((item) => (
+                  <li key={item.runId}>
+                    <Link className="g1-history-row" to={`/plan/${encodeURIComponent(item.runId)}`}>
+                      <div className="g1-history-main">
+                        <strong>{item.groupName}</strong>
+                        <span>{item.dates.length > 0 ? `${item.dates[0]}${item.dates.length > 1 ? ` – ${item.dates[item.dates.length - 1]}` : ''}` : 'Dates unavailable'}</span>
+                        <small className="g1-mono">{item.runId}</small>
+                      </div>
+                      <div className="g1-history-state">
+                        <span className={`g1-tag ${item.status === 'failed' ? 'g1-tag-error' : item.status === 'candidates_confirmed' ? 'g1-tag-success' : 'g1-tag-warning'}`}>
+                          {runStatusLabel(item.status)}
+                        </span>
+                        <time dateTime={item.startedAt}>{new Date(item.startedAt).toLocaleString()}</time>
+                      </div>
+                      <span className="g1-history-open" aria-hidden="true">Open →</span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>}
+    </section>
+  )
+}
+
+function runStatusLabel(status: Graph1Run['status']): string {
+  switch (status) {
+    case 'collecting_candidates': return 'Finding places'
+    case 'awaiting_candidate_confirmation': return 'Needs confirmation'
+    case 'candidates_confirmed': return 'Places confirmed'
+    case 'failed': return 'Failed'
+  }
 }
 
 function RunPanel({ runId }: { runId: string }) {
