@@ -1,6 +1,7 @@
 import asyncio
 import copy
 import json
+import logging
 from dataclasses import dataclass, field
 from typing import Any
 from uuid import UUID, uuid4
@@ -12,6 +13,8 @@ from langgraph.graph import END, START, StateGraph
 from typing_extensions import TypedDict
 
 from app.config import Settings, core_ssl_verify
+
+logger = logging.getLogger(__name__)
 
 DISCOVERY_TOOLS = ("get_profile", "search_places")
 
@@ -110,12 +113,27 @@ class CoreClient:
         try:
             response = await self._http.request(method, path, headers=headers, json=body)
         except httpx.HTTPError as error:
+            logger.warning(
+                "Core request failed (run_id=%s, operation=%s, error_type=%s, detail=%s).",
+                self._run_id,
+                operation,
+                type(error).__name__,
+                str(error),
+            )
             raise GraphFailure("worker-interrupted") from error
         if response.status_code >= 400:
             try:
-                code = response.json().get("code")
+                response_data = response.json()
+                code = response_data.get("code") if isinstance(response_data, dict) else None
             except (ValueError, AttributeError):
                 code = None
+            logger.warning(
+                "Core rejected request (run_id=%s, operation=%s, status=%s, error_code=%s).",
+                self._run_id,
+                operation,
+                response.status_code,
+                code or "unavailable",
+            )
             if code == "invalid-candidate-proposal":
                 raise GraphFailure(code)
             if response.status_code == 409 and (
@@ -588,6 +606,7 @@ def build_candidate_graph(core: CoreClient, model: GeminiCandidateModel) -> Any:
 
 async def execute_command(settings: Settings, run_id: UUID, command_id: UUID) -> None:
     if settings.graph1_worker_secret is None:
+        logger.error("Cannot process Graph 1 command: GRAPH1_WORKER_SECRET is not configured.")
         raise GraphFailure("worker-interrupted")
     client_options: dict[str, Any] = {
         "base_url": settings.graph1_core_url,

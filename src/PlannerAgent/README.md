@@ -139,7 +139,10 @@ The Graph 1 confirmation endpoint saves the selected and pinned place IDs
 and returns `candidates_confirmed`. Graph 2 starts on
 `PlacesConfirmedIntegrationEvent`, loads the persisted confirmed-place and
 group-context assets, and runs the dependency-injected itinerary graph for the
-event's `runId`.
+event's `runId`. When Graph 2 produces a validated draft, the Agent uploads its
+schedule, server-computed cost summary, and validation result to the authenticated
+raw Cloudinary asset `<runId>_drafting.json` before publishing
+`PlanningCompletedIntegrationEvent`.
 
 ## Structure
 

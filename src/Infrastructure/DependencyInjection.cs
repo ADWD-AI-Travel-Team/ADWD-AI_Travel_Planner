@@ -68,7 +68,12 @@ public static class DependencyInjection
         services.AddScoped<IGraph1FailureRecorder, Graph1FailureRecorder>();
         services.AddScoped<IGraph1RepairReservations, Graph1RepairReservations>();
         services.AddScoped<IPlacesConfirmedHandoff, Graph1ConfirmedHandoff>();
-        services.AddScoped<IJsonAssetStore, CloudinaryJsonAssetStore>();
+        services.AddHttpClient("CloudinaryJsonAssetReader", client =>
+            client.Timeout = TimeSpan.FromSeconds(15));
+        services.AddScoped<CloudinaryJsonAssetStore>();
+        services.AddScoped<IJsonAssetStore>(provider => provider.GetRequiredService<CloudinaryJsonAssetStore>());
+        services.AddScoped<IJsonAssetReader>(provider => provider.GetRequiredService<CloudinaryJsonAssetStore>());
+        services.AddScoped<IGraph1ItineraryDraftReader, Graph1ItineraryDraftReader>();
         services.AddOptions<CloudinaryOptions>().BindConfiguration("Cloudinary");
         services.AddOptions<RabbitMqOptions>().BindConfiguration("RabbitMQ");
         services.AddSingleton<IEventBus, RabbitMqEventBus>();

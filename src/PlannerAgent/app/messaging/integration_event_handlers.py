@@ -40,8 +40,22 @@ class PlanningRequestedIntegrationEventHandler:
             if payload["schemaVersion"] != 1 or correlation_id.int == 0:
                 raise ValueError("Invalid command.")
         except (KeyError, ValueError, TypeError) as error:
+            logger.exception(
+                "Rejected invalid planning-requested event (message_id=%s).",
+                event.id,
+            )
             raise RuntimeError("Invalid Graph 1 command.") from error
-        await execute_command(self._settings, run_id, event.id)
+        logger.info(
+            "Received planning-requested event (run_id=%s, message_id=%s).",
+            run_id,
+            event.id,
+        )
+        try:
+            await execute_command(self._settings, run_id, event.id)
+        except Exception:
+            logger.exception("Graph 1 command failed (run_id=%s).", run_id)
+            raise
+        logger.info("Graph 1 command completed (run_id=%s).", run_id)
 
 
 class PlanningChangedToAwaitingConfirmationIntegrationEventHandler:
@@ -113,24 +127,28 @@ class PlacesConfirmedIntegrationEventHandler:
             return
         failure = result.get("failure")
         failure_code = failure.get("code") if isinstance(failure, dict) else "unknown"
+        failure_message = failure.get("message") if isinstance(failure, dict) else None
+        failure_detail = _safe_failure_detail(failure_message)
         if status == "limit_reached":
             logger.warning(
-                "Graph 2 finished (run_id=%s, status=%s, code=%s, tool_calls=%s, "
+                "Graph 2 finished (run_id=%s, status=%s, code=%s, detail=%s, tool_calls=%s, "
                 "repair_rounds=%s, active_execution_ms=%s).",
                 run_id,
                 status,
                 failure_code,
+                failure_detail,
                 result.get("tool_calls", 0),
                 result.get("repair_rounds", 0),
                 result.get("active_execution_ms", 0),
             )
         else:
             logger.error(
-                "Graph 2 finished (run_id=%s, status=%s, code=%s, tool_calls=%s, "
+                "Graph 2 finished (run_id=%s, status=%s, code=%s, detail=%s, tool_calls=%s, "
                 "repair_rounds=%s, active_execution_ms=%s).",
                 run_id,
                 status,
                 failure_code,
+                failure_detail,
                 result.get("tool_calls", 0),
                 result.get("repair_rounds", 0),
                 result.get("active_execution_ms", 0),
@@ -141,6 +159,7 @@ class PlacesConfirmedIntegrationEventHandler:
         tools = HttpPlanningToolClient.from_settings(self._settings)
         model: GeminiItineraryModel | None = None
         try:
+            await tools.claim_graph2(run_id)
             model = GeminiItineraryModel.from_settings(self._settings)
             dependencies = GraphDependencies(
                 run_context_loader=CloudinaryRunContextLoader(storage),
@@ -149,7 +168,32 @@ class PlacesConfirmedIntegrationEventHandler:
                 model=model,
             )
             graph = build_planning_graph(dependencies)
-            return await graph.ainvoke({"run_id": run_id})
+            result = await graph.ainvoke({"run_id": run_id})
+            graph_status = result.get("status")
+            best_draft = result.get("best_draft")
+            if graph_status == "draft_ready" and not isinstance(best_draft, dict):
+                raise RuntimeError("Graph 2 returned draft_ready without a draft payload.")
+            if graph_status in {"draft_ready", "limit_reached"} and isinstance(best_draft, dict):
+                validation = best_draft.get("validationResult")
+                draft_status = (
+                    "draft_ready"
+                    if isinstance(validation, dict) and validation.get("valid") is True
+                    else "draft_with_issues"
+                )
+                draft_asset = {
+                    "runId": run_id,
+                    "status": draft_status,
+                    **best_draft,
+                }
+                public_id = f"{run_id}_drafting.json"
+                await storage.upload_json(public_id, draft_asset)
+                logger.info(
+                    "Uploaded Graph 2 draft to Cloudinary (run_id=%s, public_id=%s, status=%s).",
+                    run_id,
+                    public_id,
+                    draft_status,
+                )
+            return result
         finally:
             await tools.aclose()
             if model is not None:
@@ -163,8 +207,34 @@ class PlanningCompletedIntegrationEventHandler:
 
 
 async def send_email(event: PlanningCompletedIntegrationEvent) -> None:
-    print(f"Sending email for {event.payload.get('planId')}")
+    plan_id = event.payload.get("planId")
+    if not plan_id:
+        logger.warning(
+            "Email handler received planning-completed event without planId (run_id=%s); "
+            "no email sent.",
+            event.payload.get("runId", "unknown"),
+        )
+        print("Sending email for None")
+        return
+    logger.info("Email handler invoked (plan_id=%s).", plan_id)
+    print(f"Sending email for {plan_id}")
 
 
 async def send_notification(event: PlanningCompletedIntegrationEvent) -> None:
-    print(f"Sending notification for {event.payload.get('planId')}")
+    plan_id = event.payload.get("planId")
+    if not plan_id:
+        logger.warning(
+            "Notification handler received planning-completed event without planId "
+            "(run_id=%s); no notification sent.",
+            event.payload.get("runId", "unknown"),
+        )
+        print("Sending notification for None")
+        return
+    logger.info("Notification handler invoked (plan_id=%s).", plan_id)
+    print(f"Sending notification for {plan_id}")
+
+
+def _safe_failure_detail(value: object) -> str:
+    if not isinstance(value, str):
+        return "unavailable"
+    return " ".join(value.split())[:300] or "unavailable"

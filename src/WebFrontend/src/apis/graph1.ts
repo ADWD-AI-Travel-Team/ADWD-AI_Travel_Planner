@@ -28,6 +28,20 @@ export type Graph1Run = {
   error?: { code: string }
 }
 
+export type Graph1RunHistoryItem = {
+  runId: string
+  status: Graph1Run['status']
+  startedAt: string
+  failureCode?: string | null
+  groupName: string
+  dates: string[]
+}
+
+export async function getGraph1RunHistory(): Promise<Graph1RunHistoryItem[]> {
+  const { data } = await apiClient.get<{ items: Graph1RunHistoryItem[]; count: number }>('/agent/runs')
+  return data.items
+}
+
 export async function createGraph1Run(request: Graph1Request, key: string): Promise<Graph1Run> {
   try {
     const { data } = await apiClient.post<Graph1Run>('/agent/runs', request, {

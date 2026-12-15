@@ -152,7 +152,14 @@ public sealed class Graph1McpGuard(AppDbContext dbContext, ILogger<Graph1McpGuar
         }
 
         var now = await DatabaseTimeAsync(cancellationToken);
-        if ((run.Status != "collecting_candidates" && !(allowReady && run.Status == "awaiting_candidate_confirmation"))
+        var statusAllowsStage = credentials.WorkerStage switch
+        {
+            "graph2" => run.Status == "candidates_confirmed",
+            "graph1" => run.Status == "collecting_candidates"
+                || allowReady && run.Status == "awaiting_candidate_confirmation",
+            _ => false
+        };
+        if (!statusAllowsStage
             || run.WorkerLeaseId != credentials.LeaseId
             || run.WorkerFencingToken != credentials.FencingToken
             || run.WorkerLeaseExpiresAt is null || run.WorkerLeaseExpiresAt <= now)

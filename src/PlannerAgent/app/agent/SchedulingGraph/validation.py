@@ -207,7 +207,12 @@ def _validate_schedule(
         else:
             schedule = ItinerarySchedule.model_validate(output)
     except ValidationError as error:
-        return None, [item["msg"] for item in error.errors()]
+        details = error.errors(include_input=False, include_context=False)
+        return None, [
+            f"{'.'.join(str(part) for part in item.get('loc', ())) or 'response'}: "
+            f"{item.get('type', 'validation_error')} ({item.get('msg', 'invalid value')})"
+            for item in details[:12]
+        ]
 
     trip_request = state.get("trip_request")
     if not isinstance(trip_request, dict):
@@ -252,7 +257,11 @@ def _validate_schedule(
     if not scheduled_place_ids.issubset(selected_ids):
         return None, ["Schedule contains a place outside the confirmed selection"]
     if not pinned_ids.issubset(scheduled_place_ids):
-        return None, ["Schedule must include every pinned place"]
+        missing_pinned_ids = sorted(pinned_ids - scheduled_place_ids)
+        return None, [
+            "Schedule must include every pinned place; missing IDs: "
+            + ", ".join(missing_pinned_ids)
+        ]
     return schedule_data, []
 
 

@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Net.Http;
 using AITravelPlanner.Application.Auth;
 using AITravelPlanner.Application.Graph1;
 using Domain.Shared;
@@ -12,6 +13,7 @@ namespace AITravelPlanner.WebApi.Controllers;
 public sealed class Graph1RunsController(
     IGraph1RunAccess runAccess,
     IGraph1RunCreator runCreator,
+    IGraph1ItineraryDraftReader itineraryDraftReader,
     IAuthService authService,
     IAntiforgery antiforgery,
     IConfiguration configuration,
@@ -107,6 +109,55 @@ public sealed class Graph1RunsController(
             return Failure(400, "invalid-agent-request", "The request is invalid.");
         var result = await runAccess.ReadAsync(caller.Value.AccountId, caller.Value.SessionId, runId, cancellationToken);
         return result.IsSuccess ? Ok(result.Value) : MapGraphFailure(result.Error);
+    }
+
+    [HttpGet]
+    [EndpointSummary("List the current user's recent planning runs")]
+    [Produces("application/json", "application/problem+json")]
+    [ProducesResponseType(typeof(JsonElement), StatusCodes.Status200OK)]
+    public async Task<IActionResult> List(CancellationToken cancellationToken)
+    {
+        SetNoStore();
+        var caller = await GetCallerAsync(cancellationToken);
+        if (caller is null)
+            return Failure(401, "unauthenticated", "A valid enabled session is required.");
+        if (Request.Query.Count > 0 || Request.ContentLength is > 0 || Request.Headers.ContainsKey("Transfer-Encoding"))
+            return Failure(400, "invalid-agent-request", "The request is invalid.");
+        var result = await runAccess.ListAsync(
+            caller.Value.AccountId, caller.Value.SessionId, cancellationToken);
+        return result.IsSuccess ? Ok(result.Value) : MapGraphFailure(result.Error);
+    }
+
+    [HttpGet("{runId:guid}/itinerary-draft")]
+    [EndpointSummary("Read a Graph 2 itinerary draft")]
+    [Produces("application/json", "application/problem+json")]
+    [ProducesResponseType(typeof(JsonElement), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetItineraryDraft(Guid runId, CancellationToken cancellationToken)
+    {
+        SetNoStore();
+        var caller = await GetCallerAsync(cancellationToken);
+        if (caller is null)
+            return Failure(401, "unauthenticated", "A valid enabled session is required.");
+        if (Request.Query.Count > 0 || Request.ContentLength is > 0 || Request.Headers.ContainsKey("Transfer-Encoding"))
+            return Failure(400, "invalid-agent-request", "The request is invalid.");
+
+        var access = await runAccess.ReadAsync(
+            caller.Value.AccountId, caller.Value.SessionId, runId, cancellationToken);
+        if (access.IsFailure)
+            return MapGraphFailure(access.Error);
+
+        try
+        {
+            var draft = await itineraryDraftReader.ReadAsync(runId, cancellationToken);
+            return draft is null
+                ? Failure(404, "draft-not-ready", "The itinerary draft is not available yet.")
+                : Ok(draft.Value);
+        }
+        catch (Exception exception) when (exception is HttpRequestException
+            or JsonException or InvalidOperationException or FormatException or OverflowException)
+        {
+            return Failure(502, "draft-unavailable", "The itinerary draft could not be read.");
+        }
     }
 
     [HttpPost("{runId:guid}/candidate-confirmations")]

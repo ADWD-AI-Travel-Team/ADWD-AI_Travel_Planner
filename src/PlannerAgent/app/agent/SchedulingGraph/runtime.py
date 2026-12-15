@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import time
 from collections.abc import Awaitable, Callable, Mapping
 
@@ -17,6 +18,8 @@ from .contracts import (
 )
 from .state import AgentState
 from .validation import _terminal_update
+
+logger = logging.getLogger(__name__)
 
 
 async def _call_external(
@@ -46,6 +49,12 @@ async def _call_external(
         result = await asyncio.wait_for(call(), timeout=remaining_ms / 1000)
     except TimeoutError:
         elapsed = int((time.monotonic() - started) * 1000)
+        logger.error(
+            "Graph 2 external operation timed out (run_id=%s, operation=%s, elapsed_ms=%s).",
+            state.get("run_id", "unknown"),
+            operation,
+            elapsed,
+        )
         update = _terminal_update(
             state, "TIME_LIMIT", f"{operation} exceeded the active-time limit."
         )
@@ -57,6 +66,15 @@ async def _call_external(
         return ExternalCallResult(None, update)
     except (ContextLoadError, ToolExecutionError, ModelInvocationError) as error:
         elapsed = int((time.monotonic() - started) * 1000)
+        logger.error(
+            "Graph 2 external operation failed (run_id=%s, operation=%s, error_type=%s, "
+            "detail=%s, elapsed_ms=%s).",
+            state.get("run_id", "unknown"),
+            operation,
+            type(error).__name__,
+            " ".join(str(error).split())[:500],
+            elapsed,
+        )
         update = _terminal_update(state, f"{operation.upper()}_FAILED", str(error))
         update.update(
             tool_calls=tool_calls,

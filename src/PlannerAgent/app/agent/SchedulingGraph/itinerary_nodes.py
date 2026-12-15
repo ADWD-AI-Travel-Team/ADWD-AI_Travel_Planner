@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Awaitable, Callable
 
 from .contracts import (
@@ -22,12 +23,13 @@ from .validation import (
 )
 
 Node = Callable[[AgentState], Awaitable[AgentState]]
+logger = logging.getLogger(__name__)
 
 
 def create_itinerary_nodes(dependencies: GraphDependencies) -> dict[str, Node]:
     def prepare_model_context_node(state: AgentState, *, revision: bool) -> JsonObject:
         trip_request = state.get("trip_request")
-        selected_candidates, _, _ = _confirmed_selection(state)
+        selected_candidates, _, pinned_place_ids = _confirmed_selection(state)
         places = _model_safe_places(selected_candidates)
         aliases = state.get("traveler_aliases")
         member_caps = state.get("member_caps")
@@ -56,6 +58,7 @@ def create_itinerary_nodes(dependencies: GraphDependencies) -> dict[str, Node]:
         context: JsonObject = {
             "tripRequest": trip_request,
             "places": places,
+            "pinnedPlaceIds": pinned_place_ids,
             "travelerInterests": interests,
             "weather": reference_data.get("weather"),
             "travelerCaps": traveler_caps,
@@ -63,7 +66,9 @@ def create_itinerary_nodes(dependencies: GraphDependencies) -> dict[str, Node]:
             "groupBudgetVnd": group_budget,
             "hardConstraints": [
                 "Budget caps are mandatory. Interests and preferences must never "
-                "override an individual cap, the lowest group cap, or the group budget."
+                "override an individual cap, the lowest group cap, or the group budget.",
+                "Every place ID in pinnedPlaceIds must appear at least once in the itinerary. "
+                "Do not omit a pinned place when creating or revising the schedule.",
             ],
         }
         if revision:
@@ -82,25 +87,30 @@ def create_itinerary_nodes(dependencies: GraphDependencies) -> dict[str, Node]:
 
     def validate_model_output(state: AgentState, output: object) -> AgentState:
         if not isinstance(output, (str, dict)):
+            errors = ["Model output must be a JSON object or string"]
+            _log_schedule_rejection(state, errors)
             return {
                 "schema_valid": False,
-                "schema_errors": ["Model output must be a JSON object or string"],
+                "schema_errors": errors,
                 "repair_feedback": [
                     {
                         "code": "invalid-schema",
-                        "message": "Model output must be a JSON object or string",
+                        "message": errors[0],
                     }
                 ],
             }
         try:
             schedule, errors = _validate_schedule(output, state)
         except ContextLoadError as error:
+            errors = [str(error)]
+            _log_schedule_rejection(state, errors)
             return {
                 "schema_valid": False,
-                "schema_errors": [str(error)],
-                "repair_feedback": [{"code": "invalid-schema", "message": str(error)}],
+                "schema_errors": errors,
+                "repair_feedback": [{"code": "invalid-schema", "message": errors[0]}],
             }
         if errors or schedule is None:
+            _log_schedule_rejection(state, errors or ["No schedule was returned"])
             return {
                 "schema_valid": False,
                 "schema_errors": errors,
@@ -108,12 +118,33 @@ def create_itinerary_nodes(dependencies: GraphDependencies) -> dict[str, Node]:
                     {"code": "invalid-schema", "message": message} for message in errors
                 ],
             }
+        logger.info(
+            "Graph 2 itinerary schema accepted (run_id=%s, stage=%s, repair_round=%s, "
+            "days=%s, stops=%s).",
+            state.get("run_id", "unknown"),
+            state.get("revision_stage", "initial"),
+            state.get("repair_rounds", 0),
+            len(schedule.get("days", [])),
+            sum(len(day.get("stops", [])) for day in schedule.get("days", [])),
+        )
         return {
             "schema_valid": True,
             "schema_errors": [],
             "repair_feedback": [],
             "validated_schedule": schedule,
         }
+
+    def _log_schedule_rejection(state: AgentState, errors: list[str]) -> None:
+        summary = "; ".join(errors[:8])
+        if len(errors) > 8:
+            summary += f"; and {len(errors) - 8} more"
+        logger.warning(
+            "Graph 2 itinerary rejected (run_id=%s, stage=%s, repair_round=%s, errors=%s)",
+            state.get("run_id", "unknown"),
+            state.get("revision_stage", "initial"),
+            state.get("repair_rounds", 0),
+            summary[:1200],
+        )
 
     def travel_time_arguments(state: AgentState, schedule: JsonObject) -> JsonObject:
         trip_request = state.get("trip_request")
@@ -360,6 +391,14 @@ def create_itinerary_nodes(dependencies: GraphDependencies) -> dict[str, Node]:
 
         if repair_rounds >= MAX_REPAIR_ROUNDS:
             return _terminal_update(state, "REPAIR_LIMIT", "The run reached two repair rounds.")
+        logger.info(
+            "Graph 2 itinerary repair started (run_id=%s, repair_round=%s, stage=%s, "
+            "schema_valid=%s).",
+            state.get("run_id", "unknown"),
+            repair_rounds + 1,
+            state.get("revision_stage", "initial"),
+            state.get("schema_valid"),
+        )
         try:
             model_context = prepare_model_context_node(state, revision=True)
         except ContextLoadError as error:
@@ -428,6 +467,12 @@ def create_itinerary_nodes(dependencies: GraphDependencies) -> dict[str, Node]:
                 "INVALID_VALIDATION_RESULT",
                 "Plan validator returned an incomplete result.",
             )
+        logger.info(
+            "Graph 2 plan validation completed (run_id=%s, valid=%s, violations=%s).",
+            state.get("run_id", "unknown"),
+            validation["valid"],
+            len(validation["violations"]),
+        )
         return {**result.state_update, "validation_result": validation}
 
     async def update_best_draft_node(state: AgentState) -> AgentState:

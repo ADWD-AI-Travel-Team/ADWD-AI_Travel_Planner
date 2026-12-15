@@ -283,6 +283,45 @@ public sealed class Graph1InternalController(
         }
     }
 
+    [HttpPost("graph2-claims")]
+    [EndpointSummary("Claim a confirmed run for Graph 2")]
+    [Produces("application/json", "application/problem+json")]
+    [ProducesResponseType(typeof(Graph1WorkerClaim), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    [RequestSizeLimit(4096)]
+    public async Task<IActionResult> ClaimGraph2(Guid runId, CancellationToken cancellationToken)
+    {
+        Response.Headers.CacheControl = "no-store";
+        var authenticationFailure = AuthenticateWorker();
+        if (authenticationFailure is not null)
+            return authenticationFailure;
+        if (Request.Query.Count > 0 || !Request.HasJsonContentType())
+            return InvalidInternalRequest();
+
+        JsonDocument document;
+        try
+        {
+            document = await JsonDocument.ParseAsync(Request.Body, cancellationToken: cancellationToken);
+        }
+        catch (JsonException)
+        {
+            return InvalidInternalRequest();
+        }
+
+        using (document)
+        {
+            if (document.RootElement.ValueKind != JsonValueKind.Object
+                || document.RootElement.EnumerateObject().Any())
+                return InvalidInternalRequest();
+
+            var result = await workerClaims.ClaimGraph2Async(runId, cancellationToken);
+            return result.IsSuccess ? Ok(result.Value) : MapFailure(result.Error);
+        }
+    }
+
     [HttpGet("context")]
     [EndpointSummary("Read the authorized Graph 1 run context")]
     [EndpointDescription("Returns frozen dates and the daily window for a worker with a current run capability.")]
@@ -351,7 +390,14 @@ public sealed class Graph1InternalController(
         {
             return false;
         }
-        credentials = new Graph1McpCredentials(runId, leaseId, fencingToken, capability[0]!);
+        var workerStage = "graph1";
+        if (Request.Headers.TryGetValue("X-Worker-Stage", out var stageHeader))
+        {
+            if (stageHeader.Count != 1 || stageHeader[0] is not ("graph1" or "graph2"))
+                return false;
+            workerStage = stageHeader[0]!;
+        }
+        credentials = new Graph1McpCredentials(runId, leaseId, fencingToken, capability[0]!, workerStage);
         return true;
     }
 
