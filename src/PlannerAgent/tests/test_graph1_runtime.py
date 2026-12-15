@@ -355,6 +355,23 @@ def test_proposal_schema_scores_up_to_twenty_candidates() -> None:
     assert candidates["maxItems"] == 20
 
 
+def test_proposal_schema_avoids_non_string_const_for_member_without_interests() -> None:
+    planning_data = json.dumps(
+        {
+            "trip": {"dates": ["2026-12-20"]},
+            "members": [{"travelerAlias": "traveler-1", "interests": []}],
+            "places": [{"placeId": "p001"}],
+        }
+    )
+
+    schema = proposal_schema(planning_data)
+
+    scores = schema["properties"]["candidates"]["items"]["properties"]["scores"]["items"]
+    score_schema = scores["anyOf"][0]["properties"]["score"]
+    assert "const" not in score_schema
+    assert score_schema["minimum"] == score_schema["maximum"] == 5
+
+
 PLANNING_DATA = json.dumps(
     {
         "trip": {

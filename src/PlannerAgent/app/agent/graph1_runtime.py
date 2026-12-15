@@ -317,7 +317,7 @@ def proposal_schema(planning_data: str) -> dict[str, Any]:
                     "score": (
                         {"type": "integer", "minimum": 0, "maximum": 10}
                         if member["interests"]
-                        else {"type": "integer", "const": 5}
+                        else {"type": "integer", "minimum": 5, "maximum": 5}
                     ),
                     "reason": {"type": "string", "minLength": 1, "maxLength": 300},
                 },
