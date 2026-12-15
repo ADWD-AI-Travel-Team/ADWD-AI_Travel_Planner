@@ -50,7 +50,7 @@ public sealed class AuthHttpContractTests
         Assert.Contains("session_id=", setCookie);
         Assert.Contains("httponly", setCookie, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("secure", setCookie, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("samesite=lax", setCookie, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("samesite=none", setCookie, StringComparison.OrdinalIgnoreCase);
         using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         Assert.Equal("member@example.com", document.RootElement.GetProperty("email").GetString());
         Assert.Equal("Member", document.RootElement.GetProperty("displayName").GetString());

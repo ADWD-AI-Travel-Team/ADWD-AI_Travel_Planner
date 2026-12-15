@@ -203,7 +203,7 @@ public sealed class AuthController(
         {
             HttpOnly = true,
             Secure = true,
-            SameSite = SameSiteMode.Lax,
+            SameSite = AuthCookiePolicy.SameSite,
             Path = "/",
             Expires = DateTimeOffset.UnixEpoch,
             MaxAge = TimeSpan.Zero
@@ -323,7 +323,7 @@ public sealed class AuthController(
         {
             HttpOnly = true,
             Secure = true,
-            SameSite = SameSiteMode.Lax,
+            SameSite = AuthCookiePolicy.SameSite,
             Path = "/",
             Expires = expiresAt
         });
