@@ -30,6 +30,16 @@ class GraphFailure(Exception):
         self.code = code
 
 
+def describe_provider_error(error: BaseException) -> str:
+    """Summarize a provider exception without leaking credentials or prompts."""
+    if isinstance(error, errors.APIError):
+        return (
+            f"{type(error).__name__} code={error.code} status={error.status} "
+            f"message={error.message}"
+        )
+    return f"{type(error).__name__}: {error}"
+
+
 class GraphAlreadyHandled(GraphFailure):
     pass
 
@@ -170,6 +180,7 @@ class GeminiCandidateModel:
     def from_settings(cls, settings: Settings) -> "GeminiCandidateModel":
         api_key = settings.gemini_api_key
         if api_key is None or not api_key.get_secret_value():
+            logger.error("Gemini API key is not configured for the planner agent.")
             raise GraphFailure("provider-unavailable")
         return cls(
             genai.Client(api_key=api_key.get_secret_value()),
@@ -228,13 +239,20 @@ class GeminiCandidateModel:
                 ),
             )
         except Exception as error:
+            logger.exception("Gemini tool selection failed: %s", describe_provider_error(error))
             raise GraphFailure("provider-unavailable") from error
         choice = response.text
         if not isinstance(choice, str):
+            logger.error("Gemini tool selection returned no text choice.")
             raise GraphFailure("provider-unavailable")
         normalized = choice.strip()
         if normalized == "none" or normalized in available_tools:
             return normalized
+        logger.error(
+            "Gemini tool selection returned an unknown choice %r (available=%s).",
+            normalized,
+            available_tools,
+        )
         raise GraphFailure("provider-unavailable")
 
     async def propose(self, planning_data: str, *, repair: bool) -> dict[str, Any]:
@@ -266,9 +284,11 @@ class GeminiCandidateModel:
                 ),
             )
         except Exception as error:
+            logger.exception("Gemini candidate proposal failed: %s", describe_provider_error(error))
             raise GraphFailure("provider-unavailable") from error
         text = response.text
         if not isinstance(text, str):
+            logger.error("Gemini candidate proposal returned no text.")
             raise GraphFailure("invalid-candidate-proposal")
         try:
             proposal = json.loads(text)
