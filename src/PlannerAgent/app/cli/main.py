@@ -1,0 +1,219 @@
+"""Entry point of the agent CLI: data folder + requests file -> plans and tool log."""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import json
+import sys
+import time
+from pathlib import Path
+
+from app.agent.SchedulingGraph.contracts import (
+    MAX_ACTIVE_EXECUTION_MS,
+    MAX_REPAIR_ROUNDS,
+    MAX_TOOL_CALLS,
+)
+from app.cli.data_source import DataError, TravelData, load_data, parse_clock
+from app.cli.planner import Request, Stop, build_plan, parse_request
+from app.cli.tools import FilePlanningTools
+
+
+class PreflightError(Exception):
+    """Invalid flags, inputs or output location, before any planning starts."""
+
+
+def _parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="python -m app.cli.main",
+        description=(
+            "Plan every request in a requests file over a local data folder and "
+            "write plans.jsonl and tool-log.jsonl."
+        ),
+    )
+    parser.add_argument("--data", required=True, help="folder with the travel data files")
+    parser.add_argument("--requests", required=True, help="requests file, one JSON object per line")
+    parser.add_argument("--out", required=True, help="new output folder for the run")
+    return parser
+
+
+def read_requests(path: Path) -> list[Request]:
+    try:
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as error:
+        raise PreflightError(f"the requests file cannot be read: {error}") from error
+    requests: list[Request] = []
+    seen: set[str] = set()
+    for number, raw in enumerate(text.splitlines(), start=1):
+        if not raw.strip():
+            continue
+        try:
+            parsed = json.loads(raw)
+        except json.JSONDecodeError as error:
+            raise PreflightError(f"requests line {number} is not valid JSON") from error
+        try:
+            request = parse_request(parsed, number)
+        except ValueError as error:
+            raise PreflightError(str(error)) from error
+        if request.request_id in seen:
+            raise PreflightError(f"requests line {number} repeats id {request.request_id}")
+        seen.add(request.request_id)
+        requests.append(request)
+    if not requests:
+        raise PreflightError("the requests file has no requests")
+    return requests
+
+
+def _check_preflight(args: argparse.Namespace) -> tuple[TravelData, list[Request]]:
+    out = Path(args.out)
+    if out.exists():
+        raise PreflightError(
+            f"the output folder already exists: {out}; choose a new folder, nothing is deleted"
+        )
+    try:
+        data = load_data(Path(args.data))
+    except DataError as error:
+        raise PreflightError(str(error)) from error
+    requests = read_requests(Path(args.requests))
+    for request in requests:
+        if request.starting_point not in data.travel_nodes:
+            raise PreflightError(
+                f"{request.request_id}: the starting point {request.starting_point} "
+                "is not a node in travel_time_matrix.json"
+            )
+        for day in request.dates:
+            if _in_forecast(request.as_of, day) and day not in data.weather:
+                raise PreflightError(
+                    f"{request.request_id}: the data folder has no forecast for {day}"
+                )
+    return data, requests
+
+
+def _in_forecast(as_of: str, day: str) -> bool:
+    from datetime import date
+
+    return 0 <= (date.fromisoformat(day) - date.fromisoformat(as_of)).days < 7
+
+
+def _window(request: Request) -> tuple[int, int]:
+    start = parse_clock(request.hours_from)
+    end = parse_clock(request.hours_to)
+    assert start is not None and end is not None
+    return start, end
+
+
+async def plan_one(
+    data: TravelData, request: Request
+) -> tuple[list[Stop], list[tuple[str, dict[str, object]]]]:
+    """Build one plan, using the shared tools for validation.
+
+    The returned calls are the tool calls exactly as they were made, with the
+    arguments the tool received, so the tool log can be written honestly.
+    """
+    window_start, window_end = _window(request)
+    tools = FilePlanningTools(
+        data,
+        members=request.members,
+        caps=request.caps,
+        group_total=request.group_total,
+        as_of=request.as_of,
+        dates=request.dates,
+    )
+    tool_calls: list[tuple[str, dict[str, object]]] = []
+    stops: list[Stop] = []
+    repairs = 0
+    started = time.monotonic()
+    attempt = 0
+    while True:
+        stops = build_plan(
+            data,
+            request,
+            window_start=window_start,
+            window_end=window_end,
+            day_start=window_start,
+            day_end=window_end,
+            avoid={stop.place_id for stop in stops} if attempt else frozenset(),
+        )
+        attempt += 1
+        if not stops or len(tool_calls) >= MAX_TOOL_CALLS:
+            break
+        arguments = {"stops": [stop.as_json() for stop in stops]}
+        tool_calls.append(("validate_plan", arguments))
+        result = await tools.call("cli", "validate_plan", arguments)
+        if result.get("valid") is True:
+            break
+        if repairs >= MAX_REPAIR_ROUNDS:
+            break
+        repairs += 1
+        if (time.monotonic() - started) * 1000 >= MAX_ACTIVE_EXECUTION_MS:
+            break
+    return stops, tool_calls
+
+
+def _per_person_cost(data: TravelData, request: Request, stops: list[Stop]) -> dict[str, int]:
+    totals = {alias: 0 for alias in request.members}
+    for stop in stops:
+        for allocation in stop.items:
+            item = data.menu.get(str(allocation["item"]))
+            if item is None:
+                continue
+            for alias in allocation.get("for", request.members):
+                totals[str(alias)] += item.price_vnd
+    return totals
+
+
+async def run(args: argparse.Namespace) -> int:
+    try:
+        data, requests = _check_preflight(args)
+    except PreflightError as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 2
+
+    out = Path(args.out)
+    out.mkdir(parents=True)
+    plan_lines: list[str] = []
+    log_lines: list[str] = []
+    for request in requests:
+        started = time.monotonic()
+        stops, tool_calls = await plan_one(data, request)
+        elapsed = round(time.monotonic() - started, 2)
+        plan_lines.append(
+            json.dumps(
+                {
+                    "requestId": request.request_id,
+                    "stops": [stop.as_json() for stop in stops],
+                    "perPersonCost": _per_person_cost(data, request, stops),
+                    "toolCalls": len(tool_calls),
+                    "seconds": elapsed,
+                },
+                ensure_ascii=False,
+            )
+        )
+        for sequence, (tool, arguments) in enumerate(tool_calls, start=1):
+            log_lines.append(
+                json.dumps(
+                    {
+                        "requestId": request.request_id,
+                        "seq": sequence,
+                        "tool": tool,
+                        "args": arguments,
+                    },
+                    ensure_ascii=False,
+                )
+            )
+    (out / "plans.jsonl").write_text("\n".join(plan_lines) + "\n", encoding="utf-8")
+    (out / "tool-log.jsonl").write_text("\n".join(log_lines) + "\n", encoding="utf-8")
+    print(f"wrote {len(plan_lines)} plans and {len(log_lines)} tool calls to {out}")
+    return 0
+
+
+def main() -> int:
+    args = _parser().parse_args()
+    return asyncio.run(run(args))
+
+
+if __name__ == "__main__":
+    sys.exit(main())
+
+
+__all__ = ["main", "plan_one", "read_requests", "run"]
