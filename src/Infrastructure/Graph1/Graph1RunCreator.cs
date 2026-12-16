@@ -238,7 +238,7 @@ public sealed class Graph1RunCreator(
         var disposition = run.Status switch
         {
             "collecting_candidates" => Graph1CreationDisposition.InProgressReplay,
-            "awaiting_candidate_confirmation" or "candidates_confirmed" or "failed" =>
+            "awaiting_candidate_confirmation" or "candidates_confirmed" or "failed" or "limit_reached" =>
                 Graph1CreationDisposition.TerminalReplay,
             _ => throw new InvalidOperationException("The stored Graph 1 run status is invalid.")
         };

@@ -343,3 +343,19 @@ supplied for that entry; it is not evidence of an action that occurred.
 - **Limitations:** The p90 time failure (85 s > 60 s) is provider latency, not a logic error, and remains open for the report.
 - **Evidence:** `src/PlannerAgent/app/cli/main.py`, `src/PlannerAgent/tests/test_cli.py`.
 - **Suggested commit:** `fix(pa4): enforce the individual amount in the live validator`.
+
+## 2026-12-16 - Publish a partial Graph 1 result at the time limit
+
+- **Tool / model:** Cursor / Claude Opus 4.6 (Agent mode).
+- **Part of the work:** PA4, making the 90-second limit return a result with a warning instead of only a failure.
+- **Branch:** `feature/pa4-eval-gate`.
+- **Task given:** The user asked how to make the run still return a result with a warning that it is not fully verified at 90 seconds, and asked for items 1 and 2 of the proposed plan.
+- **Sources read:** `app/agent/graph1_runtime.py`, `app/agent/SchedulingGraph/{runtime,validation,graph}.py`, `src/Infrastructure/Graph1/{Graph1RunAccess,Graph1FailureRecorder,Graph1CandidateCompletion,Graph1McpGuard,Graph1RunCreator}.cs`, `src/WebApi/Controllers/Graph1{Internal,Runs}Controller.cs`, `src/Domain/Entities/AgentRun.cs`, `tests/AITravelPlanner.ContractTests/Feature4Graph1RunContextHttpTests.cs`.
+- **How we found the problem:** Graph 2 already returns its best draft with `status: limit_reached` and a `TIME_LIMIT` warning, but Graph 1 used one hard `asyncio.timeout(90)` and always recorded a failure. Core also had no `limit_reached` status and always returned `warning: null`.
+- **What the assistant produced:** The worker now has a soft 85-second deadline and a hard 90-second backstop. At the soft deadline it cancels the graph, and if Core already accepted a proposal (tracked in a shared progress dict) it finishes that proposal; otherwise it records a `candidate-time-limit` warning. Core has a new `POST /internal/agent/runs/{runId}/warnings` endpoint, `Graph1FailureRecorder.RecordWarningAsync` sets `status = limit_reached` with the code in `failure_code`, `Graph1RunAccess` returns that code as `warning` and accepts the status, and `Graph1RunCreator` treats it as a terminal replay. The runs controller answers `303 See Other` for it. Two Python tests cover publishing an accepted proposal and warning without one; one contract test covers the warning endpoint.
+- **Changed through human review:** The user approved items 1 and 2 of the plan and asked for this log entry.
+- **Rejected through human review:** Bypassing the lease guard in the completion path was reverted; the warning path stays inside the normal capability, lease and membership checks. No migration and no existing test or validator rule was changed; the status column already allows 40 characters.
+- **Validation:** PlannerAgent `pytest -q` 79 passed, 1 skipped; ruff check and format clean. `dotnet build` clean (0 warnings); `dotnet test --no-build` 4 architecture + 386 contract tests passed, 2 skipped (opt-in end-to-end); `bash scripts/check-format.sh` clean. The first contract run failed only because Docker was not running; it passed after starting Docker.
+- **Limitations:** Without an accepted proposal the run still has no itinerary; it ends with a warning and no candidates. The `warnings` request is not retried by the worker if Core is unreachable at the deadline. The soft deadline is a constant, not a setting.
+- **Evidence:** `src/PlannerAgent/app/agent/graph1_runtime.py`, `src/PlannerAgent/tests/test_graph1_runtime.py`, `src/Infrastructure/Graph1/{Graph1FailureRecorder,Graph1RunAccess,Graph1RunCreator}.cs`, `src/WebApi/Controllers/Graph1InternalController.cs`, `tests/AITravelPlanner.ContractTests/Feature4Graph1RunContextHttpTests.cs`.
+- **Suggested commit:** `feat(graph1): publish a partial result with a warning at the time limit`.

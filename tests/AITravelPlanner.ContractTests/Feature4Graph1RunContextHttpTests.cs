@@ -318,6 +318,60 @@ public sealed class Feature4Graph1RunContextHttpTests(Graph1PostgresFixture fixt
         Assert.Equal("provider-unavailable", failed.FailureCode);
     }
 
+    [Fact]
+    public async Task Warning_records_a_partial_result_instead_of_failing_the_run()
+    {
+        await using var dbContext = fixture.CreateDbContext();
+        var session = new PlanningSession
+        {
+            OwnerAccountId = fixture.AccountId,
+            GroupId = fixture.GroupId,
+            ClientSubmissionId = Guid.NewGuid(),
+            CreationFingerprint = "synthetic",
+            Dates = JsonSerializer.SerializeToElement(PlanningDates),
+            DailyStart = new TimeOnly(9, 0),
+            DailyEnd = new TimeOnly(21, 0),
+            StartingPlaceId = "p001",
+            TotalBudgetVnd = 1_000_000
+        };
+        session.Members.Add(new PlanningMember
+        {
+            PlanningSessionId = session.PlanningSessionId,
+            AccountId = fixture.AccountId,
+            TravelerAlias = "traveler-1",
+            CapVnd = 500_000,
+            ProfileSnapshot = JsonSerializer.SerializeToElement(new { interests = History, visitedPlaceIds = Array.Empty<string>() })
+        });
+        var run = new AgentRun
+        {
+            PlanningSessionId = session.PlanningSessionId,
+            WorkerLeaseId = Guid.NewGuid(),
+            WorkerFencingToken = 1,
+            WorkerCapabilityHash = SHA256.HashData(Encoding.UTF8.GetBytes(Capability)),
+            WorkerLeaseExpiresAt = DateTimeOffset.UtcNow.AddMinutes(5)
+        };
+        dbContext.PlanningSessions.Add(session);
+        dbContext.AgentRuns.Add(run);
+        await dbContext.SaveChangesAsync();
+
+        await using var host = new ContextTestHost(dbContext.Database.GetConnectionString()!);
+        using var client = host.CreateClient(new WebApplicationFactoryClientOptions
+        {
+            BaseAddress = new Uri("https://localhost")
+        });
+        using (var invalid = CreateWarningRequest(run.RunId, run.WorkerLeaseId!.Value, Capability, "raw exception"))
+        using (var response = await client.SendAsync(invalid))
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        using (var warning = CreateWarningRequest(run.RunId, run.WorkerLeaseId!.Value, Capability, "candidate-time-limit"))
+        using (var response = await client.SendAsync(warning))
+            Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+
+        await using var reader = fixture.CreateDbContext();
+        var limited = await reader.AgentRuns.AsNoTracking().SingleAsync(item => item.RunId == run.RunId);
+        Assert.Equal("limit_reached", limited.Status);
+        Assert.Equal("candidate-time-limit", limited.FailureCode);
+    }
+
     private static async Task AssertProblemAsync(
         HttpClient client, Guid runId, string? secret, string? capability, HttpStatusCode status, string code)
     {
@@ -759,6 +813,19 @@ public sealed class Feature4Graph1RunContextHttpTests(Graph1PostgresFixture fixt
     private static HttpRequestMessage CreateFailureRequest(Guid runId, Guid leaseId, string capability, string code)
     {
         var request = new HttpRequestMessage(HttpMethod.Post, $"/internal/agent/runs/{runId:D}/failures")
+        {
+            Content = JsonContent.Create(new { code })
+        };
+        request.Headers.Add("X-MCP-Secret-Key", WorkerSecret);
+        request.Headers.Add("X-Run-Capability", capability);
+        request.Headers.Add("X-Lease-Id", leaseId.ToString("D"));
+        request.Headers.Add("X-Fencing-Token", "1");
+        return request;
+    }
+
+    private static HttpRequestMessage CreateWarningRequest(Guid runId, Guid leaseId, string capability, string code)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, $"/internal/agent/runs/{runId:D}/warnings")
         {
             Content = JsonContent.Create(new { code })
         };

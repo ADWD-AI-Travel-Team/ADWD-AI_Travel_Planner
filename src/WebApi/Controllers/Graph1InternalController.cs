@@ -110,6 +110,47 @@ public sealed class Graph1InternalController(
         }
     }
 
+    [HttpPost("warnings")]
+    [EndpointSummary("Record a partial Graph 1 result at the time limit")]
+    [Produces("application/problem+json")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    [RequestSizeLimit(4096)]
+    public async Task<IActionResult> RecordWarning(Guid runId, CancellationToken cancellationToken)
+    {
+        Response.Headers.CacheControl = "no-store";
+        var authenticationFailure = AuthenticateWorker();
+        if (authenticationFailure is not null)
+            return authenticationFailure;
+        if (!TryReadCredentials(runId, out var credentials))
+            return Failure(StatusCodes.Status403Forbidden, "run-capability-invalid",
+                "The run capability or lease is missing or invalid.");
+        if (Request.Query.Count > 0 || !Request.HasJsonContentType())
+            return InvalidInternalRequest();
+        JsonDocument document;
+        try
+        {
+            document = await JsonDocument.ParseAsync(Request.Body, cancellationToken: cancellationToken);
+        }
+        catch (JsonException)
+        {
+            return InvalidInternalRequest();
+        }
+        using (document)
+        {
+            var body = document.RootElement;
+            if (body.ValueKind != JsonValueKind.Object || body.EnumerateObject().Count() != 1
+                || !body.TryGetProperty("code", out var code) || code.ValueKind != JsonValueKind.String
+                || string.IsNullOrWhiteSpace(code.GetString()))
+                return InvalidInternalRequest();
+            var result = await failureRecorder.RecordWarningAsync(credentials!, code.GetString()!, cancellationToken);
+            return result.IsSuccess ? NoContent() : MapFailure(result.Error);
+        }
+    }
+
     [HttpPost("lease-renewals")]
     [EndpointSummary("Renew a current Graph 1 worker lease")]
     [Produces("application/json", "application/problem+json")]

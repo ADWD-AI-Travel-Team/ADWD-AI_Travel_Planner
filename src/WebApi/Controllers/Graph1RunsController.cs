@@ -95,6 +95,11 @@ public sealed class Graph1RunsController(
                     ?? throw new InvalidOperationException("The run failure code is unavailable.");
                 return Failure(StatusForFailureCode(code), code, "Candidate discovery failed.");
             }
+            if (status == "limit_reached")
+            {
+                Response.Headers.Location = location;
+                return StatusCode(StatusCodes.Status303SeeOther);
+            }
             var remaining = TimeSpan.FromSeconds(20) - timeProvider.GetElapsedTime(started);
             if (remaining <= TimeSpan.Zero)
                 break;
