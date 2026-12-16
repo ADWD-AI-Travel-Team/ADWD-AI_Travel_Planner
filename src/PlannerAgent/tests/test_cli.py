@@ -213,6 +213,26 @@ def test_indoor_place_is_kept_during_the_same_rainy_hours(tmp_path: Path) -> Non
 
 
 # ------------------------------------------------------- validator rules
+def test_first_stop_must_leave_travel_time_from_the_starting_point(tmp_path: Path) -> None:
+    data = _load(tmp_path / "data")
+    kwargs = {
+        "members": ["m1"],
+        "caps": {},
+        "group_total": None,
+        "as_of": "2026-12-14",
+        "starting_point": "start",
+        "window_start_minutes": 9 * 60,
+    }
+
+    too_early = [_stop("p1", "09:00", "10:00", [_item("p1-m1")])]
+    violations = validate_schedule(data, too_early, **kwargs)
+    assert [violation["code"] for violation in violations] == ["travel-gap-too-short"]
+    assert violations[0]["stop"] == 1
+
+    late_enough = [_stop("p1", "09:10", "10:10", [_item("p1-m1")])]
+    assert validate_schedule(data, late_enough, **kwargs) == []
+
+
 def test_rain_rule_passes_at_60_and_fails_above_and_when_missing(tmp_path: Path) -> None:
     rain: list[int | None] = [0] * 9 + [60] + [61] + [None] * 13
     data = _load(tmp_path / "data", rain)

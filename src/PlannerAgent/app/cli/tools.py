@@ -28,6 +28,8 @@ class FilePlanningTools:
         group_total: int | None,
         as_of: str,
         dates: list[str],
+        starting_point: str | None = None,
+        window_start_minutes: int | None = None,
     ) -> None:
         self._data = data
         self._members = list(members)
@@ -35,6 +37,8 @@ class FilePlanningTools:
         self._group_total = group_total
         self._as_of = as_of
         self._dates = list(dates)
+        self._starting_point = starting_point
+        self._window_start_minutes = window_start_minutes
         self.calls: list[tuple[str, JsonObject]] = []
 
     async def call(self, run_id: str, tool_name: str, arguments: JsonObject) -> JsonObject:
@@ -181,6 +185,8 @@ class FilePlanningTools:
             caps=self._caps,
             group_total=self._group_total,
             as_of=self._as_of,
+            starting_point=self._starting_point,
+            window_start_minutes=self._window_start_minutes,
         )
         return {"valid": not violations, "violations": violations}
 
@@ -228,6 +234,8 @@ def validate_schedule(
     caps: dict[str, int],
     group_total: int | None,
     as_of: str,
+    starting_point: str | None = None,
+    window_start_minutes: int | None = None,
 ) -> list[JsonObject]:
     """V1-V5 over a final schedule, using the same rule codes as Core."""
     violations: list[JsonObject] = []
@@ -293,10 +301,13 @@ def validate_schedule(
 
     for day in sorted({str(stop.get("date")) for stop in stops}):
         previous: JsonObject | None = None
+        first: tuple[int, JsonObject, int | None] | None = None
         for index, stop in enumerate(stops, start=1):
             if stop.get("date") != day:
                 continue
             start = start_of(stop)
+            if previous is None and first is None:
+                first = (index, stop, start)
             if previous is not None:
                 previous_end = end_of(previous)
                 previous_place = place_of(previous)
@@ -317,6 +328,26 @@ def validate_schedule(
                             index,
                         )
             previous = stop
+        # The first stop of a day is reached from the starting point at the start
+        # of the requested window, so the same gap rule applies to that leg.
+        # Without it a plan could start before the traveler could arrive, and
+        # only the eval would notice.
+        if starting_point is not None and window_start_minutes is not None and first is not None:
+            first_index, first_stop, first_start = first
+            first_place = place_of(first_stop)
+            needed = (
+                data.travel_minutes(starting_point, first_place.place_id)
+                if first_place is not None
+                else None
+            )
+            gap = first_start - window_start_minutes if first_start is not None else None
+            if needed is not None and gap is not None and gap < needed:
+                add(
+                    "V3",
+                    "travel-gap-too-short",
+                    f"{needed} min are needed from the starting point but the gap is {gap} min.",
+                    first_index,
+                )
 
     totals = {alias: 0 for alias in members}
     for stop in stops:

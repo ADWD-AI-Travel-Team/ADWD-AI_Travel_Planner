@@ -147,6 +147,8 @@ async def plan_one(
         group_total=request.group_total,
         as_of=request.as_of,
         dates=request.dates,
+        starting_point=request.starting_point,
+        window_start_minutes=_window(request)[0],
     )
     tool_calls: list[tuple[str, dict[str, object]]] = []
     stops: list[Stop] = []
@@ -207,6 +209,8 @@ async def plan_one_with_model(
         group_total=request.group_total,
         as_of=request.as_of,
         dates=request.dates,
+        starting_point=request.starting_point,
+        window_start_minutes=_window(request)[0],
     )
     tool_calls: list[tuple[str, dict[str, object]]] = []
     started = time.monotonic()

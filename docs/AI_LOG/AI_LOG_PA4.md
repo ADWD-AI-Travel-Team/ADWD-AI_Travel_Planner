@@ -375,3 +375,19 @@ supplied for that entry; it is not evidence of an action that occurred.
 - **Limitations:** The delay is manual, not adaptive to the remaining TPM; a run still fails a request on 429 instead of retrying it. The model must read the matrix form correctly, which only a live run can confirm.
 - **Evidence:** `src/PlannerAgent/app/cli/model.py`, `src/PlannerAgent/app/cli/main.py`, `scripts/run-eval.sh`, `src/PlannerAgent/tests/test_cli.py`.
 - **Suggested commit:** `feat(pa4): shrink the live context and pace requests under the token limit`.
+
+## 2026-12-17 - Check the first stop's travel time from the starting point
+
+- **Tool / model:** Cursor / Claude Opus 4.6 (Agent mode).
+- **Part of the work:** PA4 criterion 1 (a stable eval gate), after a live rerun failed on `d03`.
+- **Branch:** `feature/pa4-eval-gate`.
+- **Task given:** After the rerun still failed, the user asked whether waiting for the model to stabilize was enough; I explained the remaining `TRAVEL_TIME` violation and offered to close the validator gap, and the user chose that option and asked for an AI log entry and a commit message.
+- **Sources read:** `app/cli/{tools,main,model}.py`, `travel-eval/eval.mjs` (TRAVEL_TIME rule), `tests/test_cli.py`, `runs/pa4/pr-dev-subset-2/plans.jsonl`.
+- **How we found the problem:** The rerun (`pr-dev-subset-2`) had 4/4 plans, p90 11.45 s and no time violation, but `d03` was rejected by eval: the first stop started at 09:00 while the starting point `p017` was 7 motorbike minutes from `p003`. `validate_schedule` only compared consecutive stops, never the starting point to the first stop, so the repair loop could not see the violation.
+- **What the assistant produced:** `validate_schedule` takes an optional `starting_point` and `window_start_minutes`. For the first stop of each day it applies the same V3 gap rule against the start of the requested window, as `eval.mjs` does. `FilePlanningTools` passes both values from the request. A new test asserts that a first stop at 09:00 is rejected and one at 09:10 passes. Re-validating the saved plans gives `d03 ['travel-gap-too-short']` and nothing for the other three, matching the eval.
+- **Changed through human review:** The user chose this fix over rerunning and hoping.
+- **Rejected through human review:** Loosening the eval or raising the 90-second bar was not done; the validator was made stricter.
+- **Validation:** `pytest -q` 81 passed, 1 skipped; ruff check and format clean. The eval gate itself was not rerun because the change is in the validator, not yet in a live plan.
+- **Limitations:** The rule only fires when the caller passes the starting point; other callers keep the old behavior. The live rerun has not been repeated after the fix, so whether the model now repairs `d03` is unproven.
+- **Evidence:** `src/PlannerAgent/app/cli/tools.py`, `src/PlannerAgent/app/cli/main.py`, `src/PlannerAgent/tests/test_cli.py`.
+- **Suggested commit:** `fix(pa4): check the first stop's travel time from the starting point`.
