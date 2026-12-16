@@ -131,6 +131,28 @@ def _window(request: Request) -> tuple[int, int]:
     return start, end
 
 
+def _warn_unresolved_plan(request_id: str, violations: list[object]) -> None:
+    """Make an unresolved plan loud: it is still written, but never silently.
+
+    The eval treats a missing plan as worse than an invalid one, so the plan is
+    kept; the warning on stderr names every remaining violation instead.
+    """
+    summary: list[str] = []
+    for violation in violations:
+        if not isinstance(violation, dict):
+            summary.append(str(violation))
+            continue
+        code = violation.get("code") or violation.get("rule")
+        stop = violation.get("stop")
+        summary.append(f"{code} at stop {stop}" if stop is not None else str(code))
+    detail = "; ".join(summary) if summary else "no details"
+    print(
+        f"warning: {request_id}: the plan is still invalid after repair "
+        f"({len(violations)} violation(s): {detail})",
+        file=sys.stderr,
+    )
+
+
 async def plan_one(
     data: TravelData, request: Request
 ) -> tuple[list[Stop], list[tuple[str, dict[str, object]]]]:
@@ -155,6 +177,7 @@ async def plan_one(
     repairs = 0
     started = time.monotonic()
     attempt = 0
+    last_violations: list[object] = []
     while True:
         stops = build_plan(
             data,
@@ -172,12 +195,17 @@ async def plan_one(
         tool_calls.append(("validate_plan", arguments))
         result = await tools.call("cli", "validate_plan", arguments)
         if result.get("valid") is True:
+            last_violations = []
             break
+        violations = result.get("violations")
+        last_violations = violations if isinstance(violations, list) else []
         if repairs >= MAX_REPAIR_ROUNDS:
             break
         repairs += 1
         if (time.monotonic() - started) * 1000 >= MAX_ACTIVE_EXECUTION_MS:
             break
+    if last_violations:
+        _warn_unresolved_plan(request.request_id, last_violations)
     return stops, tool_calls
 
 
@@ -216,6 +244,7 @@ async def plan_one_with_model(
     started = time.monotonic()
     output = await model.plan(build_model_context(data, request))
     repairs = 0
+    last_violations: list[object] = []
     while True:
         stops = to_plan_stops(output)
         if len(tool_calls) >= MAX_TOOL_CALLS:
@@ -224,8 +253,10 @@ async def plan_one_with_model(
         tool_calls.append(("validate_plan", arguments))
         result = await tools.call("cli", "validate_plan", arguments)
         if result.get("valid") is True:
+            last_violations = []
             break
         violations = result.get("violations")
+        last_violations = violations if isinstance(violations, list) else []
         if repairs >= MAX_REPAIR_ROUNDS:
             break
         if (time.monotonic() - started) * 1000 >= MAX_ACTIVE_EXECUTION_MS:
@@ -236,9 +267,11 @@ async def plan_one_with_model(
                 data,
                 request,
                 current=stops,
-                violations=violations if isinstance(violations, list) else [],
+                violations=last_violations,
             )
         )
+    if last_violations:
+        _warn_unresolved_plan(request.request_id, last_violations)
     return stops, tool_calls
 
 

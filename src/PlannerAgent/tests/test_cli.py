@@ -196,7 +196,7 @@ def test_indoor_place_is_kept_during_the_same_rainy_hours(tmp_path: Path) -> Non
     rain = [0] * 8 + [80] * 12 + [0] * 4
     data = _load(tmp_path / "data", rain)
     stops = [
-        _stop("p1", "09:00", "10:00", [_item("p1-m1")]),
+        _stop("p1", "09:00", "10:00", [_item("p1-m1", "m1"), _item("p1-m1", "m2")]),
     ]
 
     assert (
@@ -249,6 +249,24 @@ def test_rain_rule_passes_at_60_and_fails_above_and_when_missing(tmp_path: Path)
     assert [v["code"] for v in violations] == ["rain-risk-too-high"]
 
 
+def test_member_without_a_chosen_item_is_a_no_item_violation(tmp_path: Path) -> None:
+    data = _load(tmp_path / "data")
+    kwargs = {"members": ["m1", "m2"], "caps": {}, "group_total": None, "as_of": "2026-12-14"}
+
+    both_chose = [_stop("p2", "09:00", "10:00", [_item("p2-m1", "m1"), _item("p2-m1", "m2")])]
+    assert validate_schedule(data, both_chose, **kwargs) == []
+
+    only_m1 = [_stop("p2", "09:00", "10:00", [_item("p2-m1", "m1")])]
+    violations = validate_schedule(data, only_m1, **kwargs)
+    assert [v["code"] for v in violations] == ["no-item"]
+    assert violations[0]["stop"] == 1
+    assert "m2" in str(violations[0]["message"])
+
+    # An allocation with no explicit traveler counts for every member.
+    shared = [_stop("p2", "09:00", "10:00", [{"itemId": "p2-m1", "quantity": 1}])]
+    assert validate_schedule(data, shared, **kwargs) == []
+
+
 def test_stop_inside_a_midday_break_is_outside_opening_hours(tmp_path: Path) -> None:
     data = _load(tmp_path / "data")
     stops = [_stop("p1", "10:30", "13:30", [_item("p1-m1")])]
@@ -273,7 +291,9 @@ def test_carry_over_hours_cover_the_next_morning(tmp_path: Path) -> None:
 
 def test_member_over_the_lowest_cap_is_a_v4_violation(tmp_path: Path) -> None:
     data = _load(tmp_path / "data")
-    stops = [_stop("p3", "18:30", "19:30", [_item("p3-m1", quantity=2)])]
+    stops = [
+        _stop("p3", "18:30", "19:30", [_item("p3-m1", "m1", quantity=2), _item("p3-m1", "m2")])
+    ]
 
     violations = validate_schedule(
         data,
@@ -355,7 +375,10 @@ def _model_output(place: str = "p1", item: str = "p1-m1") -> dict[str, object]:
                         "placeId": place,
                         "startTime": "09:00",
                         "endTime": "10:00",
-                        "items": [{"travelerAlias": "m1", "itemId": item, "quantity": 1}],
+                        "items": [
+                            {"travelerAlias": "m1", "itemId": item, "quantity": 1},
+                            {"travelerAlias": "m2", "itemId": item, "quantity": 1},
+                        ],
                     }
                 ],
             }
@@ -484,6 +507,23 @@ def test_model_repairs_twice_then_stops(tmp_path: Path) -> None:
     assert "violations" in model.calls[-1]
 
 
+def test_unresolved_plan_is_written_but_warned(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    data = _load(tmp_path / "data")
+    request = parse_request(REQUEST, 1)
+    invalid = _model_output(place="p1", item="p2-m1")
+    model = _FakeModel([invalid, invalid, invalid, invalid])
+
+    stops, _calls = __import__("asyncio").run(cli.plan_one_with_model(data, request, model))
+
+    assert stops, "the plan is still returned so the eval sees a plan"
+    err = capsys.readouterr().err
+    assert "warning: r01" in err
+    assert "item-place-mismatch" in err
+    assert "still invalid" in err
+
+
 def test_model_output_without_days_is_rejected(tmp_path: Path) -> None:
     data = _load(tmp_path / "data")
     request = parse_request(REQUEST, 1)
@@ -563,7 +603,11 @@ def test_individual_amount_is_a_validator_cap(tmp_path: Path) -> None:
     over["days"][0]["stops"][0]["items"] = [
         {"travelerAlias": "me", "itemId": "p1-m1", "quantity": 2}
     ]
-    model = _FakeModel([over, _model_output(place="p2", item="p2-m1")])
+    repaired = _model_output(place="p2", item="p2-m1")
+    repaired["days"][0]["stops"][0]["items"] = [
+        {"travelerAlias": "me", "itemId": "p2-m1", "quantity": 1}
+    ]
+    model = _FakeModel([over, repaired])
 
     _, calls = __import__("asyncio").run(cli.plan_one_with_model(data, request, model))
 

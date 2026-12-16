@@ -272,6 +272,31 @@ def validate_schedule(
                     f"Item '{item_id}' does not belong to place '{place.place_id}'.",
                     index,
                 )
+        # Every member must choose something at a stop with no paid ticket, or
+        # the plan can look cheap by leaving spending out. The published shared
+        # data has no ticket price, so the eval treats every place as ticket 0
+        # and the rule applies to every stop, as in eval.mjs (NO_ITEM).
+        if data.is_candidate(place.place_id):
+            chose: set[str] = set()
+            for allocation in items:
+                if not isinstance(allocation, dict):
+                    continue
+                alias = allocation.get("travelerAlias", allocation.get("for"))
+                if isinstance(alias, list):
+                    chose.update(str(who) for who in alias)
+                elif isinstance(alias, str):
+                    chose.add(alias)
+                else:
+                    chose.update(members)
+            for alias in members:
+                if alias not in chose:
+                    add(
+                        "V1",
+                        "no-item",
+                        f"Member {alias} chooses nothing at '{place.place_id}', "
+                        "so the plan shows no spending for them here.",
+                        index,
+                    )
 
     def start_of(stop: JsonObject) -> int | None:
         value = stop.get("startTime", stop.get("start"))

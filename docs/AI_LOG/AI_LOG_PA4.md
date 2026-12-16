@@ -391,3 +391,19 @@ supplied for that entry; it is not evidence of an action that occurred.
 - **Limitations:** The rule only fires when the caller passes the starting point; other callers keep the old behavior. The live rerun has not been repeated after the fix, so whether the model now repairs `d03` is unproven.
 - **Evidence:** `src/PlannerAgent/app/cli/tools.py`, `src/PlannerAgent/app/cli/main.py`, `src/PlannerAgent/tests/test_cli.py`.
 - **Suggested commit:** `fix(pa4): check the first stop's travel time from the starting point`.
+
+## 2026-12-17 - Add the NO_ITEM rule to the CLI validator
+
+- **Tool / model:** Cursor / Claude Opus 4.6 (Agent mode).
+- **Part of the work:** PA4 criterion 1 (a stable eval gate), closing a validator gap the live eval exposed.
+- **Branch:** `feature/pa4-eval-gate`.
+- **Task given:** After a live subset run had all plans rejected, the user agreed to fix the validator gap and asked for the NO_ITEM rule to be added to the Python validator (the same rule `eval.mjs` enforces).
+- **Sources read:** `app/cli/tools.py` (`validate_schedule`, V1-V5), `app/cli/data_source.py` (`TravelData.is_candidate`), `travel-eval/eval.mjs` (`requireItemPerMember`, `NO_ITEM`), `travel-eval/README.md`, `runs/pa4/pr-dev-subset-2/{plans.jsonl,eval-report.json}`, `tests/test_cli.py`.
+- **How we found the problem:** `eval.mjs` requires every member to choose at least one item at every stop with no paid ticket (`NO_ITEM`), and the published shared data has no ticket price, so the eval treats every place as ticket 0 and applies the rule everywhere. The Python validator had no such rule, so the agent's repair loop could see a plan as valid while the eval still rejected it, as happened on `d03`.
+- **What the assistant produced:** `validate_schedule` now tracks, per stop, which members chose an item. An allocation with an explicit alias counts for that alias, a list counts for each listed member, and an allocation with no alias counts for every member. Any member left out gets a `V1` `no-item` violation, but only at a place that is a candidate (has hours and a menu), matching the eval's `!p.notCandidate` guard. The message names the member and the place. Existing fixtures that only allocated to `m1` while the request had two members were corrected to allocate for every member, and a new test covers the passing case, the missing-member case and the shared-allocation case.
+- **Changed through human review:** The user asked for this rule specifically; it makes the validator stricter, never looser.
+- **Rejected through human review:** Loosening or skipping any rule was not done. Re-validating the saved `pr-dev-subset-2` plans gives `d01 []`, `d03 ['travel-gap-too-short']`, `d05 []`, `d07 []`, matching the eval's single `d03` failure, so the new rule does not contradict the recorded results.
+- **Validation:** `pytest -q` 83 passed, 1 skipped; ruff check and format clean.
+- **Limitations:** The rule assumes the shared-data reading (ticket 0) because the loaded data has no ticket price; if a data folder ever carried a paid ticket, the rule would need the same ticket-price lookup as the eval. The eval gate itself was not rerun after the change.
+- **Evidence:** `src/PlannerAgent/app/cli/tools.py`, `src/PlannerAgent/tests/test_cli.py`.
+- **Suggested commit:** `fix(pa4): add the NO_ITEM rule to the CLI validator`.
