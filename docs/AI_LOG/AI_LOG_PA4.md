@@ -327,3 +327,19 @@ supplied for that entry; it is not evidence of an action that occurred.
 - **Limitations:** The backoff is not configurable from the CLI flags yet; a provider outage longer than the attempts still fails the request.
 - **Evidence:** `src/PlannerAgent/app/cli/model.py`, `src/PlannerAgent/tests/test_cli.py`.
 - **Suggested commit:** `fix(pa4): retry transient provider failures`.
+
+## 2026-12-16 - Enforce an individual amount in the live validator
+
+- **Tool / model:** Cursor / Claude Opus 4.6 (Agent mode).
+- **Part of the work:** PA4 criterion 1, fixing a real gap found by the live eval.
+- **Branch:** `feature/pa4-eval-gate`.
+- **Task given:** The CI subset run reported `d05 [OVER_AMOUNT]` (820,000 VND over the 600,000 individual amount); the user asked what the failure was and agreed to fix it.
+- **Sources read:** `app/cli/main.py`, `app/cli/tools.py` (`validate_schedule`, V4), `app/cli/planner.py` (`monthly_limit`), `travel-eval/eval.mjs` (OVER_AMOUNT), `tests/test_cli.py`.
+- **How we found the problem:** For an individual budget, `request.caps` is empty and `group_total` is null, so the V4 check in the live path had no limit to compare against. The deterministic builder used `monthly_limit` itself, but a model-made plan could exceed the amount and only `eval.mjs` would notice.
+- **What the assistant produced:** `_validator_caps` in `app/cli/main.py` maps the individual amount to the `me` cap for the validator, so V4 rejects it during planning and the repair round gets a chance. A test builds a plan that spends over the amount and asserts the validator rejects it and the model is asked to repair.
+- **Changed through human review:** The user approved the fix.
+- **Rejected through human review:** Loosening or skipping the V4 rule was not done; the check was made stricter.
+- **Validation:** `pytest -q` 77 passed, 1 skipped; ruff check and format clean.
+- **Limitations:** The p90 time failure (85 s > 60 s) is provider latency, not a logic error, and remains open for the report.
+- **Evidence:** `src/PlannerAgent/app/cli/main.py`, `src/PlannerAgent/tests/test_cli.py`.
+- **Suggested commit:** `fix(pa4): enforce the individual amount in the live validator`.

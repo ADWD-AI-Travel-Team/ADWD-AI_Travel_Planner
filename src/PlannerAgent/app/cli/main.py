@@ -169,6 +169,17 @@ async def plan_one(
     return stops, tool_calls
 
 
+def _validator_caps(request: Request) -> dict[str, int]:
+    """The caps the validator must enforce, including an individual amount.
+
+    V4 checks the lowest group cap, so a single-member "me" cap carries an
+    individual amount into the same rule.
+    """
+    if request.individual_amount is not None:
+        return {**request.caps, "me": request.individual_amount}
+    return request.caps
+
+
 async def plan_one_with_model(
     data: TravelData,
     request: Request,
@@ -182,7 +193,7 @@ async def plan_one_with_model(
     tools = FilePlanningTools(
         data,
         members=request.members,
-        caps=request.caps,
+        caps=_validator_caps(request),
         group_total=request.group_total,
         as_of=request.as_of,
         dates=request.dates,

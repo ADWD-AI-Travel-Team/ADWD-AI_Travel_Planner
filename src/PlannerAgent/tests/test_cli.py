@@ -484,3 +484,27 @@ def test_a_non_transient_error_is_not_retried() -> None:
     with pytest.raises(ModelInvocationError):
         __import__("asyncio").run(model.plan({}))
     assert inner.calls == 1
+
+
+def test_individual_amount_is_a_validator_cap(tmp_path: Path) -> None:
+    data = _load(tmp_path / "data")
+    request = parse_request(
+        {
+            **REQUEST,
+            "budget": {"kind": "individual", "amount": 60_000},
+            "interests": {"me": ["history"]},
+        },
+        1,
+    )
+    # The p1 ticket costs 50,000 once per chosen traveler; two travelers at
+    # the same stop would already be 100,000, over the 60,000 amount.
+    over = _model_output(place="p1", item="p1-m1")
+    over["days"][0]["stops"][0]["items"] = [
+        {"travelerAlias": "me", "itemId": "p1-m1", "quantity": 2}
+    ]
+    model = _FakeModel([over, _model_output(place="p2", item="p2-m1")])
+
+    _, calls = __import__("asyncio").run(cli.plan_one_with_model(data, request, model))
+
+    assert len(calls) == 1 + 1
+    assert len(model.calls) == 2
