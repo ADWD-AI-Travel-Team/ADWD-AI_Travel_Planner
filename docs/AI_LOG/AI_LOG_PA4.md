@@ -213,3 +213,32 @@ supplied for that entry; it is not evidence of an action that occurred.
   `src/PlannerAgent/app/cli/main.py`,
   `src/PlannerAgent/tests/test_cli.py`.
 - **Suggested commit:** `feat(pa4): let the agent CLI plan with a live model`.
+
+## 2026-12-16 - Add the eval gate script
+
+- **Tool / model:** Cursor / Claude Opus 4.6 (Agent mode).
+- **Part of the work:** PA4 criterion 1 (eval as a CI gate), step 3.
+- **Branch:** `feature/pa4-eval-gate`.
+- **Task given:** The user asked to be walked through step 3: wrap the agent
+  run and the unchanged eval in one command whose exit code is the gate.
+- **Sources read:** `scripts/check-tests.sh`, `runs/pa3/README.md`,
+  `travel-eval/eval.mjs` (CLI arguments and exit codes),
+  `src/PlannerAgent/app/cli/main.py`.
+- **What the assistant produced:** `scripts/run-eval.sh <run-name>
+  <requests.jsonl> [deterministic|gemini]`. It refuses an existing run
+  folder, picks the PlannerAgent virtualenv, runs the CLI into
+  `runs/pa4/<run-name>/`, then runs the published `eval.mjs` with `--json`
+  and keeps the eval text. The eval exit code is the script's exit code; the
+  key is only read from the environment, never written.
+- **Changed through human review:** None yet.
+- **Rejected through human review:** None; the eval and the dev set are not
+  modified.
+- **Validation:** On the dev set the script printed PASS and exited 0. A
+  second call with the same run name exited 2 without touching the old
+  output. A request whose 5-minute window cannot hold a stop made the eval
+  print FAIL (EMPTY_DAY, no tool calls) and the script exited 1, so the gate
+  really fails. The trial outputs were deleted.
+- **Limitations:** No live Gemini run yet; the CI job that calls this script
+  is step 4.
+- **Evidence:** `scripts/run-eval.sh`.
+- **Suggested commit:** `feat(pa4): add the eval gate script`.
