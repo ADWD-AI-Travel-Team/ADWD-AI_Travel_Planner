@@ -8,6 +8,7 @@ on:
       - 'feature/**'
     tags:
       - pa2
+      - pa4
 
   pull_request:
     branches:
@@ -125,3 +126,52 @@ jobs:
       - name: Test PlannerAgent
         run: pytest -q
         working-directory: src/PlannerAgent
+
+  eval:
+    name: eval
+    runs-on: ubuntu-latest
+    env:
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      GEMINI_MODEL_NAME: ${{ vars.GEMINI_MODEL_NAME || 'gemini-3.5-flash-lite' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install PlannerAgent dependencies
+        run: python -m pip install -e ".[dev]"
+        working-directory: src/PlannerAgent
+
+      - name: Require the model key
+        run: |
+          if [[ -z "$GEMINI_API_KEY" ]]; then
+            echo "error: the GEMINI_API_KEY repository secret is not set" >&2
+            exit 1
+          fi
+
+      - name: Eval on a pull request
+        if: github.event_name == 'pull_request'
+        run: |
+          bash scripts/run-eval.sh pr-dev-subset runs/pa4/requests/pr-subset.jsonl gemini
+          bash scripts/run-eval.sh pr-team-subset runs/pa4/requests/pr-team-subset.jsonl gemini
+
+      - name: Full eval off a pull request
+        if: github.event_name != 'pull_request'
+        run: |
+          bash scripts/run-eval.sh dev travel-eval/dev-set/requests.jsonl gemini
+          bash scripts/run-eval.sh team runs/pa4/requests/team.jsonl gemini
+
+      - name: Upload the eval artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: eval-${{ github.sha }}
+          path: runs/pa4/
+          if-no-files-found: ignore

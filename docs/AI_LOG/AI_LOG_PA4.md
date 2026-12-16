@@ -242,3 +242,43 @@ supplied for that entry; it is not evidence of an action that occurred.
   is step 4.
 - **Evidence:** `scripts/run-eval.sh`.
 - **Suggested commit:** `feat(pa4): add the eval gate script`.
+
+## 2026-12-16 - Add the CI eval job and switch the default Gemini model
+
+- **Tool / model:** Cursor / Claude Opus 4.6 (Agent mode).
+- **Part of the work:** PA4 criterion 1 (eval as a required CI gate), step 4.
+- **Branch:** `feature/pa4-eval-gate`.
+- **Task given:** The user asked to do step 4, approved the workflow diff, and
+  reported that `gemini-2.5-flash` is no longer served, asking for another
+  default and an AI-log entry.
+- **Sources read:** `.github/workflows/ci.yml`, `scripts/run-eval.sh`,
+  `travel-eval/dev-set/requests.jsonl`, `runs/pa4/requests/team.jsonl`,
+  `src/PlannerAgent/app/config.py`, `src/PlannerAgent/.env` (model name only).
+- **What the assistant produced:**
+  - An `eval` job in CI: key from the `GEMINI_API_KEY` repository secret, model
+    from `vars.GEMINI_MODEL_NAME` with a default; a missing key fails the job
+    instead of passing; a 4+4 request subset on pull requests and the full
+    12+12 set off them; `runs/pa4/` uploaded as an artifact even on failure.
+  - `pa4` added to the push tag trigger.
+  - `runs/pa4/requests/pr-subset.jsonl` and `pr-team-subset.jsonl` (unchanged
+    request lines).
+  - The default model changed from `gemini-2.5-flash` to
+    `gemini-3.5-flash-lite` in `app/config.py` and the workflow.
+- **Changed through human review:** The user approved the workflow diff and
+  asked for the model default change.
+- **Rejected through human review:** Keeping `gemini-2.5-flash` as a default,
+  because the user reports it is no longer served.
+- **Validation:** YAML parses; PlannerAgent `pytest -q` 73 passed, 1 skipped;
+  ruff check and format clean. A real local subset run with the key in `.env`
+  failed honestly (exit 1): three requests got HTTP 503 from the provider and
+  `d03` had a TRAVEL_TIME violation, so the gate failed rather than passing
+  on a bad run. Its artifacts were deleted.
+- **Limitations:** The `GEMINI_API_KEY` secret is not set on the GitHub
+  repository yet, so the new job will fail until the user adds it. The
+  TRAVEL_TIME violation points at the live adapter (its context has no travel
+  times), which is still to fix.
+- **Evidence:** `.github/workflows/ci.yml`,
+  `runs/pa4/requests/pr-subset.jsonl`,
+  `runs/pa4/requests/pr-team-subset.jsonl`,
+  `src/PlannerAgent/app/config.py`.
+- **Suggested commit:** `feat(pa4): add the CI eval job and a current Gemini default`.
