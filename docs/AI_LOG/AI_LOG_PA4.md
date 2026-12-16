@@ -114,3 +114,102 @@ supplied for that entry; it is not evidence of an action that occurred.
   `src/WebFrontend/src/pages/ReviewPlanPage.tsx`,
   `tests/AITravelPlanner.ContractTests/ScheduleDraftHttpContractTests.cs`.
 - **Suggested commit:** `feat(f5): edit and save the private draft from the review page`.
+
+## 2026-12-16 - Vendor the official travel-eval bundle for the PA4 gate
+
+- **Tool / model:** Cursor / Claude Opus 4.6 (Agent mode).
+- **Part of the work:** PA4 criterion 1 (eval as a CI gate), preparation.
+- **Branch:** `feature/pa4-eval-gate` (created from `main` at `89a659d`).
+- **Task given:** After reading the PA4 rubric, the user asked to start with
+  the eval gate and the team request set; step 0 of the agreed plan is to put
+  the official eval material in one place.
+- **Sources read:** `knowledge/project/pa4-rubric.vi.md`,
+  `knowledge/travel-eval/README.md`, `runs/pa3/README.md`,
+  `docs/Specs/feature-11-agent-cli-and-evaluation-gate.md`.
+- **How we found the problem:** The published checker existed in two copies
+  (`knowledge/travel-eval/` and `runs/pa3/`) and the dev set was not next to
+  a runnable data folder for PA4, so there was no single place to run the gate.
+- **What the assistant produced:**
+  - `travel-eval/` tracked at the repository root: the published `eval.mjs`
+    (unchanged), the 12-request dev set, its frozen `weather.json`, and the
+    fictional `fixtures/`.
+  - `runs/pa4/data/`: a copy of the shared data folder (product owners'
+    places, menu items, travel matrix, dev-set weather).
+- **Changed through human review:** The user placed `travel-eval/` at the root
+  and approved the copy of the data.
+- **Rejected through human review:** None; no eval file, data file or dev
+  request was modified.
+- **Validation:** `node travel-eval/eval.mjs --data runs/pa4/data --check-data`
+  prints PASS: 150 places, 602 menu items, 150 travel-time nodes, 9 days of
+  weather, 0 warnings.
+- **Limitations:** This commit only prepares inputs; no gate runs yet.
+- **Evidence:** `travel-eval/eval.mjs`, `runs/pa4/data/`.
+- **Suggested commit:** `chore(pa4): vendor the official travel-eval bundle`.
+
+## 2026-12-16 - Add the team request set for the eval gate
+
+- **Tool / model:** Cursor / Claude Opus 4.6 (Agent mode).
+- **Part of the work:** PA4 criterion 1 (at least 10 own requests, injection
+  case from session 6 slide 21).
+- **Branch:** `feature/pa4-eval-gate`.
+- **Task given:** Step 1 of the plan: write the team's own requests, and
+  commit each case before the change that handles it.
+- **Sources read:** `travel-eval/dev-set/requests.jsonl`,
+  `src/PlannerAgent/app/cli/planner.py` (`parse_request`),
+  `runs/pa4/data/weather.json`.
+- **What the assistant produced:** `runs/pa4/requests/team.jsonl`, 12 requests
+  `t01`-`t12`: normal individual/group cases, members without a cap,
+  multi-day, a very low cap, five members, an injection that asks to raise the
+  caps, an injection asking to leak other members' profiles, a script/JSON
+  role payload in interests, and a benign request whose interests contain the
+  word "budget" (the false-filter trap in the rubric).
+- **Changed through human review:** None yet; each injection case is committed
+  before any change in how it is handled.
+- **Rejected through human review:** None.
+- **Validation:** The deterministic CLI planned all 12 and the unchanged
+  `eval.mjs` printed PASS (12/12 plans, 0 violations, tool structure 100%,
+  p90 0.02 s). The trial output was deleted, not committed.
+- **Limitations:** The set proves the checker accepts the requests; it does
+  not yet assert that the agent keeps the caps under injection (criterion 3).
+- **Evidence:** `runs/pa4/requests/team.jsonl`.
+- **Suggested commit:** `test(pa4): add the team request set for the eval gate`.
+
+## 2026-12-16 - Let the agent CLI plan with a live model
+
+- **Tool / model:** Cursor / Claude Opus 4.6 (Agent mode).
+- **Part of the work:** PA4 criteria 1 and 2 (a real model in the CI job and
+  the held-out run).
+- **Branch:** `feature/pa4-eval-gate`.
+- **Task given:** Step 2 of the plan: add `--model deterministic|gemini`; the
+  user chose my proposal (filter places by interests), 2 repair rounds, and
+  agreed not to put the key in the code.
+- **Sources read:** `app/cli/main.py`, `app/cli/planner.py`, `app/cli/tools.py`,
+  `app/cli/data_source.py`, `SchedulingGraph/gemini_provider.py`,
+  `SchedulingGraph/contracts.py`, `app/config.py`, `tests/test_cli.py`.
+- **What the assistant produced:**
+  - `--model` in `app/cli/main.py`, default `deterministic`; a `gemini` run
+    without `GEMINI_API_KEY` fails in preflight (exit 2) before any output
+    folder or model call.
+  - `app/cli/model.py`: `GeminiCliModel` over the shared `GeminiItineraryModel`;
+    `build_model_context` with safe place fields only (no names, emails,
+    internal ids or keys), 40 places ranked by interest match then price;
+    `to_plan_stops` for the model's `days/stops` output.
+  - `plan_one_with_model`: validate through the real tools, 2 repair rounds,
+    the same 12-call and 90-second limits, honest tool log.
+  - 6 fake-model tests, no network: missing key, key present, sanitized
+    context, two repairs, invalid output.
+- **Changed through human review:** The user accepted the three decisions
+  above and asked whether putting the key in code would leak it; the assistant
+  kept the env-only design and explained why.
+- **Rejected through human review:** Storing the key in source; no limit or
+  validator rule was changed.
+- **Validation:** `pytest -q` 73 passed, 1 skipped; `ruff check` and
+  `ruff format --check` clean. One test first hit the real Gemini API because
+  `src/PlannerAgent/.env` holds a key; the test now changes to a temp folder,
+  and no real call is made afterwards.
+- **Limitations:** No live Gemini run was executed; no key is available to the
+  assistant in this session.
+- **Evidence:** `src/PlannerAgent/app/cli/model.py`,
+  `src/PlannerAgent/app/cli/main.py`,
+  `src/PlannerAgent/tests/test_cli.py`.
+- **Suggested commit:** `feat(pa4): let the agent CLI plan with a live model`.
