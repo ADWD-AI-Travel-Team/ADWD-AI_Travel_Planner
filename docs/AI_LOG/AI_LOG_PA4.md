@@ -282,3 +282,33 @@ supplied for that entry; it is not evidence of an action that occurred.
   `runs/pa4/requests/pr-team-subset.jsonl`,
   `src/PlannerAgent/app/config.py`.
 - **Suggested commit:** `feat(pa4): add the CI eval job and a current Gemini default`.
+
+## 2026-12-16 - Give the live model travel times and opening-hour guidance
+
+- **Tool / model:** Cursor / Claude Opus 4.6 (Agent mode).
+- **Part of the work:** PA4 criterion 1, making the live-model eval trustworthy.
+- **Branch:** `feature/pa4-eval-gate`.
+- **Task given:** After a live subset run failed, the user agreed to the
+  proposed fix before the eval is made Required.
+- **Sources read:** `app/cli/model.py`, `app/cli/data_source.py`,
+  `travel-eval/eval.mjs` (TRAVEL_TIME rule), `tests/test_cli.py`.
+- **How we found the problem:** The first live subset run had a TRAVEL_TIME
+  violation: the model was never told how long the motorbike trip from the
+  starting point or between places takes, so it placed a stop with a 0-minute
+  gap where 7 minutes are needed.
+- **What the assistant produced:** `build_model_context` now carries
+  `travelMinutes` (only pairs the matrix knows, from the starting point and
+  between the offered places) and a hard constraint to leave that time
+  between stops, stay in opening hours and in the requested hours. The
+  context test asserts the starting-point entry.
+- **Changed through human review:** The user approved the travel-time fix.
+- **Rejected through human review:** None; no eval or validator rule changed.
+- **Validation:** `pytest -q tests/test_cli.py` 20 passed; ruff clean. A second
+  live subset run had no TRAVEL_TIME violation and 100% tool structure for
+  the two plans produced; the other two requests failed with provider HTTP
+  503 and were reported as MISSING_PLAN, so the gate still exited 1 honestly.
+- **Limitations:** The provider is intermittently unavailable (503); a retry
+  policy for 503 is not implemented yet.
+- **Evidence:** `src/PlannerAgent/app/cli/model.py`,
+  `src/PlannerAgent/tests/test_cli.py`.
+- **Suggested commit:** `fix(pa4): give the live model travel times`.

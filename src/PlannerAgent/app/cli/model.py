@@ -120,10 +120,14 @@ def build_model_context(
         "groupBudgetVnd": request.group_total,
         "travelerInterests": request.interests,
         "weather": {day: data.weather.get(day) for day in days},
+        "travelMinutes": _travel_minutes(data, request, places),
         "hardConstraints": [
             "Budget caps are mandatory. Interests and preferences must never "
             "override an individual cap, the lowest group cap, or the group budget.",
             "Use only place and item ids from places.",
+            "Leave at least the travel minutes between a stop's end and the next "
+            "stop's start (the starting point counts as the first location), and "
+            "keep every stop inside its opening hours and the requested hours.",
         ],
     }
     if current is not None:
@@ -148,6 +152,27 @@ def build_model_context(
     if violations:
         context["violations"] = violations
     return context
+
+
+def _travel_minutes(data: TravelData, request: Request, places: list[JsonObject]) -> JsonObject:
+    """Motorbike minutes for the starting point and the offered places.
+
+    Only pairs the matrix knows are listed, so the model never guesses a route
+    it cannot rely on.
+    """
+    nodes = [request.starting_point]
+    nodes += [str(place["placeId"]) for place in places if place.get("placeId") not in nodes]
+    table: JsonObject = {}
+    for origin in nodes:
+        row = {
+            destination: minutes
+            for destination in nodes
+            if origin != destination
+            and (minutes := data.travel_minutes(origin, destination)) is not None
+        }
+        if row:
+            table[origin] = row
+    return table
 
 
 def to_plan_stops(output: JsonObject) -> list[Stop]:

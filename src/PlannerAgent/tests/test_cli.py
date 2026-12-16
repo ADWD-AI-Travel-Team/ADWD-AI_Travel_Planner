@@ -404,6 +404,7 @@ def test_model_plan_is_validated_and_written(tmp_path: Path) -> None:
         "items",
     }
     assert set(place["items"][0]) == {"itemId", "displayName", "unitPriceVnd"}
+    assert model.calls[0]["travelMinutes"]["start"]["p1"] == 10
 
 
 def test_model_repairs_twice_then_stops(tmp_path: Path) -> None:
