@@ -46,7 +46,7 @@ class HttpPlanningToolClient(PlanningToolClient):
         ca_file: str | None = None,
     ) -> None:
         if not secret_key.strip():
-            raise ToolExecutionError("MCP_SECRET_KEY is required")
+            raise ToolExecutionError("GRAPH1_WORKER_SECRET is required")
         endpoint = _mcp_endpoint(base_url, environment)
         self._endpoint = endpoint
         self._base_url = base_url.rstrip("/")
@@ -75,10 +75,12 @@ class HttpPlanningToolClient(PlanningToolClient):
         *,
         http_client: httpx.AsyncClient | None = None,
     ) -> HttpPlanningToolClient:
-        secret_key = _secret_value(settings.mcp_secret_key)
+        # Core authenticates every worker-facing endpoint (internal operations and
+        # /mcp/tools) against Graph1:WorkerSecret, never against MCP:SecretKey.
+        secret_key = _secret_value(settings.graph1_worker_secret)
         if not settings.core_api_base_url or secret_key is None:
             raise ToolExecutionError(
-                "CORE_API_BASE_URL and MCP_SECRET_KEY are required for MCP tool calls"
+                "CORE_API_BASE_URL and GRAPH1_WORKER_SECRET are required for MCP tool calls"
             )
         return cls(
             base_url=settings.core_api_base_url,
