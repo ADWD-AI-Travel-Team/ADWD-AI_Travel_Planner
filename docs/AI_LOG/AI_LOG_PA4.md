@@ -312,3 +312,18 @@ supplied for that entry; it is not evidence of an action that occurred.
 - **Evidence:** `src/PlannerAgent/app/cli/model.py`,
   `src/PlannerAgent/tests/test_cli.py`.
 - **Suggested commit:** `fix(pa4): give the live model travel times`.
+
+## 2026-12-16 - Retry transient provider failures in the live model
+
+- **Tool / model:** Cursor / Claude Opus 4.6 (Agent mode).
+- **Part of the work:** PA4 criterion 1 (a stable eval gate).
+- **Branch:** `feature/pa4-eval-gate`.
+- **Task given:** The user asked for retries after two live requests failed with provider HTTP 503.
+- **Sources read:** `app/cli/model.py`, `SchedulingGraph/gemini_provider.py` (error messages), `tests/test_cli.py`.
+- **What the assistant produced:** `GeminiCliModel` now retries a call up to 3 attempts with exponential backoff (2 s, 4 s by default, injectable sleep), only for transient errors: a provider 5xx, "unavailable" or a timeout. A validation or non-transient failure is raised at once. The retry sits inside one model call, so it does not spend tool-call or repair rounds. Three fake-model tests cover a recovered 503, giving up after the attempts, and no retry for a non-transient error.
+- **Changed through human review:** The user asked for the retry.
+- **Rejected through human review:** Retrying every error, including schema/validation failures, was not done.
+- **Validation:** `pytest -q` 76 passed, 1 skipped; ruff check and format clean.
+- **Limitations:** The backoff is not configurable from the CLI flags yet; a provider outage longer than the attempts still fails the request.
+- **Evidence:** `src/PlannerAgent/app/cli/model.py`, `src/PlannerAgent/tests/test_cli.py`.
+- **Suggested commit:** `fix(pa4): retry transient provider failures`.

@@ -15,6 +15,7 @@ from app.agent.SchedulingGraph.contracts import (
 )
 from app.cli import main as cli
 from app.cli.data_source import TravelData, load_data
+from app.cli.model import GeminiCliModel
 from app.cli.planner import parse_request
 from app.cli.tools import validate_schedule
 from app.config import get_settings
@@ -429,3 +430,57 @@ def test_model_output_without_days_is_rejected(tmp_path: Path) -> None:
 
     with pytest.raises(ModelInvocationError):
         __import__("asyncio").run(cli.plan_one_with_model(data, request, model))
+
+
+class _FlakyInner:
+    """An inner model that fails a number of times with a provider error."""
+
+    def __init__(
+        self, failures: int, message: str = "Gemini itinerary generation failed (HTTP 503: busy)"
+    ) -> None:
+        self._failures = failures
+        self._message = message
+        self.calls = 0
+
+    async def generate_itinerary(self, model_context: dict[str, object]) -> dict[str, object]:
+        self.calls += 1
+        if self.calls <= self._failures:
+            raise ModelInvocationError(self._message)
+        return _model_output()
+
+    async def revise_itinerary(self, model_context: dict[str, object]) -> dict[str, object]:
+        return await self.generate_itinerary(model_context)
+
+
+async def _no_sleep(_seconds: float) -> None:
+    return None
+
+
+def test_transient_provider_error_is_retried() -> None:
+    inner = _FlakyInner(failures=2)
+    model = GeminiCliModel(inner, attempts=3, sleep=_no_sleep)
+
+    output = __import__("asyncio").run(model.plan({}))
+
+    assert inner.calls == 3
+    assert output["days"]
+
+
+def test_retry_gives_up_after_the_attempts() -> None:
+    inner = _FlakyInner(failures=5)
+    model = GeminiCliModel(inner, attempts=3, sleep=_no_sleep)
+
+    with pytest.raises(ModelInvocationError):
+        __import__("asyncio").run(model.plan({}))
+    assert inner.calls == 3
+
+
+def test_a_non_transient_error_is_not_retried() -> None:
+    inner = _FlakyInner(
+        failures=1, message="Gemini itinerary generation response validation failed"
+    )
+    model = GeminiCliModel(inner, attempts=3, sleep=_no_sleep)
+
+    with pytest.raises(ModelInvocationError):
+        __import__("asyncio").run(model.plan({}))
+    assert inner.calls == 1

@@ -7,6 +7,9 @@ test can use a fake one without a network call or an API key.
 
 from __future__ import annotations
 
+import asyncio
+import re
+from collections.abc import Awaitable, Callable
 from typing import Protocol
 
 from app.agent.SchedulingGraph.contracts import JsonObject, ModelInvocationError
@@ -23,10 +26,26 @@ class CliItineraryModel(Protocol):
 
 
 class GeminiCliModel:
-    """Thin adapter over the shared Gemini itinerary model."""
+    """Thin adapter over the shared Gemini itinerary model.
 
-    def __init__(self, inner: object) -> None:
+    Transient provider failures (a 5xx such as the 503 "high demand" answer)
+    and timeouts are retried with exponential backoff; the retries happen
+    inside the model call, so they do not consume the plan's tool-call or
+    repair limits.
+    """
+
+    def __init__(
+        self,
+        inner: object,
+        *,
+        attempts: int = 3,
+        backoff_seconds: float = 2.0,
+        sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+    ) -> None:
         self._inner = inner
+        self._attempts = max(1, attempts)
+        self._backoff_seconds = max(0.0, backoff_seconds)
+        self._sleep = sleep
 
     @classmethod
     def from_settings(cls) -> GeminiCliModel:
@@ -36,15 +55,33 @@ class GeminiCliModel:
         return cls(GeminiItineraryModel.from_settings(get_settings()))
 
     async def plan(self, model_context: JsonObject) -> JsonObject:
-        return _as_object(await self._inner.generate_itinerary(model_context))
+        return await self._with_retry(lambda: self._inner.generate_itinerary(model_context))
 
     async def repair(self, model_context: JsonObject) -> JsonObject:
-        return _as_object(await self._inner.revise_itinerary(model_context))
+        return await self._with_retry(lambda: self._inner.revise_itinerary(model_context))
+
+    async def _with_retry(self, call: Callable[[], Awaitable[object]]) -> JsonObject:
+        for attempt in range(1, self._attempts + 1):
+            try:
+                return _as_object(await call())
+            except (ModelInvocationError, TimeoutError) as error:
+                if attempt == self._attempts or not _is_transient(error):
+                    raise
+                await self._sleep(self._backoff_seconds * 2 ** (attempt - 1))
+        raise AssertionError("unreachable")
 
     async def aclose(self) -> None:
         close = getattr(self._inner, "aclose", None)
         if close is not None:
             await close()
+
+
+_TRANSIENT_STATUS = re.compile(r"HTTP (5\d\d)|timeout|timed out|unavailable", re.IGNORECASE)
+
+
+def _is_transient(error: Exception) -> bool:
+    """A provider 5xx, an unreachable service or a timeout is worth retrying."""
+    return isinstance(error, TimeoutError) or bool(_TRANSIENT_STATUS.search(str(error)))
 
 
 def _as_object(output: object) -> JsonObject:
