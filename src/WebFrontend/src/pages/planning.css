@@ -164,6 +164,18 @@
 .g1-stop-title h4 { margin: 0; font-size: 15px; }
 .g1-stop-cost { font-size: 13px; font-weight: 600; white-space: nowrap; }
 
+.g1-time-edit { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.g1-time-edit input { width: 54px; min-height: 32px; border: 1px solid #bbc5d2; border-radius: 6px; padding: 4px 6px; font: inherit; font-variant-numeric: tabular-nums; text-align: center; background: white; color: var(--color-on-surface); }
+.g1-time-edit input:focus, .g1-quantity input:focus { outline: 2px solid var(--color-primary); outline-offset: 1px; }
+.g1-item-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.g1-quantity { display: inline-flex; align-items: center; gap: 6px; }
+.g1-quantity input { width: 64px; min-height: 30px; border: 1px solid #bbc5d2; border-radius: 6px; padding: 2px 6px; font: inherit; background: white; color: var(--color-on-surface); }
+.g1-stop-side { display: grid; justify-items: end; gap: 6px; }
+.g1-stop-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; }
+.g1-stop-removed { border-style: dashed; background: #fff6f6; }
+.g1-stop-removed .g1-stop-body { opacity: .6; }
+.g1-stop-removed .g1-stop-time { text-decoration: line-through; }
+
 .g1-spend-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; border-bottom: 1px dashed #e5e9ef; padding: 8px 0; font-size: 14px; }
 .g1-spend-row:last-of-type { border-bottom: 0; }
 .g1-check-list, .g1-issue-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; font-size: 13px; line-height: 1.45; }

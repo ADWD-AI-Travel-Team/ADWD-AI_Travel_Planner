@@ -1,8 +1,10 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 using System.Net.Http;
 using AITravelPlanner.Application.Auth;
 using AITravelPlanner.Application.Graph1;
+using Application.Abstractions.Storage;
 using Domain.Shared;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Mvc;
@@ -15,12 +17,19 @@ public sealed class Graph1RunsController(
     IGraph1RunCreator runCreator,
     IGraph1ItineraryDraftReader itineraryDraftReader,
     AITravelPlanner.Application.Schedules.IGraph2ScheduleReader scheduleReader,
+    IScheduleDraftStore draftStore,
     IAuthService authService,
     IAntiforgery antiforgery,
     IConfiguration configuration,
     TimeProvider timeProvider)
     : GroupApiControllerBase(authService, antiforgery, configuration)
 {
+    private static readonly JsonSerializerOptions DraftRequestOptions = new(JsonSerializerDefaults.Web)
+    {
+        PropertyNameCaseInsensitive = false,
+        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow
+    };
+
     [HttpPost]
     [EndpointSummary("Start Graph 1 candidate discovery")]
     [Produces("application/json", "application/problem+json")]
@@ -166,6 +175,77 @@ public sealed class Graph1RunsController(
         }
     }
 
+    [HttpPost("{runId:guid}/draft")]
+    [EndpointSummary("Bind the run's first private schedule revision")]
+    [EndpointDescription("Creates the run's schedule from the owner's reviewed days. Later edits use PUT /schedules/{scheduleId}/draft.")]
+    [Produces("application/json", "application/problem+json")]
+    [ProducesResponseType(typeof(JsonElement), StatusCodes.Status201Created)]
+    [ProducesResponseType(typeof(JsonElement), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(JsonElement), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(JsonElement), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(JsonElement), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(JsonElement), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(JsonElement), StatusCodes.Status409Conflict)]
+    [RequestSizeLimit(262144)]
+    public async Task<IActionResult> BindDraft(
+        Guid runId, [FromHeader(Name = "X-CSRF-TOKEN")] string? csrfToken, CancellationToken cancellationToken)
+    {
+        SetNoStore();
+        var caller = await GetCallerAsync(cancellationToken);
+        if (caller is null)
+            return Failure(401, "unauthenticated", "A valid enabled session is required.");
+        if (await ValidateMutationSecurityAsync(csrfToken) is not null)
+            return Failure(403, "security-validation-failed", "The security token or request origin is invalid.");
+        if (Request.Query.Count > 0 || !Request.HasJsonContentType())
+            return Failure(400, "invalid-draft-request", "The draft request is invalid.");
+        JsonDocument document;
+        try
+        {
+            document = await JsonDocument.ParseAsync(Request.Body, cancellationToken: cancellationToken);
+        }
+        catch (JsonException)
+        {
+            return Failure(400, "invalid-draft-request", "The draft request is invalid.");
+        }
+
+        using (document)
+        {
+            BindDraftRequest? request;
+            try
+            {
+                request = JsonSerializer.Deserialize<BindDraftRequest>(
+                    document.RootElement.GetRawText(), DraftRequestOptions);
+            }
+            catch (JsonException)
+            {
+                return Failure(400, "invalid-draft-request", "The draft request is invalid.");
+            }
+
+            if (request is null || request.Days is null
+                || request.Days.Count is < 1 or > 7
+                || request.Days.Any(day => string.IsNullOrWhiteSpace(day.Date)
+                    || day.Stops is null or { Count: < 1 or > 12 })
+                || request.Days.Any(day => day.Stops.Any(stop =>
+                    string.IsNullOrWhiteSpace(stop.PlaceId)
+                    || string.IsNullOrWhiteSpace(stop.StartTime)
+                    || string.IsNullOrWhiteSpace(stop.EndTime)
+                    || stop.Items is null or { Count: < 1 })))
+                return Failure(400, "invalid-draft-request", "The draft request is invalid.");
+
+            var result = await draftStore.CreateAsync(
+                caller.Value.AccountId, caller.Value.SessionId, runId, request.Days, cancellationToken);
+            if (!result.IsSuccess)
+                return Failure(result.StatusCode, result.Code!, result.Detail!);
+            return StatusCode(result.StatusCode, new
+            {
+                scheduleId = result.Draft!.ScheduleId,
+                revision = result.Draft.Revision,
+                savedRevision = result.Draft.SavedRevision,
+                days = JsonDocument.Parse(result.Draft.Days).RootElement
+            });
+        }
+    }
+
     [HttpPost("{runId:guid}/candidate-confirmations")]
     [EndpointSummary("Save a Graph 1 candidate selection")]
     [Produces("application/json", "application/problem+json")]
@@ -198,6 +278,8 @@ public sealed class Graph1RunsController(
             return result.IsSuccess ? Ok(result.Value) : MapGraphFailure(result.Error);
         }
     }
+
+    private sealed record BindDraftRequest(IReadOnlyList<AITravelPlanner.Application.Schedules.SaveDay> Days);
 
     private JsonResult MapGraphFailure(Error error)
     {
