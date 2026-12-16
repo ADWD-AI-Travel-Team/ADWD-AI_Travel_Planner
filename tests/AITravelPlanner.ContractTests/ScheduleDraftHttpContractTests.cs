@@ -14,6 +14,8 @@ namespace AITravelPlanner.ContractTests;
 public sealed class ScheduleDraftHttpContractTests(Graph1PostgresFixture fixture)
     : IClassFixture<Graph1PostgresFixture>
 {
+    private static readonly string[] PlanDates = ["2026-12-14"];
+
     [Fact]
     public async Task Bind_requires_a_session()
     {
@@ -195,7 +197,7 @@ public sealed class ScheduleDraftHttpContractTests(Graph1PostgresFixture fixture
             StartingPlaceId = "p001",
             DailyStart = new TimeOnly(8, 0),
             DailyEnd = new TimeOnly(20, 0),
-            Dates = JsonSerializer.SerializeToElement(new[] { "2026-12-14" })
+            Dates = JsonSerializer.SerializeToElement(PlanDates)
         };
         var run = new AgentRun { PlanningSessionId = plan.PlanningSessionId, Status = status };
         db.PlanningSessions.Add(plan);
