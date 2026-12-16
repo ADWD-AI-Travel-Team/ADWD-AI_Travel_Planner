@@ -90,6 +90,12 @@ export type SaveResult = {
   savedAt: string;
 };
 
+/** Binds the run's first private revision from the owner's reviewed days. */
+export async function bindRunDraft(runId: string, days: DraftDay[]): Promise<PrivateDraft> {
+  const { data } = await apiClient.post<PrivateDraft>(`/agent/runs/${encodeURIComponent(runId)}/draft`, { days });
+  return data;
+}
+
 /** Reads the owner's private draft (F5 GET /schedules/{id}/draft). */
 export async function getPrivateDraft(scheduleId: string): Promise<PrivateDraft | null> {
   try {

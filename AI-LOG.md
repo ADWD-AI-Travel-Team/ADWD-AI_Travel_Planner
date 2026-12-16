@@ -879,3 +879,23 @@ also recorded in the [PA#3 activity log](docs/AI_LOG/AI_LOG_PA3.md).
 - **Evidence:** [Detailed PA4 log](docs/AI_LOG/AI_LOG_PA4.md),
   [F5 contract](docs/contract/feature-5/private-drafts.md).
 - **Suggested commit:** `feat(f5): bind the private draft on the owner's first persist`.
+
+## 2026-12-16 -- Edit and save the F5 private draft from the review page
+
+- **Tool / model:** Cursor / Claude Opus 4.6 (Agent mode).
+- **Parts assisted:** Completed the Review your plan page (editable stop
+  times, item quantities, stop removal and Save draft), added the backend
+  `POST /agent/runs/{runId}/draft` binding, fixed the index-based merge crash,
+  added seven draft contract tests and documented each F5 endpoint.
+- **Changed through human review:** The user asked to finish the review page,
+  then to fix the crash and to write a detailed F5 contract.
+- **Rejected through human review:** Matching stops by array position; no
+  existing test or validator rule was changed.
+- **Validation and limits:** Backend build clean; contract suite 385 passed,
+  2 opt-in end-to-end skipped; frontend type check clean and lint has only a
+  pre-existing warning. The dev server must be restarted to serve the new
+  endpoint; no live deployment was exercised.
+- **Evidence:** [Detailed PA4 entry](docs/AI_LOG/AI_LOG_PA4.md),
+  [F5 contract](docs/contract/feature-5/private-drafts.md),
+  [draft contract tests](tests/AITravelPlanner.ContractTests/ScheduleDraftHttpContractTests.cs).
+- **Suggested commit:** `feat(f5): edit and save the private draft from the review page`.

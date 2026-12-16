@@ -54,3 +54,63 @@ supplied for that entry; it is not evidence of an action that occurred.
   `src/Infrastructure/Schedules/ScheduleDraftStore.cs`,
   `src/WebFrontend/src/pages/ReviewPlanPage.tsx`.
 - **Suggested commit:** `feat(f5): bind the private draft on the owner's first persist`.
+
+## 2026-12-16 - Edit and save the F5 private draft from the review page
+
+- **Tool / model:** Cursor / Claude Opus 4.6 (Agent mode).
+- **Part of the work:** PA4 F5 (private drafts) with the F6 Save boundary.
+- **Branch:** `feature/f5-draft-first-handoff`.
+- **Task given:** The user could not interact with the Review your plan page -
+  no place editing and no Save draft - and asked to complete it, then to fix
+  the resulting `Cannot read properties of undefined (reading 'map')` crash,
+  and to give the F5 endpoints a detailed contract.
+- **Sources read:** `docs/contract/feature-5/private-drafts.md`,
+  `ReviewPlanPage.tsx`, `itinerary.ts`, `apiClient.ts`, `errors.ts`,
+  `ScheduleDraftsController.cs`, `SchedulesController.cs`,
+  `ScheduleDraftStore.cs`, `ScheduleSave.cs`, `IScheduleDraftStore.cs`,
+  `Graph1RunsController.cs`, `Graph1RunAccess.cs`, `AgentRun.cs`,
+  `PlanningSession.cs`, `Schedule.cs`, `Graph1PostgresFixture.cs`,
+  `ScheduleSaveHttpContractTests.cs`, `useVisitedPlaces.ts`, `useWantToGo.ts`.
+- **How we found the problem:** The contract's first-persist endpoint
+  `POST /agent/runs/{runId}/draft` did not exist in the backend, so the page
+  had no `scheduleId` and Save stayed disabled. Probing the running dev server
+  returned a route-less Kestrel `404`, which the UI showed as the generic
+  "Could not save your draft." The later crash was traced to merging the
+  persisted revision back by array index: stored days are JSONB, whose key
+  order is not preserved, and removing a stop shifts indexes, so a stop
+  resolved to `undefined` and `stop.items.map` threw.
+- **What the assistant produced:**
+  - `ScheduleDraftStore.CreateAsync` and `POST /agent/runs/{runId}/draft` in
+    `Graph1RunsController`: owner/session/CSRF checks, closed body validation,
+    `candidates_confirmed` requirement, `201` on create and `200` when the run
+    already has a schedule.
+  - `bindRunDraft` in `itinerary.ts`; editable stop times, item quantities and
+    stop removal plus a Save draft action in `ReviewPlanPage.tsx`, with
+    matching styles in `planning.css`.
+  - Stable `date|placeId|occurrence` stop keys and `itemId-travelerAlias` item
+    keys for merging, so the crash is gone; Save now submits the exact
+    persisted days instead of recomputing them from the unedited draft.
+  - `ScheduleDraftHttpContractTests` (7 cases) and a rewritten
+    `docs/contract/feature-5/private-drafts.md` documenting each endpoint,
+    its payloads and error codes.
+- **Changed through human review:** The user asked for the review page to be
+  completed, then for the crash to be fixed along the proposed lines, then for
+  a detailed contract and a log entry with a commit name.
+- **Rejected through human review:** Matching stops by array position; no
+  existing test or validator rule was changed.
+- **Validation:** Backend build succeeded with 0 warnings (built to a
+  separate output directory because the running dev server locks
+  `bin/Debug`); full contract suite 385 passed, 2 skipped (opt-in
+  end-to-end); frontend `tsc` reports no errors and `npm run lint` has only
+  the pre-existing `PrototypeStateContext` fast-refresh warning.
+- **Limitations:** No live deployment was exercised; the dev server must be
+  restarted to serve the new endpoint. `PUT /schedules/{id}/draft` still does
+  not include `currentRevision` in a `revision-conflict` problem. Whether
+  `POST /agent/runs/{runId}/draft` should verify days against the Cloudinary
+  draft asset remains open.
+- **Evidence:** `docs/contract/feature-5/private-drafts.md`,
+  `src/WebApi/Controllers/Graph1RunsController.cs`,
+  `src/Infrastructure/Schedules/ScheduleDraftStore.cs`,
+  `src/WebFrontend/src/pages/ReviewPlanPage.tsx`,
+  `tests/AITravelPlanner.ContractTests/ScheduleDraftHttpContractTests.cs`.
+- **Suggested commit:** `feat(f5): edit and save the private draft from the review page`.
