@@ -200,9 +200,8 @@ disabled unless `OTEL_EXPORTER_OTLP_ENDPOINT` is set.
 | `GEMINI_API_KEY`, `GEMINI_MODEL_NAME` | Gemini credentials and model for Graph 1 tool selection and proposals, and Graph 2 generation |
 | `GRAPH1_CORE_URL` | HTTPS URL of Core as reachable from the agent; `localhost` inside a container means the agent container itself |
 | `CORE_CA_FILE` | Optional PEM CA bundle used to verify Core's TLS certificate (e.g. the ASP.NET development certificate); when empty, the system/certifi trust store is used. Relative paths resolve from the working directory |
-| `GRAPH1_WORKER_SECRET` | Dedicated Core worker secret, matching Core's `Graph1__WorkerSecret` and distinct from its MCP secret |
+| `GRAPH1_WORKER_SECRET` | Dedicated Core worker secret, matching Core's `Graph1__WorkerSecret` and distinct from its MCP secret; it is the value sent in `X-MCP-Secret-Key` to Core's internal operations and `/mcp/tools` |
 | `CORE_API_BASE_URL` | Core API base URL; MCP endpoint is `/mcp/tools` |
-| `MCP_SECRET_KEY` | Server-only secret sent in `X-MCP-Secret-Key`; never expose to clients |
 | `MCP_TIMEOUT_SECONDS` | HTTP timeout for MCP requests; defaults to 10 seconds |
 | `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | Authenticated Cloudinary access |
 | `CLOUDINARY_DELIVERY_TYPE` | Cloudinary raw asset delivery type; defaults to `authenticated` |
@@ -361,7 +360,8 @@ and `groupBudgetVnd`, with optional `toolCalls`, `repairRounds`, and
 `activeExecutionMs` counters.
 
 `HttpPlanningToolClient` calls Core's `POST /mcp/tools` endpoint with the
-server-only `X-MCP-Secret-Key` header and returns the selected tool's `result`.
+server-only `X-MCP-Secret-Key` header (the `GRAPH1_WORKER_SECRET` value) and
+returns the selected tool's `result`.
 It accepts the seven allowlisted MCP tool names, requires canonical UUID run
 IDs, and requires HTTPS except for localhost development. The MCP client is
 available for injection into `GraphDependencies`. The

@@ -12,6 +12,7 @@ from app.config import Settings
 
 RUN_ID = "11111111-1111-1111-1111-111111111111"
 MCP_SECRET = "test-mcp-secret"
+WORKER_SECRET = "test-graph1-worker-secret"
 
 
 @pytest.mark.asyncio
@@ -116,7 +117,7 @@ def test_from_settings_uses_core_ca_file(monkeypatch: pytest.MonkeyPatch) -> Non
     monkeypatch.setattr("app.agent.mcp_client.core_ssl_verify", lambda ca_file: f"verify:{ca_file}")
     settings = Settings(
         core_api_base_url="https://localhost:7204",
-        mcp_secret_key=SecretStr(MCP_SECRET),
+        graph1_worker_secret=SecretStr(WORKER_SECRET),
         core_ca_file="core-dev-cert.pem",
         _env_file=None,
     )
@@ -124,3 +125,30 @@ def test_from_settings_uses_core_ca_file(monkeypatch: pytest.MonkeyPatch) -> Non
     HttpPlanningToolClient.from_settings(settings)
 
     assert captured["verify"] == "verify:core-dev-cert.pem"
+
+
+@pytest.mark.asyncio
+async def test_http_client_sends_the_graph1_worker_secret_not_the_mcp_secret() -> None:
+    requests: list[httpx.Request] = []
+
+    def handle_request(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(
+            200,
+            headers={"content-type": "application/json"},
+            json={"toolName": "get_weather", "result": {"days": [], "publicHolidays": []}},
+        )
+
+    http_client = httpx.AsyncClient(transport=httpx.MockTransport(handle_request))
+    settings = Settings(
+        core_api_base_url="https://core.example",
+        graph1_worker_secret=SecretStr(WORKER_SECRET),
+        mcp_secret_key=SecretStr("a-different-mcp-secret"),
+        _env_file=None,
+    )
+    client = HttpPlanningToolClient.from_settings(settings, http_client=http_client)
+
+    await client.call(RUN_ID, "get_weather", {"startDate": "2026-12-20", "endDate": "2026-12-20"})
+
+    assert requests[0].headers["X-MCP-Secret-Key"] == WORKER_SECRET
+    await http_client.aclose()

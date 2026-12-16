@@ -834,3 +834,31 @@ also recorded in the [PA#3 activity log](docs/AI_LOG/AI_LOG_PA3.md).
   [Graph 2 flow](docs/ai-travel-planner-langgraph-flow.md),
   [Core MCP validator](src/Infrastructure/Mcp/McpToolService.cs), and
   [PlannerAgent](src/PlannerAgent/).
+
+## 2026-12-16 -- Fix Graph 2 worker authentication against Core
+
+- **Tool / model:** Claude / Cursor Agent mode.
+- **Parts assisted:** Diagnosed a deployed `401 service-unauthenticated` on
+  `POST /internal/agent/runs/{runId}/graph2-claims` that dead-lettered the
+  `places-confirmed` message after three retries. Core's
+  `Graph1InternalController.AuthenticateWorker` and `McpToolsController`
+  compare `X-MCP-Secret-Key` with `Graph1:WorkerSecret`, but the Python
+  `HttpPlanningToolClient` sent `MCP_SECRET_KEY`. Changed `from_settings` to
+  read `graph1_worker_secret`, which fixes the Graph 2 claim, `/mcp/tools`
+  calls and lease renewal because they share one stored secret. Updated the
+  PlannerAgent README and `.env.example`, adjusted the existing CA-file test
+  and added a test asserting the worker secret, not the MCP secret, is sent.
+- **Changed through human review:** The user asked for the failure to be
+  investigated and approved the recommended fix.
+- **Rejected through human review:** No Core authentication rule was relaxed
+  and no existing test expectation was rewritten to accept the old header
+  value; `MCP_SECRET_KEY` stays configurable but unused.
+- **Validation and limits:** PlannerAgent tests passed (68 passed, 1 skipped)
+  and Ruff reported no issues using the project virtual environment. No live
+  deployment was exercised; the fix takes effect only after the PlannerAgent
+  image is redeployed with `GRAPH1_WORKER_SECRET` matching Core's
+  `Graph1__WorkerSecret`.
+- **Evidence:** [MCP client](src/PlannerAgent/app/agent/mcp_client.py),
+  [MCP client tests](src/PlannerAgent/tests/test_mcp_client.py), and
+  [Core internal controller](src/WebApi/Controllers/Graph1InternalController.cs).
+- **Suggested commit:** `fix(graph2): send the Graph 1 worker secret to Core`.
