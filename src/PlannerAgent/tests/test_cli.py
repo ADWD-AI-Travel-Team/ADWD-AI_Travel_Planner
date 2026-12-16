@@ -383,6 +383,45 @@ def test_gemini_model_with_a_key_reaches_planning(
     get_settings.cache_clear()
 
 
+def test_request_delay_waits_between_requests_only(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    monkeypatch.chdir(tmp_path)
+    get_settings.cache_clear()
+    sleeps: list[float] = []
+
+    async def fake_sleep(seconds: float) -> None:
+        sleeps.append(seconds)
+
+    monkeypatch.setattr(cli.asyncio, "sleep", fake_sleep)
+    second = dict(REQUEST)
+    second["id"] = "r02"
+    model = _FakeModel([_model_output(), _model_output()])
+    monkeypatch.setattr(cli.GeminiCliModel, "from_settings", classmethod(lambda cls: model))
+    data = _write_data(tmp_path / "data")
+    requests = _write_requests(tmp_path, [REQUEST, second])
+    out = tmp_path / "out"
+    args = cli._parser().parse_args(
+        [
+            "--data",
+            str(data),
+            "--requests",
+            str(requests),
+            "--out",
+            str(out),
+            "--model",
+            "gemini",
+            "--request-delay",
+            "20",
+        ]
+    )
+
+    assert __import__("asyncio").run(cli.run(args)) == 0
+    assert sleeps == [20]
+    get_settings.cache_clear()
+
+
 def test_model_plan_is_validated_and_written(tmp_path: Path) -> None:
     data = _load(tmp_path / "data")
     request = parse_request(REQUEST, 1)
@@ -405,7 +444,9 @@ def test_model_plan_is_validated_and_written(tmp_path: Path) -> None:
         "items",
     }
     assert set(place["items"][0]) == {"itemId", "displayName", "unitPriceVnd"}
-    assert model.calls[0]["travelMinutes"]["start"]["p1"] == 10
+    travel = model.calls[0]["travelMinutes"]
+    assert travel["nodes"][0] == "start"
+    assert travel["minutes"][travel["nodes"].index("start")][travel["nodes"].index("p1")] == 10
 
 
 def test_model_repairs_twice_then_stops(tmp_path: Path) -> None:

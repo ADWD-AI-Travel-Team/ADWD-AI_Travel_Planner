@@ -159,6 +159,8 @@ def build_model_context(
         "weather": {day: data.weather.get(day) for day in days},
         "travelMinutes": _travel_minutes(data, request, places),
         "hardConstraints": [
+            "travelMinutes is {nodes, minutes}: minutes[i][j] is the motorbike time "
+            "from nodes[i] to nodes[j], and null means the route is unknown.",
             "Budget caps are mandatory. Interests and preferences must never "
             "override an individual cap, the lowest group cap, or the group budget.",
             "Use only place and item ids from places.",
@@ -195,21 +197,21 @@ def _travel_minutes(data: TravelData, request: Request, places: list[JsonObject]
     """Motorbike minutes for the starting point and the offered places.
 
     Only pairs the matrix knows are listed, so the model never guesses a route
-    it cannot rely on.
+    it cannot rely on. The table is compressed as a node order plus a numeric
+    matrix: a missing cell is an unknown route, which keeps the same meaning as
+    an omitted pair while using far fewer tokens than nested objects.
     """
     nodes = [request.starting_point]
     nodes += [str(place["placeId"]) for place in places if place.get("placeId") not in nodes]
-    table: JsonObject = {}
+    matrix: list[list[int | None]] = []
     for origin in nodes:
-        row = {
-            destination: minutes
-            for destination in nodes
-            if origin != destination
-            and (minutes := data.travel_minutes(origin, destination)) is not None
-        }
-        if row:
-            table[origin] = row
-    return table
+        matrix.append(
+            [
+                None if origin == destination else data.travel_minutes(origin, destination)
+                for destination in nodes
+            ]
+        )
+    return {"nodes": nodes, "minutes": matrix}
 
 
 def to_plan_stops(output: JsonObject) -> list[Stop]:

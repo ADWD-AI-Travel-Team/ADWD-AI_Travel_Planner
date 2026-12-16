@@ -3,11 +3,12 @@
 # unchanged published eval. The eval exit code is the gate: 0 = PASS,
 # 1 = the bar is missed, 2 = invalid input. Nothing is deleted or reused.
 #
-#   bash scripts/run-eval.sh <run-name> <requests.jsonl> [deterministic|gemini]
+#   bash scripts/run-eval.sh <run-name> <requests.jsonl> [deterministic|gemini] [request-delay-seconds]
 #
 # Output goes to runs/pa4/<run-name>/ (plans, tool log, eval report, eval text).
 # A live model run needs GEMINI_API_KEY in the environment or .env; it is never
-# written to a file by this script.
+# written to a file by this script. The optional delay pauses between requests
+# to stay under a per-minute token limit.
 set -euo pipefail
 
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
@@ -15,6 +16,7 @@ cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
 run_name="${1:?usage: run-eval.sh <run-name> <requests.jsonl> [deterministic|gemini]}"
 requests="${2:?usage: run-eval.sh <run-name> <requests.jsonl> [deterministic|gemini]}"
 model="${3:-deterministic}"
+request_delay="${4:-0}"
 
 if [[ ! -f "$requests" ]]; then
   echo "error: the requests file does not exist: $requests" >&2
@@ -47,7 +49,8 @@ fi
     --model "$model" \
     --data "../../runs/pa4/data" \
     --requests "../../$requests" \
-    --out "../../$out"
+    --out "../../$out" \
+    --request-delay "$request_delay"
 )
 
 set +e

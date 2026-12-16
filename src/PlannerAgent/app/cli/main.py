@@ -47,6 +47,16 @@ def _parser() -> argparse.ArgumentParser:
         default="deterministic",
         help="plan with the deterministic builder (default) or a live Gemini model",
     )
+    parser.add_argument(
+        "--request-delay",
+        type=float,
+        default=0.0,
+        metavar="SECONDS",
+        help=(
+            "wait this many seconds between requests (live model only); "
+            "useful to stay under a per-minute token limit"
+        ),
+    )
     return parser
 
 
@@ -255,8 +265,13 @@ async def run(args: argparse.Namespace) -> int:
     out.mkdir(parents=True)
     plan_lines: list[str] = []
     log_lines: list[str] = []
+    delay = max(0.0, float(getattr(args, "request_delay", 0.0))) if model is not None else 0.0
     try:
-        for request in requests:
+        for index, request in enumerate(requests):
+            if index and delay:
+                # A pause between requests keeps a live run under a per-minute
+                # token limit without changing any plan.
+                await asyncio.sleep(delay)
             started = time.monotonic()
             if model is None:
                 stops, tool_calls = await plan_one(data, request)

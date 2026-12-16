@@ -359,3 +359,19 @@ supplied for that entry; it is not evidence of an action that occurred.
 - **Limitations:** Without an accepted proposal the run still has no itinerary; it ends with a warning and no candidates. The `warnings` request is not retried by the worker if Core is unreachable at the deadline. The soft deadline is a constant, not a setting.
 - **Evidence:** `src/PlannerAgent/app/agent/graph1_runtime.py`, `src/PlannerAgent/tests/test_graph1_runtime.py`, `src/Infrastructure/Graph1/{Graph1FailureRecorder,Graph1RunAccess,Graph1RunCreator}.cs`, `src/WebApi/Controllers/Graph1InternalController.cs`, `tests/AITravelPlanner.ContractTests/Feature4Graph1RunContextHttpTests.cs`.
 - **Suggested commit:** `feat(graph1): publish a partial result with a warning at the time limit`.
+
+## 2026-12-16 - Shrink the live context and pace requests under the token limit
+
+- **Tool / model:** Cursor / Claude Opus 4.6 (Agent mode).
+- **Part of the work:** PA4 criterion 1 (a stable eval gate), after live runs hit Gemini 429 on TPM.
+- **Branch:** `feature/pa4-eval-gate`.
+- **Task given:** The user asked what TPM is, why it ran out after a few requests, and asked for proposals 1 and 2 (compress the travel-time context, add a pause between requests) to be implemented.
+- **Sources read:** `app/cli/{main,model}.py`, `app/agent/SchedulingGraph/gemini_provider.py`, `tests/test_cli.py`, `scripts/run-eval.sh`, `travel-eval/eval.mjs`.
+- **How we found the problem:** Measuring the built context of the four pr-subset requests showed ~35-40K characters each (~9-10K tokens of input per model call), with travelMinutes at 52% and places at 46%. Every repair round resends the whole context, so a few requests crossed the 250K TPM limit of `gemini-3.5-flash-lite` while RPM (9/15) and RPD (10/500) were still low.
+- **What the assistant produced:** `_travel_minutes` now returns `{nodes, minutes}` with one numeric row per node instead of nested objects, and a null cell still means an unknown route; a hard constraint tells the model how to read it. Measured context dropped from ~35.7-40.1K to ~23.6-27.4K characters (~34% smaller), so ~5.9-6.8K tokens per call. The CLI has a new `--request-delay SECONDS` option that sleeps between requests in a live run, and `scripts/run-eval.sh` takes it as an optional fourth argument. A test asserts the delay sleeps once between two requests, and the existing travel-time assertion was updated to the new shape.
+- **Changed through human review:** The user chose proposals 1 and 2 and asked to know when the API key quota resets.
+- **Rejected through human review:** Lowering the 40-place cap and dropping context from repair calls were not done; neither is needed to stay under TPM now.
+- **Validation:** `pytest -q` 80 passed, 1 skipped; ruff check and format clean. The eval gate was not rerun because the Gemini quota for today was already exhausted; the size numbers are measured, the TPM effect is expected but not yet observed.
+- **Limitations:** The delay is manual, not adaptive to the remaining TPM; a run still fails a request on 429 instead of retrying it. The model must read the matrix form correctly, which only a live run can confirm.
+- **Evidence:** `src/PlannerAgent/app/cli/model.py`, `src/PlannerAgent/app/cli/main.py`, `scripts/run-eval.sh`, `src/PlannerAgent/tests/test_cli.py`.
+- **Suggested commit:** `feat(pa4): shrink the live context and pace requests under the token limit`.
