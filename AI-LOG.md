@@ -862,3 +862,20 @@ also recorded in the [PA#3 activity log](docs/AI_LOG/AI_LOG_PA3.md).
   [MCP client tests](src/PlannerAgent/tests/test_mcp_client.py), and
   [Core internal controller](src/WebApi/Controllers/Graph1InternalController.cs).
 - **Suggested commit:** `fix(graph2): send the Graph 1 worker secret to Core`.
+
+## 2026-12-16 -- Bind the F5 private draft on the owner's first persist
+
+- **Tool / model:** Cursor / Claude Opus 4.6 (Agent mode).
+- **Parts assisted:** Followed the teammate's draft-first flow for F5 and
+  removed the unapproved Graph 2 internal handoff.
+- **Changed through human review:** The user asked to switch to the
+  teammate's flow and approved deleting the unapproved
+  `graph2-draft-handoff.md` contract.
+- **Rejected through human review:** The internal worker handoff as the path
+  that creates the schedule.
+- **Validation and limits:** Build clean; backend 378 passed, 2 skipped;
+  frontend lint has only a pre-existing warning and `tsc` reports no errors.
+  The F5 draft endpoints still have no contract tests.
+- **Evidence:** [Detailed PA4 log](docs/AI_LOG/AI_LOG_PA4.md),
+  [F5 contract](docs/contract/feature-5/private-drafts.md).
+- **Suggested commit:** `feat(f5): bind the private draft on the owner's first persist`.

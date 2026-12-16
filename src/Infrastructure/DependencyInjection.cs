@@ -78,9 +78,7 @@ public static class DependencyInjection
         services.AddScoped<IGraph1ItineraryDraftReader, Graph1ItineraryDraftReader>();
         services.AddScoped<IScheduleDraftStore, ScheduleDraftStore>();
         services.AddScoped<IScheduleSave, ScheduleSave>();
-        services.AddScoped<IGraph2DraftHandoff, Graph2DraftHandoff>();
-        services.AddScoped<IGraph2ScheduleReader>(provider =>
-            (Graph2DraftHandoff)provider.GetRequiredService<IGraph2DraftHandoff>());
+        services.AddScoped<IGraph2ScheduleReader, Graph2ScheduleReader>();
         services.AddOptions<CloudinaryOptions>().BindConfiguration("Cloudinary");
         services.AddOptions<RabbitMqOptions>().BindConfiguration("RabbitMQ");
         services.AddSingleton<IEventBus, RabbitMqEventBus>();
