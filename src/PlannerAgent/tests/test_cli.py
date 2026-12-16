@@ -11,11 +11,13 @@ from app.agent.SchedulingGraph.contracts import (
     MAX_ACTIVE_EXECUTION_MS,
     MAX_REPAIR_ROUNDS,
     MAX_TOOL_CALLS,
+    ModelInvocationError,
 )
 from app.cli import main as cli
 from app.cli.data_source import TravelData, load_data
 from app.cli.planner import parse_request
 from app.cli.tools import validate_schedule
+from app.config import get_settings
 
 PLACES = [
     {
@@ -299,3 +301,130 @@ def test_every_plan_states_costs_for_all_members(tmp_path: Path, budget_kind: st
     plan = json.loads((out / "plans.jsonl").read_text(encoding="utf-8").splitlines()[0])
     expected = ["m1", "m2"] if budget_kind == "group" else ["me"]
     assert sorted(plan["perPersonCost"]) == sorted(expected)
+
+
+# ------------------------------------------------------------- live model
+class _FakeModel:
+    """A stand-in for the Gemini adapter: records calls, returns scripted JSON."""
+
+    def __init__(self, outputs: list[dict[str, object]]) -> None:
+        self._outputs = list(outputs)
+        self.calls: list[dict[str, object]] = []
+        self.closed = False
+
+    async def plan(self, model_context: dict[str, object]) -> dict[str, object]:
+        self.calls.append(model_context)
+        return self._outputs.pop(0)
+
+    async def repair(self, model_context: dict[str, object]) -> dict[str, object]:
+        self.calls.append(model_context)
+        return self._outputs.pop(0)
+
+    async def aclose(self) -> None:
+        self.closed = True
+
+
+def _model_output(place: str = "p1", item: str = "p1-m1") -> dict[str, object]:
+    return {
+        "days": [
+            {
+                "date": "2026-12-14",
+                "stops": [
+                    {
+                        "placeId": place,
+                        "startTime": "09:00",
+                        "endTime": "10:00",
+                        "items": [{"travelerAlias": "m1", "itemId": item, "quantity": 1}],
+                    }
+                ],
+            }
+        ]
+    }
+
+
+def test_gemini_model_without_a_key_fails_before_planning(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.chdir(tmp_path)
+    get_settings.cache_clear()
+    data = _write_data(tmp_path / "data")
+    requests = _write_requests(tmp_path, [REQUEST])
+    out = tmp_path / "out"
+    args = cli._parser().parse_args(
+        ["--data", str(data), "--requests", str(requests), "--out", str(out), "--model", "gemini"]
+    )
+
+    assert __import__("asyncio").run(cli.run(args)) == 2
+    assert not out.exists()
+    get_settings.cache_clear()
+
+
+def test_gemini_model_with_a_key_reaches_planning(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    monkeypatch.chdir(tmp_path)
+    get_settings.cache_clear()
+    model = _FakeModel([_model_output()])
+    monkeypatch.setattr(cli.GeminiCliModel, "from_settings", classmethod(lambda cls: model))
+    data = _write_data(tmp_path / "data")
+    requests = _write_requests(tmp_path, [REQUEST])
+    out = tmp_path / "out"
+    args = cli._parser().parse_args(
+        ["--data", str(data), "--requests", str(requests), "--out", str(out), "--model", "gemini"]
+    )
+
+    assert __import__("asyncio").run(cli.run(args)) == 0
+    assert out.exists()
+    assert model.closed
+    assert len(model.calls) == 1
+    get_settings.cache_clear()
+
+
+def test_model_plan_is_validated_and_written(tmp_path: Path) -> None:
+    data = _load(tmp_path / "data")
+    request = parse_request(REQUEST, 1)
+    model = _FakeModel([_model_output()])
+
+    stops, calls = __import__("asyncio").run(cli.plan_one_with_model(data, request, model))
+
+    assert [stop.place_id for stop in stops] == ["p1"]
+    assert calls == [("validate_plan", {"stops": [stop.as_json() for stop in stops]})]
+    assert len(model.calls) == 1
+    assert "places" in model.calls[0]
+    place = model.calls[0]["places"][0]
+    assert set(place) == {
+        "placeId",
+        "name",
+        "category",
+        "district",
+        "indoorOutdoor",
+        "openingHours",
+        "items",
+    }
+    assert set(place["items"][0]) == {"itemId", "displayName", "unitPriceVnd"}
+
+
+def test_model_repairs_twice_then_stops(tmp_path: Path) -> None:
+    data = _load(tmp_path / "data")
+    request = parse_request(REQUEST, 1)
+    # p2-m1 is a p2 item, so a stop at p1 with it is a V1 item-place mismatch.
+    invalid = _model_output(place="p1", item="p2-m1")
+    model = _FakeModel([invalid, invalid, invalid, invalid])
+
+    stops, calls = __import__("asyncio").run(cli.plan_one_with_model(data, request, model))
+
+    assert len(model.calls) == 1 + MAX_REPAIR_ROUNDS
+    assert len(calls) == 1 + MAX_REPAIR_ROUNDS
+    assert stops
+    assert "violations" in model.calls[-1]
+
+
+def test_model_output_without_days_is_rejected(tmp_path: Path) -> None:
+    data = _load(tmp_path / "data")
+    request = parse_request(REQUEST, 1)
+    model = _FakeModel([{"days": []}])
+
+    with pytest.raises(ModelInvocationError):
+        __import__("asyncio").run(cli.plan_one_with_model(data, request, model))

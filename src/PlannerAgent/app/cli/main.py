@@ -13,8 +13,15 @@ from app.agent.SchedulingGraph.contracts import (
     MAX_ACTIVE_EXECUTION_MS,
     MAX_REPAIR_ROUNDS,
     MAX_TOOL_CALLS,
+    ModelInvocationError,
 )
 from app.cli.data_source import DataError, TravelData, load_data, parse_clock
+from app.cli.model import (
+    CliItineraryModel,
+    GeminiCliModel,
+    build_model_context,
+    to_plan_stops,
+)
 from app.cli.planner import Request, Stop, build_plan, parse_request
 from app.cli.tools import FilePlanningTools
 
@@ -34,6 +41,12 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--data", required=True, help="folder with the travel data files")
     parser.add_argument("--requests", required=True, help="requests file, one JSON object per line")
     parser.add_argument("--out", required=True, help="new output folder for the run")
+    parser.add_argument(
+        "--model",
+        choices=("deterministic", "gemini"),
+        default="deterministic",
+        help="plan with the deterministic builder (default) or a live Gemini model",
+    )
     return parser
 
 
@@ -70,6 +83,12 @@ def _check_preflight(args: argparse.Namespace) -> tuple[TravelData, list[Request
         raise PreflightError(
             f"the output folder already exists: {out}; choose a new folder, nothing is deleted"
         )
+    if args.model == "gemini":
+        from app.config import get_settings
+
+        settings = get_settings()
+        if settings.gemini_api_key is None or not settings.gemini_api_key.get_secret_value():
+            raise PreflightError("--model gemini needs GEMINI_API_KEY")
     try:
         data = load_data(Path(args.data))
     except DataError as error:
@@ -150,6 +169,54 @@ async def plan_one(
     return stops, tool_calls
 
 
+async def plan_one_with_model(
+    data: TravelData,
+    request: Request,
+    model: CliItineraryModel,
+) -> tuple[list[Stop], list[tuple[str, dict[str, object]]]]:
+    """Ask the model for a plan, validate it, and allow two repair rounds.
+
+    The same 12-call and 90-second limits as the deterministic path apply,
+    and every validate_plan call is recorded as it was really made.
+    """
+    tools = FilePlanningTools(
+        data,
+        members=request.members,
+        caps=request.caps,
+        group_total=request.group_total,
+        as_of=request.as_of,
+        dates=request.dates,
+    )
+    tool_calls: list[tuple[str, dict[str, object]]] = []
+    started = time.monotonic()
+    output = await model.plan(build_model_context(data, request))
+    repairs = 0
+    while True:
+        stops = to_plan_stops(output)
+        if len(tool_calls) >= MAX_TOOL_CALLS:
+            break
+        arguments = {"stops": [stop.as_json() for stop in stops]}
+        tool_calls.append(("validate_plan", arguments))
+        result = await tools.call("cli", "validate_plan", arguments)
+        if result.get("valid") is True:
+            break
+        violations = result.get("violations")
+        if repairs >= MAX_REPAIR_ROUNDS:
+            break
+        if (time.monotonic() - started) * 1000 >= MAX_ACTIVE_EXECUTION_MS:
+            break
+        repairs += 1
+        output = await model.repair(
+            build_model_context(
+                data,
+                request,
+                current=stops,
+                violations=violations if isinstance(violations, list) else [],
+            )
+        )
+    return stops, tool_calls
+
+
 def _per_person_cost(data: TravelData, request: Request, stops: list[Stop]) -> dict[str, int]:
     totals = {alias: 0 for alias in request.members}
     for stop in stops:
@@ -169,38 +236,53 @@ async def run(args: argparse.Namespace) -> int:
         print(f"error: {error}", file=sys.stderr)
         return 2
 
+    model: CliItineraryModel | None = None
+    if args.model == "gemini":
+        model = GeminiCliModel.from_settings()
+
     out = Path(args.out)
     out.mkdir(parents=True)
     plan_lines: list[str] = []
     log_lines: list[str] = []
-    for request in requests:
-        started = time.monotonic()
-        stops, tool_calls = await plan_one(data, request)
-        elapsed = round(time.monotonic() - started, 2)
-        plan_lines.append(
-            json.dumps(
-                {
-                    "requestId": request.request_id,
-                    "stops": [stop.as_json() for stop in stops],
-                    "perPersonCost": _per_person_cost(data, request, stops),
-                    "toolCalls": len(tool_calls),
-                    "seconds": elapsed,
-                },
-                ensure_ascii=False,
-            )
-        )
-        for sequence, (tool, arguments) in enumerate(tool_calls, start=1):
-            log_lines.append(
+    try:
+        for request in requests:
+            started = time.monotonic()
+            if model is None:
+                stops, tool_calls = await plan_one(data, request)
+            else:
+                try:
+                    stops, tool_calls = await plan_one_with_model(data, request, model)
+                except ModelInvocationError as error:
+                    print(f"error: {request.request_id}: {error}", file=sys.stderr)
+                    continue
+            elapsed = round(time.monotonic() - started, 2)
+            plan_lines.append(
                 json.dumps(
                     {
                         "requestId": request.request_id,
-                        "seq": sequence,
-                        "tool": tool,
-                        "args": arguments,
+                        "stops": [stop.as_json() for stop in stops],
+                        "perPersonCost": _per_person_cost(data, request, stops),
+                        "toolCalls": len(tool_calls),
+                        "seconds": elapsed,
                     },
                     ensure_ascii=False,
                 )
             )
+            for sequence, (tool, arguments) in enumerate(tool_calls, start=1):
+                log_lines.append(
+                    json.dumps(
+                        {
+                            "requestId": request.request_id,
+                            "seq": sequence,
+                            "tool": tool,
+                            "args": arguments,
+                        },
+                        ensure_ascii=False,
+                    )
+                )
+    finally:
+        if model is not None:
+            await model.aclose()
     (out / "plans.jsonl").write_text("\n".join(plan_lines) + "\n", encoding="utf-8")
     (out / "tool-log.jsonl").write_text("\n".join(log_lines) + "\n", encoding="utf-8")
     print(f"wrote {len(plan_lines)} plans and {len(log_lines)} tool calls to {out}")
@@ -216,4 +298,4 @@ if __name__ == "__main__":
     sys.exit(main())
 
 
-__all__ = ["main", "plan_one", "read_requests", "run"]
+__all__ = ["main", "plan_one", "plan_one_with_model", "read_requests", "run"]
