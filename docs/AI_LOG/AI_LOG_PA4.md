@@ -546,3 +546,19 @@ supplied for that entry; it is not evidence of an action that occurred.
 - **Limitations:** A repair round makes a second call inside the same minute, so a 429 can still happen; the adapter retries it with backoff, and a day-level Groq quota would still fail whatever the delay.
 - **Evidence:** `.github/workflows/ci.yml`.
 - **Suggested commit:** `ci(pa4): space the eval requests to stay under the per-minute limit`.
+
+## 2026-12-17 - Report an empty requested day to the model during repair
+
+- **Tool / model:** Cursor / Claude Opus 4.6 (Agent mode).
+- **Part of the work:** PA4 criterion 1, after the team subset failed with `t05 [EMPTY_DAY] 0 stop(s) on 2026-12-16`.
+- **Branch:** `feature/pa4-eval-gate`.
+- **Task given:** The user pasted the run, asked what the error is, and asked for the fix.
+- **Sources read:** `travel-eval/eval.mjs` (`RULES.minStopsPerDay`), `app/cli/{tools,model}.py`, `tests/test_cli.py`.
+- **How we found the problem:** The internal validator checked V1-V5 but not whether every requested date has a stop, so the model got no feedback about the empty day and two repair rounds could not fix it; only the eval caught it afterwards.
+- **What the assistant produced:** `validate_schedule` takes the requested `dates` and adds a `V6 empty-day` violation for each date with no stop (the tool passes its request's dates). `build_model_context`'s `repairInstructions` says how to fix an empty day. Two tests: an empty day is reported with the date, and a day with a stop is not.
+- **Changed through human review:** The user asked for the check.
+- **Rejected through human review:** Nothing was rejected; no existing rule was relaxed.
+- **Validation:** `pytest -q` 114 passed, 1 skipped.
+- **Limitations:** Whether the model actually uses the new feedback within two repair rounds is only observable on a live run.
+- **Evidence:** `src/PlannerAgent/app/cli/tools.py`, `src/PlannerAgent/app/cli/model.py`, `src/PlannerAgent/tests/test_cli.py`.
+- **Suggested commit:** `fix(pa4): report an empty requested day to the model during repair`.

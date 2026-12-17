@@ -259,6 +259,9 @@ def build_model_context(
             "margin), or move the stop later or drop it.",
             "For a cap or amount violation, replace expensive items with cheaper "
             "ones or drop stops until every member is under their cap.",
+            "For an empty-day violation, add at least one stop on that date "
+            "(within its opening hours and the requested hours), or move a stop "
+            "from another day to it.",
             "Return the complete corrected itinerary (days and stops), not only the "
             "changed stop, and keep the stops you did not need to change.",
         ]

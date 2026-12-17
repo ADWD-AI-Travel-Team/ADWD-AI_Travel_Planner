@@ -689,3 +689,41 @@ def test_fit_plan_to_budget_drops_stops_but_keeps_every_day(tmp_path: Path) -> N
     )
     # 10,000 + 70,000 is over the cap: the bar stop is dropped, each day keeps one.
     assert [stop.place_id for stop in alone] == ["p1"]
+
+
+def test_a_requested_date_with_no_stop_is_an_empty_day_violation(tmp_path: Path) -> None:
+    data = _load(tmp_path / "data")
+    stops = [
+        _stop("p2", "09:00", "10:00", [_item("p2-m1")], date="2026-12-14"),
+    ]
+
+    violations = validate_schedule(
+        data,
+        stops,
+        members=["m1"],
+        caps={"m1": 200_000},
+        group_total=None,
+        as_of="2026-12-14",
+        dates=["2026-12-14", "2026-12-15"],
+    )
+
+    assert [v["code"] for v in violations] == ["empty-day"]
+    assert violations[0]["rule"] == "V6"
+    assert "2026-12-15" in violations[0]["message"]
+
+
+def test_a_date_with_a_stop_is_not_an_empty_day(tmp_path: Path) -> None:
+    data = _load(tmp_path / "data")
+    stops = [_stop("p2", "09:00", "10:00", [_item("p2-m1")])]
+
+    violations = validate_schedule(
+        data,
+        stops,
+        members=["m1"],
+        caps={"m1": 200_000},
+        group_total=None,
+        as_of="2026-12-14",
+        dates=["2026-12-14"],
+    )
+
+    assert violations == []

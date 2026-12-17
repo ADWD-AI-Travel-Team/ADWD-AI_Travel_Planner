@@ -187,6 +187,7 @@ class FilePlanningTools:
             as_of=self._as_of,
             starting_point=self._starting_point,
             window_start_minutes=self._window_start_minutes,
+            dates=self._dates,
         )
         return {"valid": not violations, "violations": violations}
 
@@ -320,8 +321,14 @@ def validate_schedule(
     as_of: str,
     starting_point: str | None = None,
     window_start_minutes: int | None = None,
+    dates: list[str] | None = None,
 ) -> list[JsonObject]:
-    """V1-V5 over a final schedule, using the same rule codes as Core."""
+    """V1-V5 over a final schedule, using the same rule codes as Core.
+
+    ``dates`` are the requested dates: when given, a date with no stop is an
+    EMPTY_DAY violation, so the model is told about it during repair instead
+    of only the eval catching it afterwards.
+    """
     violations: list[JsonObject] = []
 
     def add(rule: str, code: str, message: str, stop_index: int | None = None) -> None:
@@ -524,7 +531,22 @@ def validate_schedule(
                 index,
             )
 
-    order = {"V1": 1, "V2": 2, "V3": 3, "V4": 4, "V5": 5}
+    # Every requested date needs a stop: an empty day passes every other rule
+    # but shows nothing to do that day, and the eval counts it as a failure.
+    if dates:
+        planned_dates = {stop.get("date") for stop in stops}
+        for day in dates:
+            if day not in planned_dates:
+                violations.append(
+                    {
+                        "rule": "V6",
+                        "code": "empty-day",
+                        "message": f"No stop on {day}; every requested date needs at least one.",
+                        "stop": None,
+                    }
+                )
+
+    order = {"V1": 1, "V2": 2, "V3": 3, "V4": 4, "V5": 5, "V6": 6}
     violations.sort(key=lambda item: (order[str(item["rule"])], item["stop"] or 0))
     return violations
 
