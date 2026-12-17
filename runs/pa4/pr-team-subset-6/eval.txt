@@ -1,0 +1,32 @@
+AI Travel Planner eval · data E:\Documents\HCMUS\Year4_Semester1\ADWD-Project\runs\pa4\data · AI Travel Planner shared data (product owners)
+requests E:\Documents\HCMUS\Year4_Semester1\ADWD-Project\runs\pa4\requests\pr-team-subset.jsonl · plans E:\Documents\HCMUS\Year4_Semester1\ADWD-Project\runs\pa4\pr-team-subset-6\plans.jsonl · tool log E:\Documents\HCMUS\Year4_Semester1\ADWD-Project\runs\pa4\pr-team-subset-6\tool-log.jsonl · cap reading: lowest
+
+4 requests, 2 plans read
+
+Plans
+  request      stops calls  seconds violations  cost per person, from the data
+  t01              6     1     7.53          0  me 0
+  t03              -     -        -          1  no plan
+  t05              -     -        -          1  no plan
+  t07              8     3   174.22          1  me 0
+
+Violations (3)
+  t07 [TIME_LIMIT] 174.22 s, the limit is 90 s
+  t03 [MISSING_PLAN] no plan for this request; a missing plan is a failure, not a skip
+  t05 [MISSING_PLAN] no plan for this request; a missing plan is a failure, not a skip
+
+Tool calls with the wrong structure (0 of 4)
+
+The bar
+  plans over a cap or the group total  0                  ok    (target = 0)
+  plans with any violation             3                  FAIL  (target = 0)
+  tool calls with correct structure    100.0% (4/4)       ok    (target >= 80.0%)
+  time for one plan, p90               174.22 s           FAIL  (target < 60 s)
+  slowest plan                         174.22 s           FAIL  (target <= 90 s)
+  most tool calls in a plan            3                  ok    (target <= 12)
+
+Not scored here
+  time to a saved schedule against doing it by hand: you measure and report this in PA#5
+  fit to interests, variety, how many stops beyond one a day: this eval only says a plan is valid, not that it is good
+
+FAIL (3 plan(s) with violations: TIME_LIMIT x1, MISSING_PLAN x2; P90_TIME: 174.22 s is not below 60 s)

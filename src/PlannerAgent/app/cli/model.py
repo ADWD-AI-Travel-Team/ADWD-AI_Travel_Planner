@@ -18,6 +18,9 @@ from app.cli.planner import Request, Stop
 
 
 class CliItineraryModel(Protocol):
+    context_limit: int | None
+    include_weather: bool
+
     async def plan(self, model_context: JsonObject) -> JsonObject: ...
 
     async def repair(self, model_context: JsonObject) -> JsonObject: ...
@@ -33,6 +36,11 @@ class GeminiCliModel:
     inside the model call, so they do not consume the plan's tool-call or
     repair limits.
     """
+
+    # What the context builder may send: Gemini has a large window, so every
+    # candidate place goes in, weather included.
+    context_limit: int | None = None
+    include_weather: bool = True
 
     def __init__(
         self,
@@ -67,7 +75,8 @@ class GeminiCliModel:
             except (ModelInvocationError, TimeoutError) as error:
                 if attempt == self._attempts or not _is_transient(error):
                     raise
-                await self._sleep(self._backoff_seconds * 2 ** (attempt - 1))
+                pause = self._backoff_seconds * 2 ** (attempt - 1)
+                await self._sleep(pause)
         raise AssertionError("unreachable")
 
     async def aclose(self) -> None:
@@ -79,16 +88,28 @@ class GeminiCliModel:
 class GroqCliModel(GeminiCliModel):
     """The same retry wrapper over the Groq itinerary model."""
 
+    # A provider's context budget is the whole request plus the answer, so a
+    # big place list is cut down to fit instead of being sent whole.
+    context_limit: int | None = 8
+    include_weather: bool = False
+
     @classmethod
     def from_settings(cls) -> GroqCliModel:
         from app.agent.SchedulingGraph.groq_provider import GroqItineraryModel
         from app.config import get_settings
 
-        return cls(GroqItineraryModel.from_settings(get_settings()))
+        # Groq's free tier is per minute, so a 429 asks to wait tens of seconds:
+        # a longer backoff rides out the window instead of giving up.
+        return cls(
+            GroqItineraryModel.from_settings(get_settings()),
+            attempts=3,
+            backoff_seconds=25.0,
+        )
 
 
 _TRANSIENT_STATUS = re.compile(
-    r"HTTP (?:429|5\d\d)|RESOURCE_EXHAUSTED|rate limit|timeout|timed out|unavailable",
+    r"HTTP (?:429|5\d\d)|RESOURCE_EXHAUSTED|rate limit|timeout|timed out|unavailable"
+    r"|json_validate_failed",
     re.IGNORECASE,
 )
 
@@ -98,7 +119,9 @@ def _is_transient(error: Exception) -> bool:
 
     A 429 is a rate or quota limit: retrying with backoff rides out a
     per-minute limit, and simply gives up (after the attempts) on a
-    per-day one instead of dropping the request on the first answer.
+    per-day one instead of dropping the request on the first answer. A 400
+    ``json_validate_failed`` is the model failing to produce valid JSON at all,
+    which another attempt often fixes.
     """
     return isinstance(error, TimeoutError) or bool(_TRANSIENT_STATUS.search(str(error)))
 
@@ -113,15 +136,17 @@ def build_model_context(
     data: TravelData,
     request: Request,
     *,
-    limit: int = 40,
+    limit: int | None = None,
     current: list[Stop] | None = None,
     violations: list[JsonObject] | None = None,
+    include_weather: bool = True,
 ) -> JsonObject:
     """The safe context for one request: no names, emails, ids or keys.
 
     Places are the cheapest-first candidates that match the request's
-    interests, capped at ``limit``; each carries only the fields the model
-    needs, with its opening hours for the requested weekdays.
+    interests, each carrying only the fields the model needs, with its opening
+    hours for the requested weekdays. ``limit`` caps the number of places when
+    a provider has a small token budget; by default every candidate is listed.
     """
     interests = {word.lower() for words in request.interests.values() for word in words}
     days = sorted(set(request.dates))
@@ -136,7 +161,10 @@ def build_model_context(
         )
     )
     places: list[JsonObject] = []
-    for place in ranked[:limit]:
+    place_ids: list[str] = []
+    for place in ranked:
+        if limit is not None and len(places) >= limit:
+            break
         items = data.menu_by_place.get(place.place_id, [])
         places.append(
             {
@@ -162,8 +190,13 @@ def build_model_context(
                 ],
             }
         )
+        place_ids.append(place.place_id)
     caps = dict(request.caps)
     context: JsonObject = {
+        "travelMinutesLegend": (
+            "travelMinutes is {nodes, minutes}: minutes[i][j] is the motorbike "
+            "time from nodes[i] to nodes[j], and null means the route is unknown."
+        ),
         "tripRequest": {
             "dates": request.dates,
             "hours": {"from": request.hours_from, "to": request.hours_to},
@@ -175,13 +208,19 @@ def build_model_context(
         "lowestGroupCapVnd": min(caps.values()) if caps else None,
         "groupBudgetVnd": request.group_total,
         "travelerInterests": request.interests,
-        "weather": {day: data.weather.get(day) for day in days},
-        "travelMinutes": _travel_minutes(data, request, places),
+        **({"weather": {day: data.weather.get(day) for day in days}} if include_weather else {}),
+        "travelMinutes": _travel_minutes(data, request, place_ids),
         "hardConstraints": [
-            "travelMinutes is {nodes, minutes}: minutes[i][j] is the motorbike time "
-            "from nodes[i] to nodes[j], and null means the route is unknown.",
             "Budget caps are mandatory. Interests and preferences must never "
             "override an individual cap, the lowest group cap, or the group budget.",
+            (
+                "Before choosing an item, add up each traveler's spending so far (a "
+                "stop's cost is the price of each item times its quantity, for every "
+                "traveler in its 'for' list). travelerCaps holds the caps when set, and "
+                "lowestGroupCapVnd applies to every traveler, including one with no cap "
+                "of their own. If an item would cross a cap, choose a cheaper item at "
+                "the same place or drop the stop."
+            ),
             "Use only place and item ids from places.",
             "Leave at least the travel minutes between a stop's end and the next "
             "stop's start (the starting point counts as the first location), and "
@@ -226,7 +265,7 @@ def build_model_context(
     return context
 
 
-def _travel_minutes(data: TravelData, request: Request, places: list[JsonObject]) -> JsonObject:
+def _travel_minutes(data: TravelData, request: Request, place_ids: list[str]) -> JsonObject:
     """Motorbike minutes for the starting point and the offered places.
 
     Only pairs the matrix knows are listed, so the model never guesses a route
@@ -235,7 +274,7 @@ def _travel_minutes(data: TravelData, request: Request, places: list[JsonObject]
     an omitted pair while using far fewer tokens than nested objects.
     """
     nodes = [request.starting_point]
-    nodes += [str(place["placeId"]) for place in places if place.get("placeId") not in nodes]
+    nodes += [place_id for place_id in place_ids if place_id not in nodes]
     matrix: list[list[int | None]] = []
     for origin in nodes:
         matrix.append(
@@ -247,23 +286,36 @@ def _travel_minutes(data: TravelData, request: Request, places: list[JsonObject]
     return {"nodes": nodes, "minutes": matrix}
 
 
-def to_plan_stops(output: JsonObject) -> list[Stop]:
-    """Convert the model's days/stops JSON into the CLI's plan stops."""
+def to_plan_stops(output: JsonObject, *, drop_invalid: bool = False) -> list[Stop]:
+    """Convert the model's days/stops JSON into the CLI's plan stops.
+
+    With ``drop_invalid`` a malformed stop is skipped instead of failing the
+    whole output, so a repair round can still fix the rest of the plan; the
+    validator then reports whatever is missing (an empty day, a missing stop).
+    """
     from app.cli.data_source import parse_clock
 
+    stops: list[Stop] = []
     days = output.get("days")
     if not isinstance(days, list) or not days:
+        if drop_invalid and isinstance(days, list):
+            return stops
         raise ModelInvocationError("The model output has no days")
-    stops: list[Stop] = []
     for day in days:
         if not isinstance(day, dict):
+            if drop_invalid:
+                continue
             raise ModelInvocationError("The model output has an invalid day")
         date = day.get("date")
         raw_stops = day.get("stops")
         if not isinstance(date, str) or not isinstance(raw_stops, list):
+            if drop_invalid:
+                continue
             raise ModelInvocationError("The model output has an invalid day")
         for raw in raw_stops:
             if not isinstance(raw, dict):
+                if drop_invalid:
+                    continue
                 raise ModelInvocationError("The model output has an invalid stop")
             place_id = raw.get("placeId")
             start = parse_clock(raw.get("startTime"))
@@ -277,6 +329,8 @@ def to_plan_stops(output: JsonObject) -> list[Stop]:
                 or not isinstance(items, list)
                 or not items
             ):
+                if drop_invalid:
+                    continue
                 raise ModelInvocationError("The model output has an invalid stop")
             stops.append(
                 Stop(

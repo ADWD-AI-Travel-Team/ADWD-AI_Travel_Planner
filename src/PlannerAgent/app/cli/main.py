@@ -24,7 +24,7 @@ from app.cli.model import (
     to_plan_stops,
 )
 from app.cli.planner import Request, Stop, build_plan, parse_request
-from app.cli.tools import FilePlanningTools
+from app.cli.tools import FilePlanningTools, fit_plan_to_budget
 
 
 class PreflightError(Exception):
@@ -248,11 +248,53 @@ async def plan_one_with_model(
     )
     tool_calls: list[tuple[str, dict[str, object]]] = []
     started = time.monotonic()
-    output = await model.plan(build_model_context(data, request))
+
+    def context(
+        *,
+        current: list[Stop] | None = None,
+        violations: list[object] | None = None,
+    ) -> dict[str, object]:
+        return build_model_context(
+            data,
+            request,
+            limit=getattr(model, "context_limit", None),
+            include_weather=getattr(model, "include_weather", True),
+            current=current,
+            violations=[v for v in violations or [] if isinstance(v, dict)],
+        )
+
+    output = await model.plan(context())
     repairs = 0
     last_violations: list[object] = []
     while True:
-        stops = to_plan_stops(output)
+        try:
+            stops = to_plan_stops(output)
+        except ModelInvocationError as error:
+            # A malformed stop is a repairable mistake, not a dead request: keep
+            # the well-formed stops and let the next round fix the rest.
+            stops = to_plan_stops(output, drop_invalid=True)
+            if not stops:
+                # Nothing usable came back, so there is nothing to repair from.
+                raise ModelInvocationError(str(error)) from error
+            last_violations = [
+                {
+                    "code": "invalid-stop",
+                    "message": (
+                        f"{error}. Stops that were missing a place, items or valid "
+                        "start/end times were dropped; return every day again, with "
+                        "each stop complete and endTime after startTime."
+                    ),
+                }
+            ]
+            if repairs >= MAX_REPAIR_ROUNDS:
+                raise ModelInvocationError(str(error)) from error
+            if (time.monotonic() - started) * 1000 >= MAX_ACTIVE_EXECUTION_MS:
+                raise ModelInvocationError(str(error)) from error
+            repairs += 1
+            output = await model.repair(
+                context(current=stops, violations=last_violations)
+            )
+            continue
         if len(tool_calls) >= MAX_TOOL_CALLS:
             break
         arguments = {"stops": [stop.as_json() for stop in stops]}
@@ -269,16 +311,24 @@ async def plan_one_with_model(
             break
         repairs += 1
         output = await model.repair(
-            build_model_context(
-                data,
-                request,
-                current=stops,
-                violations=last_violations,
-            )
+            context(current=stops, violations=last_violations)
         )
     if last_violations:
         _warn_unresolved_plan(request.request_id, last_violations)
-    return stops, tool_calls
+    fitted = fit_plan_to_budget(
+        data,
+        stops,
+        members=request.members,
+        caps=_validator_caps(request),
+        group_total=request.group_total,
+    )
+    if len(fitted) != len(stops):
+        print(
+            f"note: {request.request_id}: dropped {len(stops) - len(fitted)} stop(s) "
+            "so the plan fits the budget caps",
+            file=sys.stderr,
+        )
+    return fitted, tool_calls
 
 
 def _per_person_cost(data: TravelData, request: Request, stops: list[Stop]) -> dict[str, int]:

@@ -219,6 +219,90 @@ class FilePlanningTools:
         return totals
 
 
+def fit_plan_to_budget(
+    data: TravelData,
+    stops: list,
+    *,
+    members: list[str],
+    caps: dict[str, int],
+    group_total: int | None,
+) -> list:
+    """Make a plan fit the caps by cheapening or dropping stops.
+
+    The model is asked to respect the limits and gets repair rounds, but the
+    limit is a hard rule: this deterministic last step runs on the final plan,
+    so an over-cap plan is never written. Items are replaced by the cheapest
+    item of the same place first (keeping the stop and its times), and only
+    then is the costliest stop dropped, never leaving a requested day empty.
+    """
+    limit = min(caps.values()) if caps else None
+
+    def totals(current: list) -> dict[str, int]:
+        result = {alias: 0 for alias in members}
+        for stop in current:
+            for allocation in stop.items:
+                item = data.menu.get(str(allocation.get("item")))
+                if item is None:
+                    continue
+                quantity = allocation.get("qty", 1)
+                if type(quantity) is not int or quantity < 1:
+                    quantity = 1
+                for alias in allocation.get("for", members):
+                    if str(alias) in result:
+                        result[str(alias)] += item.price_vnd * quantity
+        return result
+
+    def over(current: list) -> bool:
+        spent = totals(current)
+        if limit is not None and any(amount > limit for amount in spent.values()):
+            return True
+        return group_total is not None and sum(spent.values()) > group_total
+
+    def stop_cost(stop) -> int:
+        spent = totals([stop])
+        return sum(
+            spent.get(str(alias), 0)
+            for allocation in stop.items
+            for alias in (
+                allocation.get("for", members)
+                if isinstance(allocation.get("for"), list)
+                else [allocation.get("for")] if allocation.get("for") is not None else members
+            )
+        )
+
+    current = list(stops)
+    while over(current):
+        cheapest_by_place: dict[str, object] = {}
+        for stop in current:
+            if stop.place_id in cheapest_by_place:
+                continue
+            items = data.menu_by_place.get(stop.place_id, [])
+            if items:
+                cheapest_by_place[stop.place_id] = min(items, key=lambda item: (item.price_vnd, item.item_id))
+        changed = False
+        for stop in sorted(current, key=stop_cost, reverse=True):
+            cheapest = cheapest_by_place.get(stop.place_id)
+            for allocation in stop.items:
+                item = data.menu.get(str(allocation.get("item")))
+                if cheapest is not None and item is not None and item.price_vnd > cheapest.price_vnd:
+                    allocation["item"] = cheapest.item_id
+                    changed = True
+                    break
+            if changed:
+                break
+        if changed:
+            continue        # Nothing left to cheapen: drop the costliest stop, preferring a day
+        # with more than one stop so no requested day is emptied first.
+        if len(current) <= 1:
+            break
+        by_day: dict[str, int] = {}
+        for stop in current:
+            by_day[stop.date] = by_day.get(stop.date, 0) + 1
+        shared = [stop for stop in current if by_day.get(stop.date, 0) > 1]
+        current.remove(max(shared or current, key=stop_cost))
+    return current
+
+
 def _require_stops(arguments: JsonObject) -> list[JsonObject]:
     stops = arguments.get("stops")
     if not isinstance(stops, list) or not all(isinstance(stop, dict) for stop in stops):
@@ -445,4 +529,4 @@ def validate_schedule(
     return violations
 
 
-__all__ = ["FilePlanningTools", "validate_schedule"]
+__all__ = ["FilePlanningTools", "fit_plan_to_budget", "validate_schedule"]

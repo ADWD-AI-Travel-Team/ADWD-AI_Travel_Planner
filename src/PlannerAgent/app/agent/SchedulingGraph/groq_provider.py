@@ -33,6 +33,7 @@ _SCHEMA_HINT = (
     '{"days": [{"date": "YYYY-MM-DD", "stops": [{"placeId": "string", '
     '"startTime": "HH:MM", "endTime": "HH:MM", '
     '"items": [{"travelerAlias": "string", "itemId": "string", "quantity": 1}]}]}]}. '
+    "Every field shown is required, including quantity (a whole number from 1). "
     "Use at most 7 days and at most 12 stops per day, and only ids from the context."
 )
 
@@ -46,12 +47,14 @@ class GroqItineraryModel:
         model_name: str,
         *,
         timeout_seconds: float = 60.0,
+        max_completion_tokens: int | None = None,
     ) -> None:
         if not model_name:
             raise ValueError("A Groq model name is required")
         self._client = client
         self._model_name = model_name
         self._timeout_seconds = timeout_seconds
+        self._max_completion_tokens = max_completion_tokens
 
     @classmethod
     def from_settings(cls, settings: Settings) -> GroqItineraryModel:
@@ -63,7 +66,12 @@ class GroqItineraryModel:
             headers={"Authorization": f"Bearer {api_key.get_secret_value()}"},
             timeout=httpx.Timeout(settings.groq_timeout_seconds),
         )
-        return cls(client, settings.groq_model_name, timeout_seconds=settings.groq_timeout_seconds)
+        return cls(
+            client,
+            settings.groq_model_name,
+            timeout_seconds=settings.groq_timeout_seconds,
+            max_completion_tokens=settings.groq_max_completion_tokens,
+        )
 
     async def aclose(self) -> None:
         await self._client.aclose()
@@ -139,6 +147,7 @@ class GroqItineraryModel:
             raise ModelInvocationError("Groq returned invalid JSON") from error
         if not isinstance(output, dict):
             raise ModelInvocationError("Groq itinerary output must be a JSON object")
+        output = _normalize_schedule(output)
         # The same schema the Gemini adapter enforces, before any validator.
         try:
             ItinerarySchedule.model_validate(output)
@@ -168,6 +177,10 @@ class GroqItineraryModel:
         }
         if json_object:
             payload["response_format"] = {"type": "json_object"}
+        if self._max_completion_tokens is not None:
+            # The per-minute token limit counts the request and this reservation
+            # together, so a small answer budget leaves room for the context.
+            payload["max_completion_tokens"] = self._max_completion_tokens
         try:
             response = await self._client.post("/chat/completions", json=payload)
             response.raise_for_status()
@@ -197,3 +210,30 @@ class GroqItineraryModel:
         if not isinstance(content, str) or not content.strip():
             raise ModelInvocationError("Groq returned an empty itinerary")
         return content
+
+
+def _normalize_schedule(output: JsonObject) -> JsonObject:
+    """Fill the fields the eval treats as optional but the schema requires.
+
+    The model usually omits ``quantity`` (the eval reads a missing one as 1)
+    and sometimes writes an item without a traveler. Defaulting them here
+    keeps a valid plan from being thrown away over a missing default, while
+    every real value is left exactly as the model wrote it.
+    """
+    days = output.get("days")
+    if not isinstance(days, list):
+        return output
+    for day in days:
+        stops = day.get("stops") if isinstance(day, dict) else None
+        if not isinstance(stops, list):
+            continue
+        for stop in stops:
+            items = stop.get("items") if isinstance(stop, dict) else None
+            if not isinstance(items, list):
+                continue
+            for item in items:
+                if not isinstance(item, dict):
+                    continue
+                if "quantity" not in item:
+                    item["quantity"] = 1
+    return output

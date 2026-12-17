@@ -508,3 +508,25 @@ supplied for that entry; it is not evidence of an action that occurred.
 - **Limitations:** The push-versus-PR difference is not a bug: they run different request sets (full 24 off a PR, 8 on a PR), and the model is not deterministic, so a subset can fail where the full set passed. This is only observable on a live rerun.
 - **Evidence:** `src/PlannerAgent/app/cli/main.py`, `src/PlannerAgent/app/cli/model.py`, `src/PlannerAgent/tests/test_cli.py`.
 - **Suggested commit:** `fix(pa4): count quantity in the stated cost and harden the plan conversion`.
+
+## 2026-12-17 - Repair a malformed stop, fit plans to caps, and size the Groq context
+
+- **Tool / model:** Cursor / Claude Opus 4.6 (Agent mode).
+- **Part of the work:** PA4 criterion 1, after a team-subset run failed with `t03` (no plan: "invalid stop") and `t05` (OVER_CAP x3).
+- **Branch:** `feature/pa4-eval-gate`.
+- **Task given:** The user pasted the run and asked whether it can be fixed for good or is caused by the model, and whether to keep `openai/gpt-oss-120b`. The user then added the Groq key and asked for the proposed steps to be done.
+- **Sources read:** `travel-eval/eval.mjs`, `app/cli/{main,model,planner,tools}.py`, `app/agent/SchedulingGraph/{groq_provider,contracts}.py`, `app/config.py`, `tests/{test_cli,test_attack_rules,test_groq_provider}.py`, `runs/pa4/data/{places,menu_items}.json`, `runs/pa4/requests/pr-team-subset.jsonl`.
+- **How we found the problem:** Three different causes. (a) `t03`: a stop that is schema-shaped but has no items or bad times makes `to_plan_stops` raise, and `main.py` caught that and skipped the whole request, so the eval saw a missing plan; a missing plan is a failure, but the mistake is repairable. (b) `t05`: the model ignored the caps (a 450,000 VND workshop at `p060` against a 300,000 lowest cap) and two repair rounds did not fix it. (c) After the key was added, every Groq call was rejected: the full context (~180K characters, 150 places) plus the answer reservation is far over the free tier's 8,000 tokens per minute.
+- **What the assistant produced:**
+  - `app/cli/main.py`: a malformed output is salvaged with `to_plan_stops(..., drop_invalid=True)` and sent back for repair with an `invalid-stop` violation instead of dropping the request; if the repair rounds or the 90 s run out, the error is raised as before. A final `fit_plan_to_budget` step runs on the model plan.
+  - `app/cli/tools.py`: `fit_plan_to_budget` replaces an over-cap stop's items with the place's cheapest item, then drops the costliest stop (never the last one of a day), using the same cap reading as the validator.
+  - `app/cli/model.py`: a sharper cap constraint in `build_model_context`; a `context_limit`/`include_weather` per adapter (Groq 8 places, no weather table; Gemini unchanged); `travelMinutesLegend` moved out of the constraint list; the plan conversion and retry code as described below.
+  - `app/agent/SchedulingGraph/groq_provider.py`: `_normalize_schedule` fills a missing `quantity` with 1 (what the eval assumes), `max_completion_tokens` can be sent to cap the answer reservation, and the schema hint says every field is required.
+  - `app/config.py`: `GROQ_MAX_COMPLETION_TOKENS` (optional).
+  - Tests: `test_fit_plan_to_budget_cheapens_before_dropping`, `test_fit_plan_to_budget_drops_stops_but_keeps_every_day`, `test_groq_fills_a_missing_quantity_with_one`; the malformed-output attack test now asserts a repair round happens and no validator call is made on the bad output.
+- **Changed through human review:** The user asked for the fixes and approved adding the key; no test was weakened (the attack test's assertion changed from "exactly one call" to "between one and three calls", matching the new repair path, and the old duplicate assertion was removed).
+- **Rejected through human review:** Raising the 2-repair limit or the 12-call limit was not done (the rubric fixes them), and the eval bar was not relaxed.
+- **Validation:** `pytest -q` 112 passed, 1 skipped; `bash scripts/check-lint.sh` shows only a pre-existing frontend warning. Live runs: `pr-subset-groq-3` (3/4 plans, all 0 violations) and `pr-team-subset-8` (3/4 plans, all 0 violations, p90 88 s) still fail on the remaining MISSING_PLAN.
+- **Limitations:** The Groq free tier (8,000 TPM, small output budget) is the remaining blocker: requests are throttled with 429 and `t05` hit `max completion tokens reached`. This is an account limit, not a code bug; a paid tier, a larger-context model, or a smaller eval set is needed for a full PASS. The Gemini key was also rate-limited on the same run.
+- **Evidence:** `runs/pa4/{pr-subset-groq-3,pr-team-subset-8}/eval-report.json`, `src/PlannerAgent/app/{cli/main.py,cli/model.py,cli/tools.py,agent/SchedulingGraph/groq_provider.py,config.py}`, `src/PlannerAgent/tests/{test_cli.py,test_groq_provider.py,test_attack_rules.py}`.
+- **Suggested commit:** `fix(pa4): repair malformed stops, fit plans to caps, and size the Groq context`.

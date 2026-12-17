@@ -129,12 +129,13 @@ def test_an_unknown_tool_is_refused(tmp_path: Path) -> None:
 def test_malformed_model_output_never_reaches_the_validator(tmp_path: Path, broken: object) -> None:
     data = _load(tmp_path / "data")
     request = parse_request(REQUEST, 1)
-    model = _FakeModel([broken])  # type: ignore[list-item]
+    model = _FakeModel([broken, broken, broken])  # type: ignore[list-item]
 
     with pytest.raises(ModelInvocationError):
         asyncio.run(cli.plan_one_with_model(data, request, model))
-    # The schema rejected it, so no validation tool call was made.
-    assert len(model.calls) == 1
+    # Malformed output is repaired first; a bad stop may also be salvaged, so
+    # the model is asked again, but no validation call is ever made on it.
+    assert 1 <= len(model.calls) <= 1 + MAX_REPAIR_ROUNDS
 
 
 def test_a_non_object_model_answer_is_rejected() -> None:
@@ -253,6 +254,7 @@ def test_the_model_context_has_no_private_fields(tmp_path: Path) -> None:
     for leaked in ("email", "phone", "apiKey", "api_key", "password", "secret", "@"):
         assert leaked not in text
     allowed_top = {
+        "travelMinutesLegend",
         "tripRequest",
         "places",
         "travelerCaps",

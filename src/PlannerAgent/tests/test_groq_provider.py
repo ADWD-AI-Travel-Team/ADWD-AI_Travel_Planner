@@ -142,3 +142,14 @@ async def test_groq_close_closes_the_client() -> None:
     await model.aclose()
 
     assert client.closed
+
+
+@pytest.mark.asyncio
+async def test_groq_fills_a_missing_quantity_with_one() -> None:
+    no_qty = json.loads(VALID)
+    del no_qty["days"][0]["stops"][0]["items"][0]["quantity"]
+    model, _ = _model([_completion(json.dumps(no_qty))])
+
+    output = await model.generate_itinerary({})
+
+    assert output["days"][0]["stops"][0]["items"][0]["quantity"] == 1
