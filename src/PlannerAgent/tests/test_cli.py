@@ -547,10 +547,13 @@ def test_unresolved_plan_is_written_but_warned(
 def test_model_output_without_days_is_rejected(tmp_path: Path) -> None:
     data = _load(tmp_path / "data")
     request = parse_request(REQUEST, 1)
-    model = _FakeModel([{"days": []}])
+    # An empty days list is repairable, so the model is asked again for each
+    # repair round; with nothing usable the request is then rejected.
+    model = _FakeModel([{"days": []}, {"days": []}, {"days": []}])
 
     with pytest.raises(ModelInvocationError):
         __import__("asyncio").run(cli.plan_one_with_model(data, request, model))
+    assert len(model.calls) == 1 + MAX_REPAIR_ROUNDS
 
 
 class _FlakyInner:

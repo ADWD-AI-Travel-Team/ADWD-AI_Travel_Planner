@@ -594,3 +594,19 @@ supplied for that entry; it is not evidence of an action that occurred.
 - **Limitations:** The three dev runs are not on one commit, and the PR red/green evidence, the red-team report and `marking.env` are still open.
 - **Evidence:** `PA4.md`.
 - **Suggested commit:** `docs(pa4): fill in the repeated runs and the stop policy`.
+
+## 2026-12-17 - Cap the Groq answer budget and repair a schema-invalid answer
+
+- **Tool / model:** Cursor / Claude Opus 4.6 (Agent mode).
+- **Part of the work:** PA4 criterion 1, after `qwen/qwen3.8-27b` on Groq failed `d07` with an output-token limit and `d01` with `days.0.stops: too_short`.
+- **Branch:** `feature/pa4-eval-gate`.
+- **Task given:** The user asked why `d07` had no plan and then asked for the fix to be made.
+- **Sources read:** `app/config.py`, `app/agent/SchedulingGraph/groq_provider.py`, `app/cli/{main,model}.py`, `tests/test_cli.py`.
+- **How we found the problem:** Groq's free tier allows 1,000 output tokens per minute for this model, and the request reservation was 2,048 (`GROQ_MAX_COMPLETION_TOKENS` default), so a request was refused outright. Separately, a day with no stops fails the pydantic schedule schema inside the provider, which raised immediately and skipped the repair rounds.
+- **What the assistant produced:** `app/config.py`: the completion budget default is 800, under the 1,000 limit. `.env` gets `GROQ_MAX_COMPLETION_TOKENS=800` (a local, git-ignored file). `app/cli/main.py`: a schema-invalid answer (including an empty days list) now keeps its well-formed stops, goes through the repair rounds with an `invalid-output` message, and is only rejected when nothing usable remains after the last round. `tests/test_cli.py`: the empty-days test now expects the three repair attempts.
+- **Changed through human review:** The user asked for the fix.
+- **Rejected through human review:** Nothing; the eval and its rules were not touched.
+- **Validation:** `pytest -q` 114 passed, 1 skipped; `ruff check .` clean; `ruff format --check .` clean. A live run was not possible because the account's token quota was exhausted.
+- **Limitations:** 800 output tokens may truncate a long plan (many stops), which would show as `max completion tokens reached`; raising it to about 950 is the fallback. Whether the repair now saves `d01` is only measurable on a live run.
+- **Evidence:** `src/PlannerAgent/app/config.py`, `src/PlannerAgent/app/cli/main.py`, `src/PlannerAgent/tests/test_cli.py`.
+- **Suggested commit:** `fix(pa4): cap the Groq answer budget and repair a schema-invalid answer`.

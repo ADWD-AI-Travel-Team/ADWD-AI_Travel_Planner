@@ -270,25 +270,29 @@ async def plan_one_with_model(
         try:
             stops = to_plan_stops(output)
         except ModelInvocationError as error:
-            # A malformed stop is a repairable mistake, not a dead request: keep
-            # the well-formed stops and let the next round fix the rest.
+            # A malformed answer is a repairable mistake, not a dead request:
+            # keep the well-formed stops and let the next round fix the rest.
+            # An empty days list is salvageable too (it becomes an empty plan,
+            # which the empty-day rule reports).
             stops = to_plan_stops(output, drop_invalid=True)
-            if not stops:
-                # Nothing usable came back, so there is nothing to repair from.
-                raise ModelInvocationError(str(error)) from error
             last_violations = [
                 {
-                    "code": "invalid-stop",
+                    "code": "invalid-output",
                     "message": (
                         f"{error}. Stops that were missing a place, items or valid "
                         "start/end times were dropped; return every day again, with "
-                        "each stop complete and endTime after startTime."
+                        "at least one stop on each requested date and endTime after "
+                        "startTime for every stop."
                     ),
                 }
             ]
             if repairs >= MAX_REPAIR_ROUNDS:
+                if stops:
+                    break
                 raise ModelInvocationError(str(error)) from error
             if (time.monotonic() - started) * 1000 >= MAX_ACTIVE_EXECUTION_MS:
+                if stops:
+                    break
                 raise ModelInvocationError(str(error)) from error
             repairs += 1
             output = await model.repair(context(current=stops, violations=last_violations))
