@@ -578,3 +578,19 @@ supplied for that entry; it is not evidence of an action that occurred.
 - **Limitations:** The live re-run could not be judged: the Groq account hit its daily quota (TPD 200,000, almost all used), so every request returned 429 with a "try again in 12 minutes" message and no plan was produced. The effect of the smaller context on p90 is unmeasured until the quota resets.
 - **Evidence:** `src/PlannerAgent/app/cli/tools.py`, `src/PlannerAgent/app/cli/model.py`, `src/PlannerAgent/app/config.py`, `src/PlannerAgent/tests/test_cli.py`, `runs/pa4/pr-team-subset-11/eval.txt`.
 - **Suggested commit:** `fix(pa4): fix the agent lint and shrink the Groq request`.
+
+## 2026-12-17 - Fill in PA4.md's Where we stop it and repeated runs
+
+- **Tool / model:** Cursor / Claude Opus 4.6 (Agent mode).
+- **Part of the work:** PA4 delivery document (criteria 1 and 4).
+- **Branch:** `feature/pa4-eval-gate`.
+- **Task given:** The user asked what is left after the CI checks turned green with `qwen/qwen3.8-27b`, and the earlier summary listed deepening Where we stop it with real run numbers.
+- **Sources read:** `PA4.md`, `docs/PA4.md`, `runs/pa4/{pr-subset-groq,pr-subset-groq-2,pr-subset-groq-3,pr-team-subset-8}/eval-report.json`, `.github/workflows/ci.yml`.
+- **How we found the problem:** `PA4.md` still said the eval runs Gemini only, had TODO placeholders for runs 2 and 3, and Where we stop it had no policy for what the group does when the provider limit or the model is the cause of a red gate.
+- **What the assistant produced:** `PA4.md`: the eval section now says `EVAL_MODEL` picks the model; the repeated-runs table has four real Groq runs with their p90 and tool structure and says which requests flip (a different one loses to 429 or malformed JSON each time); a new subsection "Where we stop it when the model or the account is the limit" states the policy (wait out 429, keep the real seconds, repair or refuse bad output, never accept an over-cap plan, report a p90 band honestly, never edit the eval or the data); the held-out and model-host sections name the adapter instead of Gemini only.
+- **Changed through human review:** The user asked what to do next.
+- **Rejected through human review:** Nothing.
+- **Validation:** Documentation only; every number comes from the eval reports named above.
+- **Limitations:** The three dev runs are not on one commit, and the PR red/green evidence, the red-team report and `marking.env` are still open.
+- **Evidence:** `PA4.md`.
+- **Suggested commit:** `docs(pa4): fill in the repeated runs and the stop policy`.

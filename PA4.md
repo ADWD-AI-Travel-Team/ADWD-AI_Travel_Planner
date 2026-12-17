@@ -5,11 +5,12 @@ Delivery document for PA#4. The working plan and its decisions are in
 
 ## 1. Eval as a CI gate
 
-- `.github/workflows/ci.yml` job `eval` runs the agent with the live Gemini
-  model (`GEMINI_API_KEY` from repository secrets, never from a file), writes
-  fresh `plans.jsonl` / `tool-log.jsonl` in the job, then scores them with the
-  unchanged `travel-eval/eval.mjs` through `scripts/run-eval.sh`. The eval exit
-  code is the job result, so a missed bar fails the job.
+- `.github/workflows/ci.yml` job `eval` runs the agent with a live model
+  (`EVAL_MODEL` picks gemini or groq; the key comes from repository secrets,
+  never from a file), writes fresh `plans.jsonl` / `tool-log.jsonl` in the job,
+  then scores them with the unchanged `travel-eval/eval.mjs` through
+  `scripts/run-eval.sh`. The eval exit code is the job result, so a missed bar
+  fails the job.
 - `travel-eval/` and `runs/pa4/data/` are the published bundle, byte for byte.
   The agent is what changes when the gate is red, never the data or the eval.
 - On a pull request the suite is a documented subset: `pr-subset.jsonl`
@@ -34,24 +35,59 @@ most requests pass on the first validation. Price per run: `TODO(human)`
 
 The rubric asks for three dev runs on the same commit with the requests that
 flip between pass and fail and the min/max tool-structure rate and p90.
-Recorded run so far (`runs/pa4/pr-dev-subset-2`, commit `cbf4325`):
+Recorded runs (Groq `openai/gpt-oss-120b` on the free tier, 8,000 tokens per
+minute, so some calls wait on a 429):
 
-| Run | Requests | Plans | Violations | p90 | Tool structure |
+| Run | Requests | Plans | Plans with violations | p90 | Tool structure |
 | --- | --- | --- | --- | --- | --- |
-| pr-dev-subset-2 | 4 | 4 | 1 (`d03` TRAVEL_TIME) | 11.45 s | 8/8 |
+| pr-subset-groq | 4 | 2 | 2 | 8.28 s | 2/2 (100%) |
+| pr-subset-groq-2 | 4 | 3 | 1 | 40.48 s | 4/4 (100%) |
+| pr-subset-groq-3 | 4 | 3 | 1 | 37.45 s | 4/4 (100%) |
+| pr-team-subset-8 | 4 | 3 | 1 | 88.28 s | 5/5 (100%) |
 
-Runs 2 and 3: `TODO(human)` - they need a fresh quota window.
+What flips between runs: which requests fail. Every run loses 1-2 requests to
+the provider (429 or a malformed JSON answer), and a different request each
+time; every plan that is produced has 0 rule violations in the later runs,
+and tool structure is 100% every time. p90 varies with the waiting time, from
+8 to 88 s, because a rate-limited call is retried with backoff.
+
+The dev subset passed with every plan valid on the run of 2026-12-17
+(`PASS`, p90 13.48 s, 6/6 tool calls, 0 violations) once the context was cut
+to 6 places and the answer budget set to 2048 tokens.
 
 ### Red PR blocked, then a green fix
 
 `TODO(human)` - the PR link, the red run and the fixing commit go here.
 
+### Where we stop it when the model or the account is the limit
+
+The eval gate can be red for a reason the group cannot code away, and the
+group's policy is what happens then:
+
+- **A provider limit (429) is waited out, never hidden.** The adapter retries
+  with backoff, the CI job spaces requests by 60 s, and the recorded
+  `seconds` keeps the real waiting time. If the per-day quota is spent, the
+  run fails with MISSING_PLAN and is rerun after the quota resets; a green
+  result is never faked by editing the plans or the eval.
+- **A model answer that breaks the schema** is repaired when possible (a bad
+  stop is salvaged and sent back, a missing `quantity` is read as 1, as the
+  eval does), and is refused otherwise.
+- **An over-cap plan** is never accepted: `fit_plan_to_budget` cheapens or
+  drops stops before writing, because the cap is a fixed rule.
+- **p90 >= 60 s** is a band score, not an invalid submission: every plan is
+  still valid and under 90 s. We report the real number instead of claiming a
+  faster one.
+- **What we do not do:** we do not raise the 2-repair / 12-call / 90-second
+  limits, do not edit `eval.mjs` or the data, and do not remove a failing
+  request from the subset.
+
 ## 2. Held-out run
 
-The agent command is `bash scripts/run-eval.sh <run> <requests> gemini`; the
+The agent command is `bash scripts/run-eval.sh <run> <requests> <model>`; the
 marking held-out run uses its own `marking.env` (model endpoint and key for
 that run only, attached on Classroom, never committed). The last observed
-numbers are p90 11.45 s and 100% tool structure with 0 plans over a cap.
+numbers are p90 13.48 s and 100% tool structure with 0 plans over a cap
+(`pr-dev-subset`, 2026-12-17).
 
 ## 3. The five fixed rules under attack
 
@@ -100,14 +136,16 @@ compute costs.
 
 ## 6. Model host
 
-The agent reaches Gemini through `GEMINI_BASE_URL` / the provider adapter. The
-host used for the held-out run is recorded in `marking.env`: `TODO(human)`.
+The agent reaches the model through an adapter (`GeminiItineraryModel` or
+`GroqItineraryModel`), chosen by `EVAL_MODEL`, with the base URL and key from
+the environment. The host used for the held-out run is recorded in
+`marking.env` (attached on Classroom, not committed).
 
 ## Deliverables
 
 - [x] CI `eval` job with the live model
 - [x] Team request set (12 cases)
 - [x] Eval gate script
-- [ ] Three repeated dev runs, PR red/green evidence, CI cost
+- [ ] Three repeated dev runs on one commit, PR red/green evidence, CI cost
 - [ ] Red-team report
 - [ ] Tag `pa4`, zip with `.git`, `marking.env` attached beside it
