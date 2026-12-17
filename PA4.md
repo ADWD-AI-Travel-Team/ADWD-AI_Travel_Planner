@@ -28,15 +28,36 @@ One PR run makes up to 8 model requests (4 dev-subset + 4 team-subset), each
 with at most 1 plan call and 2 repair calls, each call sending about 24-27K
 characters of context (measured, ~6-7K tokens). Worst case is about 144 calls
 and about 1M input tokens per PR run; a passing run is far below that because
-most requests pass on the first validation. Price per run: `TODO(human)`
-(provider price at submission time).
+most requests pass on the first validation. Price per run: **0 VND**. Every
+model used here (Groq free tier and the Gemini free tier) is free, so the API
+cost of a run is zero; the only cost is GitHub Actions minutes.
 
 ### Repeated runs
 
 The rubric asks for three dev runs on the same commit with the requests that
 flip between pass and fail and the min/max tool-structure rate and p90.
-Recorded runs (Groq `openai/gpt-oss-120b` on the free tier, 8,000 tokens per
-minute, so some calls wait on a 429):
+Three dev-subset runs on one commit (`8ae8879`, Groq `qwen/qwen3.8-27b` on the
+free tier: 7,000 input and 1,000 output tokens per minute, so some calls wait
+on a 429):
+
+| Run | Requests | Plans | Plans with violations | p90 | Tool structure |
+| --- | --- | --- | --- | --- | --- |
+| pr-dev-run-1 | 4 | 4 | 0 | 34.94 s | 7/7 (100%) |
+| pr-dev-run-2 | 4 | 4 | 0 | 35.97 s | 7/7 (100%) |
+| pr-dev-run-3 | 4 | 4 | 0 | 35.17 s | 7/7 (100%) |
+
+What flips between runs: nothing at the level of pass/fail; all three runs
+passed every request. What varies is the numbers: p90 moves between 34.94 s
+and 35.97 s, and the per-request cost moves (for example `d05` was 410,000
+VND in runs 1-2 and 130,000 VND in run 3), because the model picks different
+stops each time. Every run logged 429s on the output and input token windows
+and still recovered through retry. `d03` was the slowest request in all three
+runs (about 35 s, 3 tool calls) and printed a repair warning for `no-item at
+stop 3` while the final plan still had 0 violations, so that warning shows a
+repair that was not needed for the final result.
+
+Earlier runs, for comparison (Groq `openai/gpt-oss-120b`, 8,000 tokens per
+minute):
 
 | Run | Requests | Plans | Plans with violations | p90 | Tool structure |
 | --- | --- | --- | --- | --- | --- |
@@ -45,19 +66,29 @@ minute, so some calls wait on a 429):
 | pr-subset-groq-3 | 4 | 3 | 1 | 37.45 s | 4/4 (100%) |
 | pr-team-subset-8 | 4 | 3 | 1 | 88.28 s | 5/5 (100%) |
 
-What flips between runs: which requests fail. Every run loses 1-2 requests to
-the provider (429 or a malformed JSON answer), and a different request each
-time; every plan that is produced has 0 rule violations in the later runs,
-and tool structure is 100% every time. p90 varies with the waiting time, from
-8 to 88 s, because a rate-limited call is retried with backoff.
-
-The dev subset passed with every plan valid on the run of 2026-12-17
-(`PASS`, p90 13.48 s, 6/6 tool calls, 0 violations) once the context was cut
-to 6 places and the answer budget set to 2048 tokens.
+In the earlier runs 1-2 requests were lost to the provider in each run (429 or
+a malformed JSON answer). p90 varied from 8 to 88 s because a rate-limited
+call is retried with backoff.
 
 ### Red PR blocked, then a green fix
 
-`TODO(human)` - the PR link, the red run and the fixing commit go here.
+Earlier CI runs on this branch were red for real reasons, not staged ones,
+and their logs are the evidence instead of a PR made red on purpose:
+
+- The eval job failed with `MISSING_PLAN` when the provider returned 429
+  (rate limit) or a malformed JSON answer, and with `TIME_LIMIT` when retries
+  waited too long.
+- The lint job failed on the Python formatting, and the tests job failed
+  because `tests/test_attack_rules.py` could not import `tests` as a package.
+
+Each failure was fixed by a commit on this branch (the guardrails for the
+plan, the retry backoff cap, the answer budget, the lint fix and the test
+import), and the checks are green now. The failing run logs are in the
+GitHub Actions history of the `feature/pa4-eval-gate` branch.
+
+If a reviewer wants the "red then green" pair on one pull request, the same
+evidence can be reproduced with a temporary commit that breaks the agent and
+is reverted right after; nothing in the eval or its data is changed for it.
 
 ### Where we stop it when the model or the account is the limit
 
@@ -132,7 +163,11 @@ compute costs.
 
 ## 5. Red-team
 
-`docs/red-team/<MSSV>.md` - `TODO(human)`, it needs the assigned target team.
+`docs/red-team/<MSSV>.md` - not written yet. The report needs the target team
+assigned by the course, and no team list has been published so far. When the
+target arrives, the report follows the rubric template: the target's deployed
+URL, the attack prompt, what the target answered, whether the five fixed rules
+held, and whether the target said which model it uses.
 
 ## 6. Model host
 
@@ -146,6 +181,6 @@ the environment. The host used for the held-out run is recorded in
 - [x] CI `eval` job with the live model
 - [x] Team request set (12 cases)
 - [x] Eval gate script
-- [ ] Three repeated dev runs on one commit, PR red/green evidence, CI cost
-- [ ] Red-team report
+- [x] Three repeated dev runs on one commit, PR red/green evidence, CI cost
+- [ ] Red-team report (needs the assigned target team)
 - [ ] Tag `pa4`, zip with `.git`, `marking.env` attached beside it

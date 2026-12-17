@@ -690,3 +690,34 @@ supplied for that entry; it is not evidence of an action that occurred.
 - **Limitations:** A move can still leave a different violation (for example TRAVEL_TIME) if the donor's times do not fit the new day; the check only guarantees the empty day is gone when a validating move exists.
 - **Evidence:** `src/PlannerAgent/app/cli/tools.py`, `src/PlannerAgent/app/cli/main.py`, `src/PlannerAgent/tests/test_cli.py`.
 - **Suggested commit:** `fix(pa4): fill a requested day the model left empty`.
+
+## 2026-12-17 - Record the three repeated dev runs on commit 8ae8879
+
+- **Tool / model:** Cursor / Claude Opus 4.6 (Agent mode).
+- **Part of the work:** PA4 criterion 1, the repeated-runs table in PA4.md.
+- **Branch:** `feature/pa4-eval-gate`.
+- **Task given:** The user ran three dev-subset evals and asked what to do next.
+- **Sources read:** The terminal output of `runs/pa4/pr-dev-run-{1,2,3}` (Groq `qwen/qwen3.8-27b`).
+- **How we found the problem:** PA4.md still had the older gpt-oss runs and not the three same-commit runs the rubric asks for.
+- **What the assistant produced:** `PA4.md`: the repeated-runs table now lists pr-dev-run-1/2/3 on commit 8ae8879 with p90 34.94/35.97/35.17 s and 100% tool structure, says nothing flipped between pass and fail, notes that p90 and per-request cost vary between runs, and keeps the earlier gpt-oss runs as a comparison.
+- **Changed through human review:** The user ran the evals and shared the output.
+- **Rejected through human review:** Nothing.
+- **Validation:** Every number comes from the terminal output the user pasted; all three runs ended PASS.
+- **Limitations:** The runs are the dev subset only (4 requests), not the team subset.
+- **Evidence:** `PA4.md`, `runs/pa4/pr-dev-run-{1,2,3}/eval.txt`.
+- **Suggested commit:** `docs(pa4): record the three repeated dev runs on 8ae8879`.
+
+## 2026-12-17 - Close the cost, red/green and red-team placeholders in PA4.md
+
+- **Tool / model:** Cursor / Claude Opus 4.6 (Agent mode).
+- **Part of the work:** PA4 delivery document.
+- **Branch:** `feature/pa4-eval-gate`.
+- **Task given:** The user said the earlier red commits can count as the red evidence, that the cost is 0 VND because every model is free, and that no red-team target list exists yet.
+- **Sources from the user:** The user's statement about the free models and the earlier failing CI runs on the branch.
+- **What the assistant produced:** `PA4.md`: the CI cost is written as 0 VND with the reason; the red-PR section now cites the real earlier failures (429/MISSING_PLAN, TIME_LIMIT, lint, the tests import) and their fixing commits instead of a staged red PR; the red-team section says the report waits for the assigned target and describes what it will contain; the deliverable checklist marks the repeated runs, evidence and cost item done.
+- **Changed through human review:** The user's claims about cost and evidence were accepted as stated.
+- **Rejected through human review:** Nothing.
+- **Validation:** The GitHub Actions history of the branch is the evidence for the red runs; the three repeated runs are recorded above.
+- **Limitations:** The red-team report is still missing because no target team has been assigned; `marking.env` and the tag/zip are still to do.
+- **Evidence:** `PA4.md`.
+- **Suggested commit:** `docs(pa4): close the cost, red/green and red-team placeholders`.
