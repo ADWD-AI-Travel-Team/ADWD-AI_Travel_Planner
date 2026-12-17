@@ -658,3 +658,19 @@ supplied for that entry; it is not evidence of an action that occurred.
 - **Limitations:** The value must be set as a repository variable; without it the default stays Groq.
 - **Evidence:** `.github/workflows/ci.yml`.
 - **Suggested commit:** `ci(pa4): pass the model base URL from a repository variable`.
+
+## 2026-12-17 - Lower the Groq answer budget to 500
+
+- **Tool / model:** Cursor / Claude Opus 4.6 (Agent mode).
+- **Part of the work:** PA4 criterion 1, after repeated 429 OTPM answers on the free tier.
+- **Branch:** `feature/pa4-eval-gate`.
+- **Task given:** The user asked for the completion-token budget to be lowered.
+- **Sources read:** `app/config.py`, `src/PlannerAgent/.env`, the 429 message (`Limit 1000, Used 466, Requested 800`).
+- **How we found the problem:** Groq reserves `max_completion_tokens` for every call against a 1,000 output-token-per-minute window, so 800 plus any recent use was refused.
+- **What the assistant produced:** `app/config.py`: `groq_max_completion_tokens` default 500 instead of 800; `.env`: `GROQ_MAX_COMPLETION_TOKENS=500` (local, git-ignored). 500 leaves room for one earlier call in the same minute while still allowing a full plan.
+- **Changed through human review:** The user asked for it.
+- **Rejected through human review:** Nothing.
+- **Validation:** `pytest -q` 117 passed, 1 skipped; `ruff check .` clean. A live run was not made in this step.
+- **Limitations:** A long plan may still be cut at 500 tokens; the fallback is to raise it again once the provider tier allows.
+- **Evidence:** `src/PlannerAgent/app/config.py`.
+- **Suggested commit:** `fix(pa4): lower the Groq answer budget to 500`.
