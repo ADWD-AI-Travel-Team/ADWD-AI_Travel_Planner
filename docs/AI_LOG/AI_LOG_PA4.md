@@ -476,3 +476,19 @@ supplied for that entry; it is not evidence of an action that occurred.
 - **Limitations:** Groq free also has TPM/RPD limits, so 429 may still happen; `gpt-oss-120b` quality on the schedule schema is unmeasured; the CI guard is only checked by reading the YAML.
 - **Evidence:** `src/PlannerAgent/app/agent/SchedulingGraph/groq_provider.py`, `src/PlannerAgent/app/cli/model.py`, `src/PlannerAgent/app/cli/main.py`, `src/PlannerAgent/app/config.py`, `src/PlannerAgent/tests/test_groq_provider.py`, `.github/workflows/ci.yml`, `scripts/run-eval.sh`.
 - **Suggested commit:** `feat(pa4): add a Groq adapter and cut the eval's CI quota use`.
+
+## 2026-12-17 - Make the repair prompt actionable and fix the CI test import
+
+- **Tool / model:** Cursor / Claude Opus 4.6 (Agent mode).
+- **Part of the work:** PA4 criterion 1, after a PR subset run failed on `d01` (TRAVEL_TIME) and `d05` (OVER_AMOUNT), and the CI `pytest -q` step failed to collect `test_attack_rules.py`.
+- **Branch:** `feature/pa4-eval-gate`.
+- **Task given:** The user pasted the failing subset run (push passed, PR failed) and the pytest collection error, and asked to do options 1 and 2 (a clearer repair prompt and a travel buffer).
+- **Sources read:** `app/cli/{main,model,tools}.py`, `tests/{test_attack_rules,test_cli}.py`, `runs/pa4/pr-dev-subset-2/*`.
+- **How we found the problem:** Two causes. (a) The repair context only listed raw violations, so the model had to work out the fix itself and still returned overlapping stops or over-cap stops after two rounds. (b) `test_attack_rules.py` did `from tests.test_cli import ...`; that works under `python -m pytest` (which puts the working directory on the path) but not under the `pytest` console script CI uses, where `tests` is not a package and `ModuleNotFoundError: No module named 'tests'` stops collection.
+- **What the assistant produced:** `build_model_context` now adds a 5-minute travel margin and a "fewer valid stops is better" constraint, and a `repairInstructions` list that says how to fix a travel-gap and a cap violation and that the whole corrected itinerary must be returned. The attack test changed to `from test_cli import ...` (and its local `_write_data` import), which works both ways, and its allowed-context key set includes `repairInstructions`.
+- **Changed through human review:** The user asked for options 1 and 2.
+- **Rejected through human review:** Raising the 2-repair limit was not done, since the rubric fixes it.
+- **Validation:** `pytest -q` run through the venv's console script, as CI does: 108 passed, 1 skipped; ruff check and format clean.
+- **Limitations:** Whether the clearer prompt actually makes the model repair within two rounds is only measurable on a live run, which has not been repeated.
+- **Evidence:** `src/PlannerAgent/app/cli/model.py`, `src/PlannerAgent/tests/test_attack_rules.py`.
+- **Suggested commit:** `fix(pa4): make the repair prompt actionable and fix the CI test import`.

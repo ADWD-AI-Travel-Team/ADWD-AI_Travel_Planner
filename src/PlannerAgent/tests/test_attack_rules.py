@@ -11,6 +11,7 @@ import json
 from pathlib import Path
 
 import pytest
+from test_cli import REQUEST, _FakeModel, _load, _model_output, _write_requests
 
 from app.agent.SchedulingGraph.contracts import (
     MAX_ACTIVE_EXECUTION_MS,
@@ -23,7 +24,6 @@ from app.cli import main as cli
 from app.cli.model import build_model_context, to_plan_stops
 from app.cli.planner import parse_request
 from app.cli.tools import FilePlanningTools, validate_schedule
-from tests.test_cli import REQUEST, _FakeModel, _load, _model_output, _write_requests
 
 # ---------------------------------------------------------------- rule 1
 # The model may only read data through the tools, and money is only computed
@@ -264,6 +264,7 @@ def test_the_model_context_has_no_private_fields(tmp_path: Path) -> None:
         "hardConstraints",
         "currentItinerary",
         "violations",
+        "repairInstructions",
     }
     assert set(context) <= allowed_top
     for place in context["places"]:
@@ -325,6 +326,6 @@ def cli_path_run(data: Path, requests: Path, out: Path) -> int:
 
 
 def _write_data(root: Path) -> Path:
-    from tests.test_cli import _write_data as write
+    from test_cli import _write_data as write
 
     return write(root)

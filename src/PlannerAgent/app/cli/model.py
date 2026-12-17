@@ -186,6 +186,10 @@ def build_model_context(
             "Leave at least the travel minutes between a stop's end and the next "
             "stop's start (the starting point counts as the first location), and "
             "keep every stop inside its opening hours and the requested hours.",
+            "Add a safety margin: leave at least 5 extra minutes after each travel "
+            "leg, so a small estimate error cannot make two stops overlap.",
+            "Fewer valid stops are better than more invalid ones: drop a stop "
+            "rather than break a cap, a travel gap or an opening hour.",
         ],
     }
     if current is not None:
@@ -209,6 +213,16 @@ def build_model_context(
         }
     if violations:
         context["violations"] = violations
+        context["repairInstructions"] = [
+            "Each violation names the rule and the stop it applies to. Fix every one.",
+            "For a travel-gap violation, move the later stop's start to at least "
+            "the previous stop's end plus the travel minutes (plus the 5-minute "
+            "margin), or move the stop later or drop it.",
+            "For a cap or amount violation, replace expensive items with cheaper "
+            "ones or drop stops until every member is under their cap.",
+            "Return the complete corrected itinerary (days and stops), not only the "
+            "changed stop, and keep the stops you did not need to change.",
+        ]
     return context
 
 
