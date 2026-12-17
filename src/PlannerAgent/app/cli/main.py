@@ -291,9 +291,7 @@ async def plan_one_with_model(
             if (time.monotonic() - started) * 1000 >= MAX_ACTIVE_EXECUTION_MS:
                 raise ModelInvocationError(str(error)) from error
             repairs += 1
-            output = await model.repair(
-                context(current=stops, violations=last_violations)
-            )
+            output = await model.repair(context(current=stops, violations=last_violations))
             continue
         if len(tool_calls) >= MAX_TOOL_CALLS:
             break
@@ -310,9 +308,7 @@ async def plan_one_with_model(
         if (time.monotonic() - started) * 1000 >= MAX_ACTIVE_EXECUTION_MS:
             break
         repairs += 1
-        output = await model.repair(
-            context(current=stops, violations=last_violations)
-        )
+        output = await model.repair(context(current=stops, violations=last_violations))
     if last_violations:
         _warn_unresolved_plan(request.request_id, last_violations)
     fitted = fit_plan_to_budget(

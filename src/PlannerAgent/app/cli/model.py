@@ -90,7 +90,7 @@ class GroqCliModel(GeminiCliModel):
 
     # A provider's context budget is the whole request plus the answer, so a
     # big place list is cut down to fit instead of being sent whole.
-    context_limit: int | None = 8
+    context_limit: int | None = 6
     include_weather: bool = False
 
     @classmethod

@@ -49,7 +49,7 @@ class Settings(BaseSettings):
     groq_model_name: str = "openai/gpt-oss-120b"
     groq_base_url: str = "https://api.groq.com/openai/v1"
     groq_timeout_seconds: float = Field(default=90.0, gt=0)
-    groq_max_completion_tokens: int | None = Field(default=None, gt=0)
+    groq_max_completion_tokens: int | None = Field(default=2048, gt=0)
     cloudinary_cloud_name: str | None = None
     cloudinary_api_key: SecretStr | None = Field(default=None, repr=False)
     cloudinary_api_secret: SecretStr | None = Field(default=None, repr=False)

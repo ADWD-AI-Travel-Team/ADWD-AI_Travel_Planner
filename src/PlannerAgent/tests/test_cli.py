@@ -643,10 +643,15 @@ def test_individual_amount_is_a_validator_cap(tmp_path: Path) -> None:
 
     assert len(calls) == 1 + 1
     assert len(model.calls) == 2
+
+
 def _budget_data(root: Path) -> TravelData:
     """The fixture data plus a cheaper second item at p1 (50,000 and 10,000)."""
     _write_data(root, rain=[0] * 24)
-    menu = [*MENU, {"item_id": "p1-m2", "place_id": "p1", "name": "Tea", "kind": "drink", "price_vnd": 10_000}]
+    menu = [
+        *MENU,
+        {"item_id": "p1-m2", "place_id": "p1", "name": "Tea", "kind": "drink", "price_vnd": 10_000},
+    ]
     (root / "menu_items.json").write_text(json.dumps(menu), encoding="utf-8")
     return load_data(root)
 
@@ -657,10 +662,9 @@ def test_fit_plan_to_budget_cheapens_before_dropping(tmp_path: Path) -> None:
 
     data = _budget_data(tmp_path / "data")
     stops = [Stop("2026-12-14", "p1", 540, 600, [{"item": "p1-m1", "for": ["m1"]}] * 2)]
-    fitted = fit_plan_to_budget(
-        data, stops, members=["m1"], caps={"m1": 60_000}, group_total=None
-    )
-    # 100,000 is over the 60,000 cap: only the first item is cheapened per round, so one stays expensive.
+    fitted = fit_plan_to_budget(data, stops, members=["m1"], caps={"m1": 60_000}, group_total=None)
+    # 100,000 is over the 60,000 cap; each round cheapens one item,
+    # so both end up as the cheapest item at that place.
     assert len(fitted) == 1
     assert [a["item"] for a in fitted[0].items] == ["p1-m2", "p1-m2"]
 
@@ -674,9 +678,7 @@ def test_fit_plan_to_budget_drops_stops_but_keeps_every_day(tmp_path: Path) -> N
         Stop("2026-12-14", "p1", 540, 600, [{"item": "p1-m1", "for": ["m1"]}]),
         Stop("2026-12-14", "p1", 610, 670, [{"item": "p1-m1", "for": ["m1"]}]),
     ]
-    fitted = fit_plan_to_budget(
-        data, stops, members=["m1"], caps={"m1": 60_000}, group_total=None
-    )
+    fitted = fit_plan_to_budget(data, stops, members=["m1"], caps={"m1": 60_000}, group_total=None)
     # Two 50,000 stops are over the cap and no item is cheaper than 10,000...
     # after cheapening both, 2 x 10,000 still fits, so both stops stay.
     assert len(fitted) == 2

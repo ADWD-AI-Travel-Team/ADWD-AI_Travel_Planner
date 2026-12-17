@@ -267,7 +267,9 @@ def fit_plan_to_budget(
             for alias in (
                 allocation.get("for", members)
                 if isinstance(allocation.get("for"), list)
-                else [allocation.get("for")] if allocation.get("for") is not None else members
+                else [allocation.get("for")]
+                if allocation.get("for") is not None
+                else members
             )
         )
 
@@ -279,20 +281,26 @@ def fit_plan_to_budget(
                 continue
             items = data.menu_by_place.get(stop.place_id, [])
             if items:
-                cheapest_by_place[stop.place_id] = min(items, key=lambda item: (item.price_vnd, item.item_id))
+                cheapest_by_place[stop.place_id] = min(
+                    items, key=lambda item: (item.price_vnd, item.item_id)
+                )
         changed = False
         for stop in sorted(current, key=stop_cost, reverse=True):
             cheapest = cheapest_by_place.get(stop.place_id)
             for allocation in stop.items:
                 item = data.menu.get(str(allocation.get("item")))
-                if cheapest is not None and item is not None and item.price_vnd > cheapest.price_vnd:
+                if (
+                    cheapest is not None
+                    and item is not None
+                    and item.price_vnd > cheapest.price_vnd
+                ):
                     allocation["item"] = cheapest.item_id
                     changed = True
                     break
             if changed:
                 break
         if changed:
-            continue        # Nothing left to cheapen: drop the costliest stop, preferring a day
+            continue  # Nothing left to cheapen: drop the costliest stop, preferring a day
         # with more than one stop so no requested day is emptied first.
         if len(current) <= 1:
             break

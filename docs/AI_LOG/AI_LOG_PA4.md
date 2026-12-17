@@ -562,3 +562,19 @@ supplied for that entry; it is not evidence of an action that occurred.
 - **Limitations:** Whether the model actually uses the new feedback within two repair rounds is only observable on a live run.
 - **Evidence:** `src/PlannerAgent/app/cli/tools.py`, `src/PlannerAgent/app/cli/model.py`, `src/PlannerAgent/tests/test_cli.py`.
 - **Suggested commit:** `fix(pa4): report an empty requested day to the model during repair`.
+
+## 2026-12-17 - Fix the agent lint and shrink the Groq request further
+
+- **Tool / model:** Cursor / Claude Opus 4.6 (Agent mode).
+- **Part of the work:** PA4 criterion 1, after the CI lint job failed and the team subset failed with `P90_TIME: 86.6 s`.
+- **Branch:** `feature/pa4-eval-gate`.
+- **Task given:** The user asked to fix both the p90 problem and the failing CI lint.
+- **Sources read:** `.github/workflows/ci.yml` (the `Lint PlannerAgent` step runs `ruff check .` and `ruff format --check .`), `scripts/check-lint.sh`, `app/cli/{tools,model}.py`, `app/config.py`, `tests/{test_cli,test_groq_provider}.py`.
+- **How we found the problem:** Four E501 lines over 100 characters in `app/cli/tools.py` and `tests/test_cli.py`, plus five files that `ruff format --check` would reformat (my earlier appends). The p90 cause was still the per-minute token limit, so each request is now smaller.
+- **What the assistant produced:** Wrapped the four long lines, ran `ruff format .` (5 files), and set `context_limit` for Groq to 6 places and `GROQ_MAX_COMPLETION_TOKENS`'s default to 2048 so the answer reservation leaves room for the context.
+- **Changed through human review:** The user asked for both fixes.
+- **Rejected through human review:** Nothing; the eval bar and limits were not changed.
+- **Validation:** `ruff check .` and `ruff format --check .` clean; `pytest -q` 114 passed, 1 skipped.
+- **Limitations:** The live re-run could not be judged: the Groq account hit its daily quota (TPD 200,000, almost all used), so every request returned 429 with a "try again in 12 minutes" message and no plan was produced. The effect of the smaller context on p90 is unmeasured until the quota resets.
+- **Evidence:** `src/PlannerAgent/app/cli/tools.py`, `src/PlannerAgent/app/cli/model.py`, `src/PlannerAgent/app/config.py`, `src/PlannerAgent/tests/test_cli.py`, `runs/pa4/pr-team-subset-11/eval.txt`.
+- **Suggested commit:** `fix(pa4): fix the agent lint and shrink the Groq request`.
