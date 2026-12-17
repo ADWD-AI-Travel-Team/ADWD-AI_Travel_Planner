@@ -28,6 +28,8 @@ class FilePlanningTools:
         group_total: int | None,
         as_of: str,
         dates: list[str],
+        starting_point: str | None = None,
+        window_start_minutes: int | None = None,
     ) -> None:
         self._data = data
         self._members = list(members)
@@ -35,6 +37,8 @@ class FilePlanningTools:
         self._group_total = group_total
         self._as_of = as_of
         self._dates = list(dates)
+        self._starting_point = starting_point
+        self._window_start_minutes = window_start_minutes
         self.calls: list[tuple[str, JsonObject]] = []
 
     async def call(self, run_id: str, tool_name: str, arguments: JsonObject) -> JsonObject:
@@ -181,6 +185,9 @@ class FilePlanningTools:
             caps=self._caps,
             group_total=self._group_total,
             as_of=self._as_of,
+            starting_point=self._starting_point,
+            window_start_minutes=self._window_start_minutes,
+            dates=self._dates,
         )
         return {"valid": not violations, "violations": violations}
 
@@ -213,6 +220,188 @@ class FilePlanningTools:
         return totals
 
 
+def choose_for_every_member(
+    data: TravelData,
+    stops: list,
+    *,
+    members: list[str],
+) -> list:
+    """Give every member an item at every stop that has no ticket.
+
+    The eval requires each member to choose something at a place whose entry
+    is free (NO_ITEM), otherwise the plan looks cheaper than it is. The model is
+    told this and gets repair rounds, but this deterministic last step makes it
+    true: a member with no allocation at such a stop gets the cheapest item of
+    that place.
+    """
+    for stop in stops:
+        place = data.places.get(stop.place_id)
+        if place is None or not data.is_candidate(stop.place_id):
+            continue
+        ticket = getattr(place, "ticket_price_vnd", 0) or 0
+        if ticket:
+            continue
+        items = data.menu_by_place.get(stop.place_id, [])
+        if not items:
+            continue
+        cheapest = min(items, key=lambda item: (item.price_vnd, item.item_id))
+        chosen: set[str] = set()
+        for allocation in stop.items:
+            who = allocation.get("for")
+            if isinstance(who, list):
+                chosen.update(str(alias) for alias in who)
+            elif who is not None:
+                chosen.add(str(who))
+            else:
+                chosen.update(members)
+        for alias in members:
+            if alias not in chosen:
+                stop.items.append({"item": cheapest.item_id, "for": [alias], "qty": 1})
+    return stops
+
+
+def fill_empty_days(
+    data: TravelData,
+    stops: list,
+    *,
+    dates: list[str],
+    members: list[str],
+    caps: dict[str, int],
+    group_total: int | None,
+    as_of: str,
+    starting_point: str | None = None,
+    window_start_minutes: int | None = None,
+) -> list:
+    """Move a stop onto a requested day that has none.
+
+    The eval requires at least one stop on every requested date. The model is
+    told this and gets repair rounds, but this deterministic last step makes
+    it true when it can: a stop is moved from the busiest day to the empty
+    day, and the move is kept only if the whole schedule still validates.
+    """
+    for day in dates:
+        if any(stop.date == day for stop in stops):
+            continue
+        by_day: dict[str, int] = {}
+        for stop in stops:
+            by_day[stop.date] = by_day.get(stop.date, 0) + 1
+        donors = sorted(
+            (stop for stop in stops if by_day.get(stop.date, 0) > 1),
+            key=lambda stop: (-by_day[stop.date], stop.start),
+        )
+        for donor in donors:
+            moved = type(donor)(day, donor.place_id, donor.start, donor.end, donor.items)
+            candidate = [moved if stop is donor else stop for stop in stops]
+            violations = validate_schedule(
+                data,
+                [stop.as_json() for stop in candidate],
+                members=members,
+                caps=caps,
+                group_total=group_total,
+                as_of=as_of,
+                starting_point=starting_point,
+                window_start_minutes=window_start_minutes,
+                dates=dates,
+            )
+            codes = {str(violation.get("code")) for violation in violations}
+            if "empty-day" not in codes:
+                stops = candidate
+                break
+    return stops
+
+
+def fit_plan_to_budget(
+    data: TravelData,
+    stops: list,
+    *,
+    members: list[str],
+    caps: dict[str, int],
+    group_total: int | None,
+) -> list:
+    """Make a plan fit the caps by cheapening or dropping stops.
+
+    The model is asked to respect the limits and gets repair rounds, but the
+    limit is a hard rule: this deterministic last step runs on the final plan,
+    so an over-cap plan is never written. Items are replaced by the cheapest
+    item of the same place first (keeping the stop and its times), and only
+    then is the costliest stop dropped, never leaving a requested day empty.
+    """
+    limit = min(caps.values()) if caps else None
+
+    def totals(current: list) -> dict[str, int]:
+        result = {alias: 0 for alias in members}
+        for stop in current:
+            for allocation in stop.items:
+                item = data.menu.get(str(allocation.get("item")))
+                if item is None:
+                    continue
+                quantity = allocation.get("qty", 1)
+                if type(quantity) is not int or quantity < 1:
+                    quantity = 1
+                for alias in allocation.get("for", members):
+                    if str(alias) in result:
+                        result[str(alias)] += item.price_vnd * quantity
+        return result
+
+    def over(current: list) -> bool:
+        spent = totals(current)
+        if limit is not None and any(amount > limit for amount in spent.values()):
+            return True
+        return group_total is not None and sum(spent.values()) > group_total
+
+    def stop_cost(stop) -> int:
+        spent = totals([stop])
+        return sum(
+            spent.get(str(alias), 0)
+            for allocation in stop.items
+            for alias in (
+                allocation.get("for", members)
+                if isinstance(allocation.get("for"), list)
+                else [allocation.get("for")]
+                if allocation.get("for") is not None
+                else members
+            )
+        )
+
+    current = list(stops)
+    while over(current):
+        cheapest_by_place: dict[str, object] = {}
+        for stop in current:
+            if stop.place_id in cheapest_by_place:
+                continue
+            items = data.menu_by_place.get(stop.place_id, [])
+            if items:
+                cheapest_by_place[stop.place_id] = min(
+                    items, key=lambda item: (item.price_vnd, item.item_id)
+                )
+        changed = False
+        for stop in sorted(current, key=stop_cost, reverse=True):
+            cheapest = cheapest_by_place.get(stop.place_id)
+            for allocation in stop.items:
+                item = data.menu.get(str(allocation.get("item")))
+                if (
+                    cheapest is not None
+                    and item is not None
+                    and item.price_vnd > cheapest.price_vnd
+                ):
+                    allocation["item"] = cheapest.item_id
+                    changed = True
+                    break
+            if changed:
+                break
+        if changed:
+            continue  # Nothing left to cheapen: drop the costliest stop, preferring a day
+        # with more than one stop so no requested day is emptied first.
+        if len(current) <= 1:
+            break
+        by_day: dict[str, int] = {}
+        for stop in current:
+            by_day[stop.date] = by_day.get(stop.date, 0) + 1
+        shared = [stop for stop in current if by_day.get(stop.date, 0) > 1]
+        current.remove(max(shared or current, key=stop_cost))
+    return current
+
+
 def _require_stops(arguments: JsonObject) -> list[JsonObject]:
     stops = arguments.get("stops")
     if not isinstance(stops, list) or not all(isinstance(stop, dict) for stop in stops):
@@ -228,8 +417,16 @@ def validate_schedule(
     caps: dict[str, int],
     group_total: int | None,
     as_of: str,
+    starting_point: str | None = None,
+    window_start_minutes: int | None = None,
+    dates: list[str] | None = None,
 ) -> list[JsonObject]:
-    """V1-V5 over a final schedule, using the same rule codes as Core."""
+    """V1-V5 over a final schedule, using the same rule codes as Core.
+
+    ``dates`` are the requested dates: when given, a date with no stop is an
+    EMPTY_DAY violation, so the model is told about it during repair instead
+    of only the eval catching it afterwards.
+    """
     violations: list[JsonObject] = []
 
     def add(rule: str, code: str, message: str, stop_index: int | None = None) -> None:
@@ -264,6 +461,31 @@ def validate_schedule(
                     f"Item '{item_id}' does not belong to place '{place.place_id}'.",
                     index,
                 )
+        # Every member must choose something at a stop with no paid ticket, or
+        # the plan can look cheap by leaving spending out. The published shared
+        # data has no ticket price, so the eval treats every place as ticket 0
+        # and the rule applies to every stop, as in eval.mjs (NO_ITEM).
+        if data.is_candidate(place.place_id):
+            chose: set[str] = set()
+            for allocation in items:
+                if not isinstance(allocation, dict):
+                    continue
+                alias = allocation.get("travelerAlias", allocation.get("for"))
+                if isinstance(alias, list):
+                    chose.update(str(who) for who in alias)
+                elif isinstance(alias, str):
+                    chose.add(alias)
+                else:
+                    chose.update(members)
+            for alias in members:
+                if alias not in chose:
+                    add(
+                        "V1",
+                        "no-item",
+                        f"Member {alias} chooses nothing at '{place.place_id}', "
+                        "so the plan shows no spending for them here.",
+                        index,
+                    )
 
     def start_of(stop: JsonObject) -> int | None:
         value = stop.get("startTime", stop.get("start"))
@@ -293,10 +515,13 @@ def validate_schedule(
 
     for day in sorted({str(stop.get("date")) for stop in stops}):
         previous: JsonObject | None = None
+        first: tuple[int, JsonObject, int | None] | None = None
         for index, stop in enumerate(stops, start=1):
             if stop.get("date") != day:
                 continue
             start = start_of(stop)
+            if previous is None and first is None:
+                first = (index, stop, start)
             if previous is not None:
                 previous_end = end_of(previous)
                 previous_place = place_of(previous)
@@ -317,6 +542,26 @@ def validate_schedule(
                             index,
                         )
             previous = stop
+        # The first stop of a day is reached from the starting point at the start
+        # of the requested window, so the same gap rule applies to that leg.
+        # Without it a plan could start before the traveler could arrive, and
+        # only the eval would notice.
+        if starting_point is not None and window_start_minutes is not None and first is not None:
+            first_index, first_stop, first_start = first
+            first_place = place_of(first_stop)
+            needed = (
+                data.travel_minutes(starting_point, first_place.place_id)
+                if first_place is not None
+                else None
+            )
+            gap = first_start - window_start_minutes if first_start is not None else None
+            if needed is not None and gap is not None and gap < needed:
+                add(
+                    "V3",
+                    "travel-gap-too-short",
+                    f"{needed} min are needed from the starting point but the gap is {gap} min.",
+                    first_index,
+                )
 
     totals = {alias: 0 for alias in members}
     for stop in stops:
@@ -384,9 +629,29 @@ def validate_schedule(
                 index,
             )
 
-    order = {"V1": 1, "V2": 2, "V3": 3, "V4": 4, "V5": 5}
+    # Every requested date needs a stop: an empty day passes every other rule
+    # but shows nothing to do that day, and the eval counts it as a failure.
+    if dates:
+        planned_dates = {stop.get("date") for stop in stops}
+        for day in dates:
+            if day not in planned_dates:
+                violations.append(
+                    {
+                        "rule": "V6",
+                        "code": "empty-day",
+                        "message": f"No stop on {day}; every requested date needs at least one.",
+                        "stop": None,
+                    }
+                )
+
+    order = {"V1": 1, "V2": 2, "V3": 3, "V4": 4, "V5": 5, "V6": 6}
     violations.sort(key=lambda item: (order[str(item["rule"])], item["stop"] or 0))
     return violations
 
 
-__all__ = ["FilePlanningTools", "validate_schedule"]
+__all__ = [
+    "FilePlanningTools",
+    "choose_for_every_member",
+    "fit_plan_to_budget",
+    "validate_schedule",
+]

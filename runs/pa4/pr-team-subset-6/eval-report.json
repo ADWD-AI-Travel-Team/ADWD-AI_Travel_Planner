@@ -1,0 +1,68 @@
+{
+  "dataset": {
+    "name": "AI Travel Planner shared data (product owners)",
+    "fictional": false
+  },
+  "capReading": "lowest",
+  "requests": 4,
+  "plansRead": 2,
+  "metrics": {
+    "overBudgetPlans": 0,
+    "plansWithViolations": 3,
+    "toolStructure": {
+      "correct": 4,
+      "total": 4,
+      "rate": 1
+    },
+    "p90Seconds": 174.22,
+    "slowestSeconds": 174.22,
+    "mostToolCalls": 3
+  },
+  "bar": {
+    "maxOverBudgetPlans": 0,
+    "maxPlansWithViolations": 0,
+    "minToolStructure": 0.8,
+    "p90SecondsBelow": 60,
+    "maxToolCalls": 12,
+    "maxSeconds": 90
+  },
+  "rules": {
+    "rainAbovePercent": 60,
+    "forecastDays": 7,
+    "stopMayEndAtClosing": true,
+    "minStopsPerDay": 1,
+    "requireItemPerMember": true
+  },
+  "violations": [
+    {
+      "request": "t07",
+      "stop": null,
+      "member": null,
+      "date": null,
+      "rule": "TIME_LIMIT",
+      "message": "174.22 s, the limit is 90 s"
+    },
+    {
+      "request": "t03",
+      "stop": null,
+      "member": null,
+      "date": null,
+      "rule": "MISSING_PLAN",
+      "message": "no plan for this request; a missing plan is a failure, not a skip"
+    },
+    {
+      "request": "t05",
+      "stop": null,
+      "member": null,
+      "date": null,
+      "rule": "MISSING_PLAN",
+      "message": "no plan for this request; a missing plan is a failure, not a skip"
+    }
+  ],
+  "toolProblems": [],
+  "pass": false,
+  "reasons": [
+    "3 plan(s) with violations: TIME_LIMIT x1, MISSING_PLAN x2",
+    "P90_TIME: 174.22 s is not below 60 s"
+  ]
+}

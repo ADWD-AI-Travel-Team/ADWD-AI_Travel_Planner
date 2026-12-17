@@ -1,0 +1,29 @@
+AI Travel Planner eval · data E:\Documents\HCMUS\Year4_Semester1\ADWD-Project\runs\pa4\data · AI Travel Planner shared data (product owners)
+requests E:\Documents\HCMUS\Year4_Semester1\ADWD-Project\runs\pa4\requests\pr-subset.jsonl · plans E:\Documents\HCMUS\Year4_Semester1\ADWD-Project\runs\pa4\pr-dev-run-2\plans.jsonl · tool log E:\Documents\HCMUS\Year4_Semester1\ADWD-Project\runs\pa4\pr-dev-run-2\tool-log.jsonl · cap reading: lowest
+
+4 requests, 4 plans read
+
+Plans
+  request      stops calls  seconds violations  cost per person, from the data
+  d01              3     1     1.17          0  me 60,000
+  d03              3     3    35.97          0  m1 0, m2 0, m3 0
+  d05              3     2     2.64          0  me 410,000
+  d07              4     1     1.31          0  me 120,000
+
+Violations (0)
+
+Tool calls with the wrong structure (0 of 7)
+
+The bar
+  plans over a cap or the group total  0                  ok    (target = 0)
+  plans with any violation             0                  ok    (target = 0)
+  tool calls with correct structure    100.0% (7/7)       ok    (target >= 80.0%)
+  time for one plan, p90               35.97 s            ok    (target < 60 s)
+  slowest plan                         35.97 s            ok    (target <= 90 s)
+  most tool calls in a plan            3                  ok    (target <= 12)
+
+Not scored here
+  time to a saved schedule against doing it by hand: you measure and report this in PA#5
+  fit to interests, variety, how many stops beyond one a day: this eval only says a plan is valid, not that it is good
+
+PASS

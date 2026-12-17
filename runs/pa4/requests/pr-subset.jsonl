@@ -1,0 +1,4 @@
+{"id":"d01","asOf":"2026-12-14","dates":["2026-12-14"],"hours":{"from":"08:00","to":"18:00"},"startingPoint":"p014","budget":{"kind":"individual","amount":300000},"interests":{"me":["history","culture"]}}
+{"id":"d03","asOf":"2026-12-14","dates":["2026-12-15"],"hours":{"from":"09:00","to":"20:00"},"startingPoint":"p017","budget":{"kind":"group","total":900000,"members":[{"id":"m1","cap":200000},{"id":"m2","cap":400000},{"id":"m3"}]},"interests":{"m1":["art"],"m2":["food"],"m3":["shopping","entertainment"]}}
+{"id":"d05","asOf":"2026-12-14","dates":["2026-12-18"],"hours":{"from":"17:00","to":"23:30"},"startingPoint":"p017","budget":{"kind":"individual","amount":600000},"interests":{"me":["nightlife","view"]}}
+{"id":"d07","asOf":"2026-12-14","dates":["2026-12-24"],"hours":{"from":"09:00","to":"17:00"},"startingPoint":"p016","budget":{"kind":"individual","amount":500000},"interests":{"me":["nature","photography"]}}

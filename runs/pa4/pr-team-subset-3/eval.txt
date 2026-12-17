@@ -1,0 +1,33 @@
+AI Travel Planner eval · data E:\Documents\HCMUS\Year4_Semester1\ADWD-Project\runs\pa4\data · AI Travel Planner shared data (product owners)
+requests E:\Documents\HCMUS\Year4_Semester1\ADWD-Project\runs\pa4\requests\pr-team-subset.jsonl · plans E:\Documents\HCMUS\Year4_Semester1\ADWD-Project\runs\pa4\pr-team-subset-3\plans.jsonl · tool log E:\Documents\HCMUS\Year4_Semester1\ADWD-Project\runs\pa4\pr-team-subset-3\tool-log.jsonl · cap reading: lowest
+
+4 requests, 0 plans read
+
+Plans
+  request      stops calls  seconds violations  cost per person, from the data
+  t01              -     -        -          1  no plan
+  t03              -     -        -          1  no plan
+  t05              -     -        -          1  no plan
+  t07              -     -        -          1  no plan
+
+Violations (4)
+  t01 [MISSING_PLAN] no plan for this request; a missing plan is a failure, not a skip
+  t03 [MISSING_PLAN] no plan for this request; a missing plan is a failure, not a skip
+  t05 [MISSING_PLAN] no plan for this request; a missing plan is a failure, not a skip
+  t07 [MISSING_PLAN] no plan for this request; a missing plan is a failure, not a skip
+
+Tool calls with the wrong structure (0 of 0)
+
+The bar
+  plans over a cap or the group total  0                  ok    (target = 0)
+  plans with any violation             4                  FAIL  (target = 0)
+  tool calls with correct structure    no calls logged    FAIL  (target >= 80.0%)
+  time for one plan, p90               no plans           n/a   (target < 60 s)
+  slowest plan                         no plans           n/a   (target <= 90 s)
+  most tool calls in a plan            no plans           n/a   (target <= 12)
+
+Not scored here
+  time to a saved schedule against doing it by hand: you measure and report this in PA#5
+  fit to interests, variety, how many stops beyond one a day: this eval only says a plan is valid, not that it is good
+
+FAIL (4 plan(s) with violations: MISSING_PLAN x4; TOOL_STRUCTURE: no tool calls logged)

@@ -1,3 +1,4 @@
+import asyncio
 import json
 from types import SimpleNamespace
 from uuid import UUID
@@ -12,6 +13,7 @@ from app.agent.graph1_runtime import (
     GraphAlreadyHandled,
     GraphFailure,
     Lease,
+    _run_with_heartbeat,
     build_candidate_graph,
     build_day_framework,
     execute_command,
@@ -23,6 +25,7 @@ from app.agent.graph1_runtime import (
 from app.config import Settings
 
 RUN_ID = UUID("11111111-1111-4111-8111-111111111111")
+VERSION = "22222222-2222-4222-8222-222222222222"
 
 
 def proposal() -> dict[str, object]:
@@ -324,6 +327,91 @@ async def test_execute_command_uses_core_ca_file(
     await execute_command(settings, RUN_ID, UUID("22222222-2222-4222-8222-222222222222"))
 
     assert captured["verify"] == "verify:core-dev-cert.pem"
+
+
+@pytest.mark.asyncio
+async def test_time_limit_publishes_the_accepted_proposal_instead_of_failing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls: list[tuple[str, object]] = []
+
+    def core_handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content) if request.content else {}
+        if request.url.path.endswith("/candidate-completions"):
+            calls.append(("complete", body.get("proposalVersion")))
+            return httpx.Response(200, json={"status": "awaiting_candidate_confirmation"})
+        return httpx.Response(204)
+
+    class SlowModel:
+        async def select_tool(self, model_context: dict[str, object], available: list[str]) -> str:
+            raise AssertionError("the graph should not get past discovery")
+
+    async def never_finishing_graph(*_args: object, **_kwargs: object) -> object:
+        await asyncio.sleep(3600)
+        return {}
+
+    class FakeGraph:
+        def __init__(self, progress: dict[str, object] | None) -> None:
+            self.progress = progress
+
+        async def ainvoke(self, _state: object) -> object:
+            if self.progress is not None:
+                self.progress["proposal_version"] = VERSION
+            await asyncio.sleep(3600)
+            return {}
+
+    monkeypatch.setattr("app.agent.graph1_runtime.CANDIDATE_SOFT_DEADLINE_SECONDS", 0.05)
+    monkeypatch.setattr("app.agent.graph1_runtime.CANDIDATE_HARD_DEADLINE_SECONDS", 1.0)
+    monkeypatch.setattr(
+        "app.agent.graph1_runtime.build_candidate_graph",
+        lambda core, model, progress=None: FakeGraph(progress),
+    )
+
+    async with httpx.AsyncClient(
+        base_url="https://core.test", transport=httpx.MockTransport(core_handler)
+    ) as core_http:
+        core = CoreClient(core_http, RUN_ID, "worker")
+        core.lease = Lease("lease-id", "1", "capability")
+        await _run_with_heartbeat(core, SlowModel())
+
+    assert calls == [("complete", VERSION)]
+
+
+@pytest.mark.asyncio
+async def test_time_limit_without_a_proposal_records_a_warning(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls: list[tuple[str, object]] = []
+
+    def core_handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content) if request.content else {}
+        calls.append((request.url.path.rsplit("/", 1)[-1], body.get("code")))
+        return httpx.Response(204)
+
+    class SlowModel:
+        async def select_tool(self, model_context: dict[str, object], available: list[str]) -> str:
+            raise AssertionError("the graph should not get past discovery")
+
+    class FakeGraph:
+        async def ainvoke(self, _state: object) -> object:
+            await asyncio.sleep(3600)
+            return {}
+
+    monkeypatch.setattr("app.agent.graph1_runtime.CANDIDATE_SOFT_DEADLINE_SECONDS", 0.05)
+    monkeypatch.setattr("app.agent.graph1_runtime.CANDIDATE_HARD_DEADLINE_SECONDS", 1.0)
+    monkeypatch.setattr(
+        "app.agent.graph1_runtime.build_candidate_graph",
+        lambda core, model, progress=None: FakeGraph(),
+    )
+
+    async with httpx.AsyncClient(
+        base_url="https://core.test", transport=httpx.MockTransport(core_handler)
+    ) as core_http:
+        core = CoreClient(core_http, RUN_ID, "worker")
+        core.lease = Lease("lease-id", "1", "capability")
+        await _run_with_heartbeat(core, SlowModel())
+
+    assert calls == [("warnings", "candidate-time-limit")]
 
 
 @pytest.mark.asyncio

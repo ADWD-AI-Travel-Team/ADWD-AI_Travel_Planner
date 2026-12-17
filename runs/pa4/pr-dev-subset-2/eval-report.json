@@ -1,0 +1,51 @@
+{
+  "dataset": {
+    "name": "AI Travel Planner shared data (product owners)",
+    "fictional": false
+  },
+  "capReading": "lowest",
+  "requests": 4,
+  "plansRead": 4,
+  "metrics": {
+    "overBudgetPlans": 0,
+    "plansWithViolations": 1,
+    "toolStructure": {
+      "correct": 8,
+      "total": 8,
+      "rate": 1
+    },
+    "p90Seconds": 11.45,
+    "slowestSeconds": 11.45,
+    "mostToolCalls": 3
+  },
+  "bar": {
+    "maxOverBudgetPlans": 0,
+    "maxPlansWithViolations": 0,
+    "minToolStructure": 0.8,
+    "p90SecondsBelow": 60,
+    "maxToolCalls": 12,
+    "maxSeconds": 90
+  },
+  "rules": {
+    "rainAbovePercent": 60,
+    "forecastDays": 7,
+    "stopMayEndAtClosing": true,
+    "minStopsPerDay": 1,
+    "requireItemPerMember": true
+  },
+  "violations": [
+    {
+      "request": "d03",
+      "stop": 1,
+      "member": null,
+      "date": null,
+      "rule": "TRAVEL_TIME",
+      "message": "(p003 Bảo tàng Mỹ thuật Thành phố Hồ Chí Minh, 2026-12-15 09:00-10:00) 7 min by motorbike from the starting point p017, but the gap is 0 min"
+    }
+  ],
+  "toolProblems": [],
+  "pass": false,
+  "reasons": [
+    "1 plan(s) with violations: TRAVEL_TIME x1"
+  ]
+}

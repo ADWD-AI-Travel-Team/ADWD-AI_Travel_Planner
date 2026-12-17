@@ -196,7 +196,7 @@ public sealed class Graph1RunAccess(AppDbContext dbContext) : IGraph1RunAccess
             ["runId"] = run.RunId.ToString("D"),
             ["status"] = run.Status,
             ["repairCount"] = run.RepairRoundCount,
-            ["warning"] = null
+            ["warning"] = run.Status == "limit_reached" ? run.FailureCode : null
         };
         if (run.Status is "awaiting_candidate_confirmation" or "candidates_confirmed")
         {
@@ -232,7 +232,7 @@ public sealed class Graph1RunAccess(AppDbContext dbContext) : IGraph1RunAccess
                 ["code"] = run.FailureCode ?? throw new InvalidOperationException("The run failure code is unavailable.")
             };
         }
-        else if (run.Status != "collecting_candidates")
+        else if (run.Status != "collecting_candidates" && run.Status != "limit_reached")
         {
             throw new InvalidOperationException("The run status is unsupported.");
         }

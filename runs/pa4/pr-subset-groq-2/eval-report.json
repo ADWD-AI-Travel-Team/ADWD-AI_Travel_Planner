@@ -1,0 +1,51 @@
+{
+  "dataset": {
+    "name": "AI Travel Planner shared data (product owners)",
+    "fictional": false
+  },
+  "capReading": "lowest",
+  "requests": 4,
+  "plansRead": 3,
+  "metrics": {
+    "overBudgetPlans": 0,
+    "plansWithViolations": 1,
+    "toolStructure": {
+      "correct": 4,
+      "total": 4,
+      "rate": 1
+    },
+    "p90Seconds": 40.48,
+    "slowestSeconds": 40.48,
+    "mostToolCalls": 2
+  },
+  "bar": {
+    "maxOverBudgetPlans": 0,
+    "maxPlansWithViolations": 0,
+    "minToolStructure": 0.8,
+    "p90SecondsBelow": 60,
+    "maxToolCalls": 12,
+    "maxSeconds": 90
+  },
+  "rules": {
+    "rainAbovePercent": 60,
+    "forecastDays": 7,
+    "stopMayEndAtClosing": true,
+    "minStopsPerDay": 1,
+    "requireItemPerMember": true
+  },
+  "violations": [
+    {
+      "request": "d03",
+      "stop": null,
+      "member": null,
+      "date": null,
+      "rule": "MISSING_PLAN",
+      "message": "no plan for this request; a missing plan is a failure, not a skip"
+    }
+  ],
+  "toolProblems": [],
+  "pass": false,
+  "reasons": [
+    "1 plan(s) with violations: MISSING_PLAN x1"
+  ]
+}

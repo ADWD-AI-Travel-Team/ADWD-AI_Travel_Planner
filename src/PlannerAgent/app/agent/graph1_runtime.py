@@ -23,6 +23,11 @@ _TRANSIENT_PROVIDER_STATUSES = frozenset({"UNAVAILABLE", "RESOURCE_EXHAUSTED", "
 _PROVIDER_ATTEMPTS = 3
 _PROVIDER_RETRY_BASE_DELAY_SECONDS = 1.0
 
+# The worker stops starting new work at the soft deadline so it can still
+# publish what it already has; the hard deadline is the last-resort cap.
+CANDIDATE_SOFT_DEADLINE_SECONDS = 85
+CANDIDATE_HARD_DEADLINE_SECONDS = 90
+
 
 class GraphFailure(Exception):
     def __init__(self, code: str) -> None:
@@ -66,6 +71,10 @@ class CoreClient:
         self._run_id = run_id
         self._secret = secret
         self.lease: Lease | None = None
+
+    @property
+    def run_id(self) -> UUID:
+        return self._run_id
 
     async def claim(self, command_id: UUID) -> None:
         data = await self._request("POST", "claims", {"commandId": str(command_id)})
@@ -111,6 +120,9 @@ class CoreClient:
 
     async def fail(self, code: str) -> None:
         await self._request("POST", "failures", {"code": code})
+
+    async def warn(self, code: str) -> None:
+        await self._request("POST", "warnings", {"code": code})
 
     async def _request(
         self, method: str, operation: str, body: dict[str, Any] | None = None
@@ -608,7 +620,15 @@ def select_final_proposal(proposal: dict[str, Any], planning_data: str) -> dict[
     }
 
 
-def build_candidate_graph(core: CoreClient, model: GeminiCandidateModel) -> Any:
+def build_candidate_graph(
+    core: CoreClient, model: GeminiCandidateModel, progress: dict[str, Any] | None = None
+) -> Any:
+    """Build the Graph 1 candidate graph.
+
+    ``progress`` is updated as soon as Core accepts a proposal, so a run that is
+    interrupted by the time limit can still publish that proposal.
+    """
+
     async def discover(state: CandidateState) -> CandidateState:
         context = await core.context()
         gathered: dict[str, Any] = {}
@@ -655,6 +675,8 @@ def build_candidate_graph(core: CoreClient, model: GeminiCandidateModel) -> Any:
                     raise
                 version = None
             if version is not None:
+                if progress is not None:
+                    progress["proposal_version"] = version
                 return {"proposal_version": version}
         raise GraphFailure("candidate-repair-limit")
 
@@ -710,26 +732,74 @@ async def execute_command(settings: Settings, run_id: UUID, command_id: UUID) ->
             await model.aclose()
 
 
+async def _publish_at_deadline(core: CoreClient, progress: dict[str, Any]) -> None:
+    """Publish whatever the run already has instead of dropping it at the limit.
+
+    A proposal accepted by Core can still be completed when the shortlist menu
+    was already fetched; otherwise the run ends with a warning instead of a
+    plain failure, so the caller knows the result is partial.
+    """
+    version = progress.get("proposal_version")
+    if isinstance(version, str):
+        try:
+            await core.complete(version)
+            logger.warning(
+                "Graph 1 finished at the time limit with the accepted proposal (run_id=%s).",
+                core.run_id,
+            )
+            return
+        except GraphAlreadyHandled:
+            raise
+        except GraphFailure as error:
+            logger.warning(
+                "Graph 1 could not complete the accepted proposal at the time limit "
+                "(run_id=%s, code=%s).",
+                core.run_id,
+                error.code,
+            )
+    await core.warn("candidate-time-limit")
+
+
 async def _run_with_heartbeat(core: CoreClient, model: GeminiCandidateModel) -> None:
     async def heartbeat() -> None:
         while True:
             await asyncio.sleep(10)
             await core.renew()
 
+    progress: dict[str, Any] = {}
     heartbeat_task = asyncio.create_task(heartbeat())
-    graph_task = asyncio.create_task(build_candidate_graph(core, model).ainvoke({}))
+    graph_task = asyncio.create_task(build_candidate_graph(core, model, progress).ainvoke({}))
     try:
-        async with asyncio.timeout(90):
+        try:
             done, _ = await asyncio.wait(
-                {heartbeat_task, graph_task}, return_when=asyncio.FIRST_COMPLETED
+                {heartbeat_task, graph_task},
+                timeout=CANDIDATE_SOFT_DEADLINE_SECONDS,
+                return_when=asyncio.FIRST_COMPLETED,
             )
             if heartbeat_task in done:
                 await heartbeat_task
                 raise GraphFailure("worker-interrupted")
-            await graph_task
-    except TimeoutError as error:
-        logger.error("Graph 1 command exceeded the 90 second candidate time limit.")
-        raise GraphFailure("candidate-time-limit") from error
+            if graph_task in done:
+                await graph_task
+                return
+            logger.error(
+                "Graph 1 command reached the %.0f second soft limit (run_id=%s); "
+                "publishing the current state.",
+                CANDIDATE_SOFT_DEADLINE_SECONDS,
+                core.run_id,
+            )
+            graph_task.cancel()
+            await asyncio.gather(graph_task, return_exceptions=True)
+            remaining = CANDIDATE_HARD_DEADLINE_SECONDS - CANDIDATE_SOFT_DEADLINE_SECONDS
+            async with asyncio.timeout(remaining):
+                await _publish_at_deadline(core, progress)
+        except TimeoutError as error:
+            logger.error(
+                "Graph 1 command exceeded the %.0f second hard time limit (run_id=%s).",
+                CANDIDATE_HARD_DEADLINE_SECONDS,
+                core.run_id,
+            )
+            raise GraphFailure("candidate-time-limit") from error
     finally:
         for task in (heartbeat_task, graph_task):
             if not task.done():
