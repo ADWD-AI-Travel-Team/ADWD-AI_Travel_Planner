@@ -642,3 +642,19 @@ supplied for that entry; it is not evidence of an action that occurred.
 - **Limitations:** A cap trades a longer wait for a sooner retry; if the provider window is still full the retry fails sooner, and the request may lose a plan. The real fix for the quota is a higher provider tier or a model with a larger output limit.
 - **Evidence:** `src/PlannerAgent/app/cli/model.py`, `src/PlannerAgent/tests/test_cli.py`.
 - **Suggested commit:** `fix(pa4): cap the retry backoff so a request stays inside the time limit`.
+
+## 2026-12-17 - Pass the model base URL from a repository variable
+
+- **Tool / model:** Cursor / Claude Opus 4.6 (Agent mode).
+- **Part of the work:** PA4 criterion 1, CI configuration.
+- **Branch:** `feature/pa4-eval-gate`.
+- **Task given:** The user asked how to set the repository variables, then asked for the base URL line to be added.
+- **Sources read:** `.github/workflows/ci.yml` (the eval job env, lines 139-144).
+- **How we found the problem:** The eval job passed the Groq key and model name but not the base URL, so the endpoint was fixed to Groq's and an OpenAI-compatible endpoint could not be chosen from repository settings.
+- **What the assistant produced:** `.github/workflows/ci.yml`: `GROQ_BASE_URL: ${{ vars.GROQ_BASE_URL || 'https://api.groq.com/openai/v1' }}` in the eval job env.
+- **Changed through human review:** The user asked for it.
+- **Rejected through human review:** Nothing.
+- **Validation:** The workflow file still parses as YAML; no key or secret was written into it.
+- **Limitations:** The value must be set as a repository variable; without it the default stays Groq.
+- **Evidence:** `.github/workflows/ci.yml`.
+- **Suggested commit:** `ci(pa4): pass the model base URL from a repository variable`.
