@@ -610,3 +610,19 @@ supplied for that entry; it is not evidence of an action that occurred.
 - **Limitations:** 800 output tokens may truncate a long plan (many stops), which would show as `max completion tokens reached`; raising it to about 950 is the fallback. Whether the repair now saves `d01` is only measurable on a live run.
 - **Evidence:** `src/PlannerAgent/app/config.py`, `src/PlannerAgent/app/cli/main.py`, `src/PlannerAgent/tests/test_cli.py`.
 - **Suggested commit:** `fix(pa4): cap the Groq answer budget and repair a schema-invalid answer`.
+
+## 2026-12-17 - Give every member an item at a free-entry stop
+
+- **Tool / model:** Cursor / Claude Opus 4.6 (Agent mode).
+- **Part of the work:** PA4 criterion 1, after `t05` failed with `NO_ITEM` for m2 and m3 at stop 5 (p064).
+- **Branch:** `feature/pa4-eval-gate`.
+- **Task given:** The user asked for the proposed NO_ITEM post-check to be implemented.
+- **Sources read:** `app/cli/{main,tools}.py`, `travel-eval/eval.mjs` (`requireItemPerMember`), `tests/test_cli.py`.
+- **How we found the problem:** The validator already reports `no-item`, but the model did not fix it in its two repair rounds, and a plan with a member who chooses nothing at a place with no ticket is a violation the eval refuses.
+- **What the assistant produced:** `app/cli/tools.py`: `choose_for_every_member` appends the place's cheapest item for any member with no allocation at a candidate stop whose ticket is free. `app/cli/main.py` runs it before `fit_plan_to_budget`, so the budget guardrail still sees the added cost and can cheapen or drop stops. Two tests: the missing member gets the cheapest item, and a stop where all members chose is left alone.
+- **Changed through human review:** The user asked for it.
+- **Rejected through human review:** Nothing; the eval rules were not changed.
+- **Validation:** `pytest -q` 116 passed, 1 skipped; `ruff check .` and `ruff format --check .` clean.
+- **Limitations:** The added item costs money, so the budget step may have to drop a stop; a live run has not confirmed this yet.
+- **Evidence:** `src/PlannerAgent/app/cli/tools.py`, `src/PlannerAgent/app/cli/main.py`, `src/PlannerAgent/tests/test_cli.py`.
+- **Suggested commit:** `fix(pa4): give every member an item at a free-entry stop`.

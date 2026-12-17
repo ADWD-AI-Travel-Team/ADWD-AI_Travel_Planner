@@ -732,3 +732,31 @@ def test_a_date_with_a_stop_is_not_an_empty_day(tmp_path: Path) -> None:
     )
 
     assert violations == []
+
+
+def test_choose_for_every_member_gives_a_missing_member_the_cheapest_item(tmp_path: Path) -> None:
+    from app.cli.planner import Stop
+    from app.cli.tools import choose_for_every_member
+
+    data = _load(tmp_path / "data")
+    # p2 has a free entry item, and only m1 chose something there.
+    stops = [Stop("2026-12-14", "p2", 540, 600, [{"item": "p2-m1", "for": ["m1"]}])]
+
+    choose_for_every_member(data, stops, members=["m1", "m2"])
+
+    assert stops[0].items == [
+        {"item": "p2-m1", "for": ["m1"]},
+        {"item": "p2-m1", "for": ["m2"], "qty": 1},
+    ]
+
+
+def test_choose_for_every_member_keeps_a_stop_where_all_chose(tmp_path: Path) -> None:
+    from app.cli.planner import Stop
+    from app.cli.tools import choose_for_every_member
+
+    data = _load(tmp_path / "data")
+    stops = [Stop("2026-12-14", "p2", 540, 600, [{"item": "p2-m1", "for": ["m1", "m2"]}])]
+
+    choose_for_every_member(data, stops, members=["m1", "m2"])
+
+    assert len(stops[0].items) == 1

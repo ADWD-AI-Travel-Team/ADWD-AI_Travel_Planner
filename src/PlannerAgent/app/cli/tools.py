@@ -220,6 +220,46 @@ class FilePlanningTools:
         return totals
 
 
+def choose_for_every_member(
+    data: TravelData,
+    stops: list,
+    *,
+    members: list[str],
+) -> list:
+    """Give every member an item at every stop that has no ticket.
+
+    The eval requires each member to choose something at a place whose entry
+    is free (NO_ITEM), otherwise the plan looks cheaper than it is. The model is
+    told this and gets repair rounds, but this deterministic last step makes it
+    true: a member with no allocation at such a stop gets the cheapest item of
+    that place.
+    """
+    for stop in stops:
+        place = data.places.get(stop.place_id)
+        if place is None or not data.is_candidate(stop.place_id):
+            continue
+        ticket = getattr(place, "ticket_price_vnd", 0) or 0
+        if ticket:
+            continue
+        items = data.menu_by_place.get(stop.place_id, [])
+        if not items:
+            continue
+        cheapest = min(items, key=lambda item: (item.price_vnd, item.item_id))
+        chosen: set[str] = set()
+        for allocation in stop.items:
+            who = allocation.get("for")
+            if isinstance(who, list):
+                chosen.update(str(alias) for alias in who)
+            elif who is not None:
+                chosen.add(str(who))
+            else:
+                chosen.update(members)
+        for alias in members:
+            if alias not in chosen:
+                stop.items.append({"item": cheapest.item_id, "for": [alias], "qty": 1})
+    return stops
+
+
 def fit_plan_to_budget(
     data: TravelData,
     stops: list,
@@ -559,4 +599,9 @@ def validate_schedule(
     return violations
 
 
-__all__ = ["FilePlanningTools", "fit_plan_to_budget", "validate_schedule"]
+__all__ = [
+    "FilePlanningTools",
+    "choose_for_every_member",
+    "fit_plan_to_budget",
+    "validate_schedule",
+]
