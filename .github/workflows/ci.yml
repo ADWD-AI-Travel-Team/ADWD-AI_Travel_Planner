@@ -199,19 +199,22 @@ jobs:
           fi
 
       # A pause between requests keeps a run under a per-minute token limit.
+      # 60 s leaves room for one full request (context plus answer) per minute
+      # on an 8,000 tokens-per-minute account; a repair round adds a second
+      # call, so a 429 there is still retried with backoff in the adapter.
       - name: Eval on a pull request
         if: steps.changes.outputs.relevant == 'true' && github.event_name == 'pull_request'
         run: |
-          bash scripts/run-eval.sh pr-dev-subset runs/pa4/requests/pr-subset.jsonl "$EVAL_MODEL" 10
-          bash scripts/run-eval.sh pr-team-subset runs/pa4/requests/pr-team-subset.jsonl "$EVAL_MODEL" 10
+          bash scripts/run-eval.sh pr-dev-subset runs/pa4/requests/pr-subset.jsonl "$EVAL_MODEL" 60
+          bash scripts/run-eval.sh pr-team-subset runs/pa4/requests/pr-team-subset.jsonl "$EVAL_MODEL" 60
 
       # The full set runs on main and on a tag, not on every feature push: a
       # feature branch is already covered by its pull request.
       - name: Full eval on main or a tag
         if: steps.changes.outputs.relevant == 'true' && github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/'))
         run: |
-          bash scripts/run-eval.sh dev travel-eval/dev-set/requests.jsonl "$EVAL_MODEL" 10
-          bash scripts/run-eval.sh team runs/pa4/requests/team.jsonl "$EVAL_MODEL" 10
+          bash scripts/run-eval.sh dev travel-eval/dev-set/requests.jsonl "$EVAL_MODEL" 60
+          bash scripts/run-eval.sh team runs/pa4/requests/team.jsonl "$EVAL_MODEL" 60
 
       - name: Upload the eval artifacts
         if: always() && steps.changes.outputs.relevant == 'true'

@@ -530,3 +530,19 @@ supplied for that entry; it is not evidence of an action that occurred.
 - **Limitations:** The Groq free tier (8,000 TPM, small output budget) is the remaining blocker: requests are throttled with 429 and `t05` hit `max completion tokens reached`. This is an account limit, not a code bug; a paid tier, a larger-context model, or a smaller eval set is needed for a full PASS. The Gemini key was also rate-limited on the same run.
 - **Evidence:** `runs/pa4/{pr-subset-groq-3,pr-team-subset-8}/eval-report.json`, `src/PlannerAgent/app/{cli/main.py,cli/model.py,cli/tools.py,agent/SchedulingGraph/groq_provider.py,config.py}`, `src/PlannerAgent/tests/{test_cli.py,test_groq_provider.py,test_attack_rules.py}`.
 - **Suggested commit:** `fix(pa4): repair malformed stops, fit plans to caps, and size the Groq context`.
+
+## 2026-12-17 - Space the CI eval requests to stay under the per-minute limit
+
+- **Tool / model:** Cursor / Claude Opus 4.6 (Agent mode).
+- **Part of the work:** PA4 criterion 1 (a stable eval gate), after a `pr-dev-subset` run on Groq failed with `d05 [TIME_LIMIT] 117.55 s` and a p90 of 117.55 s.
+- **Branch:** `feature/pa4-eval-gate`.
+- **Task given:** The user pasted the run and asked what the error is; after the explanation they chose option 1 (a longer pause between requests).
+- **Sources read:** `.github/workflows/ci.yml`, `scripts/run-eval.sh`, `runs/pa4/pr-dev-subset` (the pasted run).
+- **How we found the problem:** The plan itself was valid (0 rule violations); the recorded `seconds` is the real wall-clock time, and it included the adapter's backoff after Groq 429s (25 s, then 50 s). On an 8,000 tokens-per-minute account, one request plus its answer is close to the whole minute, so a 10 s pause still collides with the next request.
+- **What the assistant produced:** `.github/workflows/ci.yml`: the request delay for all four eval commands changed from 10 to 60 seconds, with a comment explaining the arithmetic. `scripts/run-eval.sh` already accepts the delay as its fourth argument, so no script change was needed.
+- **Changed through human review:** The user chose this option over lowering the context further or upgrading the Groq tier.
+- **Rejected through human review:** Changing the recorded `seconds` to hide the waiting time was not done: the number must stay the real duration.
+- **Validation:** `ci.yml` parses as YAML. The effect on TIME_LIMIT is only measurable on the next CI run.
+- **Limitations:** A repair round makes a second call inside the same minute, so a 429 can still happen; the adapter retries it with backoff, and a day-level Groq quota would still fail whatever the delay.
+- **Evidence:** `.github/workflows/ci.yml`.
+- **Suggested commit:** `ci(pa4): space the eval requests to stay under the per-minute limit`.
