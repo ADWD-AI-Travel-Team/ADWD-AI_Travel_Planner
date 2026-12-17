@@ -282,14 +282,24 @@ async def plan_one_with_model(
 
 
 def _per_person_cost(data: TravelData, request: Request, stops: list[Stop]) -> dict[str, int]:
+    """The stated cost, counted exactly as the eval counts it.
+
+    Quantity multiplies the unit price, and an allocation with no ``for``
+    counts for every member; otherwise the plan's stated cost would not match
+    the data and the eval would report COST_MISMATCH.
+    """
     totals = {alias: 0 for alias in request.members}
     for stop in stops:
         for allocation in stop.items:
-            item = data.menu.get(str(allocation["item"]))
+            item = data.menu.get(str(allocation.get("item")))
             if item is None:
                 continue
+            quantity = allocation.get("qty", 1)
+            if type(quantity) is not int or quantity < 1:
+                quantity = 1
             for alias in allocation.get("for", request.members):
-                totals[str(alias)] += item.price_vnd
+                if str(alias) in totals:
+                    totals[str(alias)] += item.price_vnd * quantity
     return totals
 
 

@@ -492,3 +492,19 @@ supplied for that entry; it is not evidence of an action that occurred.
 - **Limitations:** Whether the clearer prompt actually makes the model repair within two rounds is only measurable on a live run, which has not been repeated.
 - **Evidence:** `src/PlannerAgent/app/cli/model.py`, `src/PlannerAgent/tests/test_attack_rules.py`.
 - **Suggested commit:** `fix(pa4): make the repair prompt actionable and fix the CI test import`.
+
+## 2026-12-17 - Count quantity in the stated cost and harden the plan conversion
+
+- **Tool / model:** Cursor / Claude Opus 4.6 (Agent mode).
+- **Part of the work:** PA4 criterion 1, after a subset run failed with `d03 [COST_MISMATCH]` and one `TOOL_STRUCTURE` problem.
+- **Branch:** `feature/pa4-eval-gate`.
+- **Task given:** The user pasted the run and asked whether it can be fixed and why a push passes while the PR fails.
+- **Sources read:** `app/cli/{main,model}.py`, `travel-eval/eval.mjs` (`COST_MISMATCH`, `TOOL_ARGS`, `stopProblems`), `tests/test_cli.py`.
+- **How we found the problem:** `_per_person_cost` (the stated cost) ignored `qty`, while the eval multiplies price by quantity; a plan with quantity 2 therefore stated half the real cost and the eval reported COST_MISMATCH. Separately, `to_plan_stops` turned any non-numeric quantity into `int(...)`, which could raise or emit 0, and kept items with an empty item id, so a malformed model answer produced a malformed logged `stops` argument.
+- **What the assistant produced:** `_per_person_cost` now multiplies by `qty` (default 1) and only counts known members. `to_plan_stops` uses a `_quantity` helper (a whole 1..99, else 1) and drops an item whose `itemId` is not a non-empty string, and only sets `for` for a real alias. A new test, `test_stated_cost_multiplies_quantity_like_the_eval`, recomputes the expected cost from the data with quantity.
+- **Changed through human review:** The user asked for a fix.
+- **Rejected through human review:** No eval rule or validator rule was relaxed.
+- **Validation:** `pytest -q` 109 passed, 1 skipped; ruff check and format clean.
+- **Limitations:** The push-versus-PR difference is not a bug: they run different request sets (full 24 off a PR, 8 on a PR), and the model is not deterministic, so a subset can fail where the full set passed. This is only observable on a live rerun.
+- **Evidence:** `src/PlannerAgent/app/cli/main.py`, `src/PlannerAgent/app/cli/model.py`, `src/PlannerAgent/tests/test_cli.py`.
+- **Suggested commit:** `fix(pa4): count quantity in the stated cost and harden the plan conversion`.

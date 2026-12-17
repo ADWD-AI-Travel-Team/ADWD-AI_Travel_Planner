@@ -344,6 +344,26 @@ def test_every_plan_states_costs_for_all_members(tmp_path: Path, budget_kind: st
     assert sorted(plan["perPersonCost"]) == sorted(expected)
 
 
+def test_stated_cost_multiplies_quantity_like_the_eval(tmp_path: Path) -> None:
+    """The stated cost is what the eval recomputes, so qty must multiply."""
+    data = _write_data(tmp_path / "data")
+    request = dict(REQUEST)
+    request["budget"] = {"kind": "individual", "amount": 1_000_000}
+    request["interests"] = {"me": ["history"]}
+    requests = _write_requests(tmp_path, [request])
+    out = tmp_path / "out"
+
+    assert _run(tmp_path, data, requests, out) == 0
+    plan = json.loads((out / "plans.jsonl").read_text(encoding="utf-8").splitlines()[0])
+    loaded = load_data(data)
+    expected = 0
+    for stop in plan["stops"]:
+        for allocation in stop["items"]:
+            item = loaded.menu[allocation["item"]]
+            expected += item.price_vnd * allocation.get("qty", 1)
+    assert plan["perPersonCost"]["me"] == expected
+
+
 # ------------------------------------------------------------- live model
 class _FakeModel:
     """A stand-in for the Gemini adapter: records calls, returns scripted JSON."""

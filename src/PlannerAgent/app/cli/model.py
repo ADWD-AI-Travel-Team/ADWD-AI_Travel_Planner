@@ -289,14 +289,24 @@ def to_plan_stops(output: JsonObject) -> list[Stop]:
                             "item": str(item.get("itemId")),
                             **(
                                 {"for": [str(item.get("travelerAlias"))]}
-                                if item.get("travelerAlias")
+                                if isinstance(item.get("travelerAlias"), str)
+                                and item.get("travelerAlias")
                                 else {}
                             ),
-                            "qty": int(item.get("quantity", 1)),
+                            "qty": _quantity(item.get("quantity")),
                         }
                         for item in items
                         if isinstance(item, dict)
+                        and isinstance(item.get("itemId"), str)
+                        and item.get("itemId")
                     ],
                 )
             )
     return stops
+
+
+def _quantity(value: object) -> int:
+    """A whole quantity in 1..99, as the eval requires; a bad value becomes 1."""
+    if type(value) is int and 1 <= value <= 99:
+        return value
+    return 1
