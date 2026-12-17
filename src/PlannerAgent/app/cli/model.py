@@ -76,11 +76,30 @@ class GeminiCliModel:
             await close()
 
 
-_TRANSIENT_STATUS = re.compile(r"HTTP (5\d\d)|timeout|timed out|unavailable", re.IGNORECASE)
+class GroqCliModel(GeminiCliModel):
+    """The same retry wrapper over the Groq itinerary model."""
+
+    @classmethod
+    def from_settings(cls) -> GroqCliModel:
+        from app.agent.SchedulingGraph.groq_provider import GroqItineraryModel
+        from app.config import get_settings
+
+        return cls(GroqItineraryModel.from_settings(get_settings()))
+
+
+_TRANSIENT_STATUS = re.compile(
+    r"HTTP (?:429|5\d\d)|RESOURCE_EXHAUSTED|rate limit|timeout|timed out|unavailable",
+    re.IGNORECASE,
+)
 
 
 def _is_transient(error: Exception) -> bool:
-    """A provider 5xx, an unreachable service or a timeout is worth retrying."""
+    """A provider 429 or 5xx, an unreachable service or a timeout is worth retrying.
+
+    A 429 is a rate or quota limit: retrying with backoff rides out a
+    per-minute limit, and simply gives up (after the attempts) on a
+    per-day one instead of dropping the request on the first answer.
+    """
     return isinstance(error, TimeoutError) or bool(_TRANSIENT_STATUS.search(str(error)))
 
 

@@ -19,6 +19,7 @@ from app.cli.data_source import DataError, TravelData, load_data, parse_clock
 from app.cli.model import (
     CliItineraryModel,
     GeminiCliModel,
+    GroqCliModel,
     build_model_context,
     to_plan_stops,
 )
@@ -43,9 +44,9 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--out", required=True, help="new output folder for the run")
     parser.add_argument(
         "--model",
-        choices=("deterministic", "gemini"),
+        choices=("deterministic", "gemini", "groq"),
         default="deterministic",
-        help="plan with the deterministic builder (default) or a live Gemini model",
+        help="plan with the deterministic builder (default) or a live Gemini/Groq model",
     )
     parser.add_argument(
         "--request-delay",
@@ -93,12 +94,17 @@ def _check_preflight(args: argparse.Namespace) -> tuple[TravelData, list[Request
         raise PreflightError(
             f"the output folder already exists: {out}; choose a new folder, nothing is deleted"
         )
-    if args.model == "gemini":
+    if args.model in ("gemini", "groq"):
         from app.config import get_settings
 
         settings = get_settings()
-        if settings.gemini_api_key is None or not settings.gemini_api_key.get_secret_value():
-            raise PreflightError("--model gemini needs GEMINI_API_KEY")
+        key = settings.gemini_api_key if args.model == "gemini" else settings.groq_api_key
+        if key is None or not key.get_secret_value():
+            raise PreflightError(
+                "--model gemini needs GEMINI_API_KEY"
+                if args.model == "gemini"
+                else "--model groq needs GROQ_API_KEY"
+            )
     try:
         data = load_data(Path(args.data))
     except DataError as error:
@@ -297,6 +303,8 @@ async def run(args: argparse.Namespace) -> int:
     model: CliItineraryModel | None = None
     if args.model == "gemini":
         model = GeminiCliModel.from_settings()
+    elif args.model == "groq":
+        model = GroqCliModel.from_settings()
 
     out = Path(args.out)
     out.mkdir(parents=True)

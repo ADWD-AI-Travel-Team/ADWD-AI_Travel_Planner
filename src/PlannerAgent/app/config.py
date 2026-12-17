@@ -45,6 +45,10 @@ class Settings(BaseSettings):
     mcp_timeout_seconds: float = Field(default=10.0, gt=0)
     gemini_api_key: SecretStr | None = Field(default=None, repr=False)
     gemini_model_name: str = "gemini-3.5-flash-lite"
+    groq_api_key: SecretStr | None = Field(default=None, repr=False)
+    groq_model_name: str = "openai/gpt-oss-120b"
+    groq_base_url: str = "https://api.groq.com/openai/v1"
+    groq_timeout_seconds: float = Field(default=90.0, gt=0)
     cloudinary_cloud_name: str | None = None
     cloudinary_api_key: SecretStr | None = Field(default=None, repr=False)
     cloudinary_api_secret: SecretStr | None = Field(default=None, repr=False)

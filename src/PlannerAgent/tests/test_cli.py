@@ -576,6 +576,16 @@ def test_retry_gives_up_after_the_attempts() -> None:
     assert inner.calls == 3
 
 
+def test_a_rate_limit_is_retried() -> None:
+    inner = _FlakyInner(failures=1, message="Gemini itinerary request failed (HTTP 429: quota)")
+    model = GeminiCliModel(inner, attempts=3, sleep=_no_sleep)
+
+    output = __import__("asyncio").run(model.plan({}))
+
+    assert inner.calls == 2
+    assert output["days"]
+
+
 def test_a_non_transient_error_is_not_retried() -> None:
     inner = _FlakyInner(
         failures=1, message="Gemini itinerary generation response validation failed"

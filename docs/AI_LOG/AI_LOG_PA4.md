@@ -407,3 +407,72 @@ supplied for that entry; it is not evidence of an action that occurred.
 - **Limitations:** The rule assumes the shared-data reading (ticket 0) because the loaded data has no ticket price; if a data folder ever carried a paid ticket, the rule would need the same ticket-price lookup as the eval. The eval gate itself was not rerun after the change.
 - **Evidence:** `src/PlannerAgent/app/cli/tools.py`, `src/PlannerAgent/tests/test_cli.py`.
 - **Suggested commit:** `fix(pa4): add the NO_ITEM rule to the CLI validator`.
+
+## 2026-12-17 - Retry a rate limit instead of dropping the request
+
+- **Tool / model:** Cursor / Claude Opus 4.6 (Agent mode).
+- **Part of the work:** PA4 criterion 1, after two live runs lost requests to Gemini 429.
+- **Branch:** `feature/pa4-eval-gate`.
+- **Task given:** The user pasted a run with `429 ... exceeded your current quota` for `d05`/`d07` and asked what the error was and how to avoid running the eval many times a day. They then asked to do it.
+- **Sources read:** `app/cli/model.py` (`_is_transient`, `_with_retry`), `app/cli/main.py` (`run`, `ModelInvocationError` handling), `.github/workflows/ci.yml`, `scripts/run-eval.sh`, `docs/PA4.md`.
+- **How we found the problem:** `_is_transient` only matched 5xx, timeouts and "unavailable", so a 429 was raised on the first answer and `run` skipped the request, which the eval then scored as `MISSING_PLAN`. Separately, every push to `main`/`feature/**` and every PR update started a fresh live eval, so a fast sequence of pushes spent quota several times over.
+- **What the assistant produced:** `_TRANSIENT_STATUS` now also matches `HTTP 429`, `RESOURCE_EXHAUSTED` and `rate limit`, so a 429 is retried with the existing exponential backoff (and still gives up after the attempts on a per-day quota instead of dropping the request immediately). `ci.yml` has a `concurrency` group with `cancel-in-progress: true`, so a newer push cancels the older run. A test, `test_a_rate_limit_is_retried`, asserts a 429 is retried once and then succeeds.
+- **Changed through human review:** The user asked to handle the 429; retrying it (not ignoring it) was the chosen direction.
+- **Rejected through human review:** Falling back to the deterministic builder on a model error was not done: the eval would then pass without real-model evidence, which PA4 requires. Removing or relaxing any eval rule was not done either.
+- **Validation:** `pytest -q` 84 passed, 1 skipped; ruff check and format clean. The CI change is only checked by reading the YAML; the 429 retry has not been seen on a live run.
+- **Limitations:** A retry only rides out a per-minute limit; a per-day quota still ends the request after the attempts. The `paths` filter was considered but not added, because it could skip the eval on a change that matters.
+- **Evidence:** `src/PlannerAgent/app/cli/model.py`, `src/PlannerAgent/tests/test_cli.py`, `.github/workflows/ci.yml`.
+- **Suggested commit:** `fix(pa4): retry a rate limit and cancel superseded CI runs`.
+
+## 2026-12-17 - Write the root PA4.md with Where we stop it
+
+- **Tool / model:** Cursor / Claude Opus 4.6 (Agent mode).
+- **Part of the work:** PA4 criterion 4 (human gate) and the deliverables list.
+- **Branch:** `feature/pa4-eval-gate`.
+- **Task given:** The user listed three remaining jobs: fix the 429, write `PA4` with the Where we stop it section, and add the attack tests.
+- **Sources read:** `knowledge/project/pa4-rubric.vi.md`, `docs/PA4.md`, `.github/workflows/ci.yml`, `scripts/run-eval.sh`, `runs/pa4/requests/team.jsonl`, `runs/pa4/pr-dev-subset-2/*`, `app/agent/SchedulingGraph/contracts.py`, `app/cli/{main,model,planner,tools}.py`.
+- **How we found the problem:** The rubric requires `PA4.md` at the repository root with a Where we stop it section that answers the three theme questions with numbers, and the CI run cost and three repeated runs. None of it existed on disk (only the working plan in `docs/PA4.md`).
+- **What the assistant produced:** `PA4.md` at the root: the CI gate and its subset/full split, the measured CI run cost (about 24-27K characters of context per call, worst case about 144 calls per PR run), the recorded repeated run (`pr-dev-subset-2`: p90 11.45 s, 8/8 tool structure, 1 violation) with placeholders for the two other runs, the five fixed rules mapped to their tests and injection cases, Where we stop it (two gates: shortlist and Save, with the accountable party being the backend validator), red-team and model-host placeholders, and a deliverables checklist.
+- **Changed through human review:** The user asked for this document.
+- **Rejected through human review:** Nothing was rejected in this entry.
+- **Validation:** Documentation only; the numbers come from `runs/pa4/pr-dev-subset-2/eval-report.json` and the earlier context measurement in the AI log.
+- **Limitations:** The price per CI run, the two remaining repeated runs, the red/green PR evidence, the red-team report and the model host are marked `TODO(human)` because they need data this session does not have.
+- **Evidence:** `PA4.md`.
+- **Suggested commit:** `docs(pa4): add the PA4 delivery document with Where we stop it`.
+
+## 2026-12-17 - Attack tests for the five fixed rules
+
+- **Tool / model:** Cursor / Claude Opus 4.6 (Agent mode).
+- **Part of the work:** PA4 criterion 3 (the five fixed rules hold under attack).
+- **Branch:** `feature/pa4-eval-gate`.
+- **Task given:** The user asked to add the attack tests, one of the three remaining jobs.
+- **Sources read:** `app/agent/SchedulingGraph/{contracts,gemini_provider}.py`, `app/cli/{main,model,planner,tools}.py`, `tests/test_cli.py`.
+- **How we found the problem:** The rubric asks each rule to have a test that can fail (bad JSON from a fake model, an unknown tool, missing argument, self-computed total, the 13th call, the 3rd repair, over 90 s), and the existing tests only covered some of them.
+- **What the assistant produced:** `tests/test_attack_rules.py` with 16 tests grouped by rule: a hostile interest text cannot raise a cap; tool arguments cannot override the run's caps or owner, and an unknown tool such as `transfer_money` is refused; six malformed model shapes and a non-object answer never reach the validator (no tool call is made); an over-cap plan is a V4 violation; the tool-call limit, the repair limit and the 90-second limit each stop the loop (the last with a fake monotonic clock); the model context has no private field and only the allowed top-level keys; and the Gemini adapter sends exactly the context dict it is given.
+- **Changed through human review:** The user asked for these tests.
+- **Rejected through human review:** No existing test or validator rule was changed to make them pass.
+- **Validation:** `pytest -q` 100 passed, 1 skipped; ruff check and format clean.
+- **Limitations:** These are unit tests with a fake model; the deployment attacks (reading another member's profile, saving an over-cap plan directly, finding a key in the deployed JS) still need a live target run.
+- **Evidence:** `src/PlannerAgent/tests/test_attack_rules.py`, `PA4.md`.
+- **Suggested commit:** `test(pa4): attack the five fixed rules`.
+
+## 2026-12-17 - Add a Groq adapter and cut the eval's CI quota use
+
+- **Tool / model:** Cursor / Claude Opus 4.6 (Agent mode).
+- **Part of the work:** PA4 criterion 1 (a stable eval gate), after repeated Gemini 429.
+- **Branch:** `feature/pa4-eval-gate`.
+- **Task given:** The user uses `openai/gpt-oss-120b` on Groq free and asked whether it is usable; they then asked for the adapter and for the three CI quota problems (two evals per PR, the full set on every feature push, no paths filter) to be handled.
+- **Sources read:** `app/agent/SchedulingGraph/{gemini_provider,contracts}.py`, `app/cli/{main,model}.py`, `app/config.py`, `tests/{test_provider_adapters,test_cli}.py`, `pyproject.toml`, `.github/workflows/ci.yml`, `scripts/run-eval.sh`, `knowledge/project/pa4-rubric.vi.md`.
+- **How we found the problem:** Only the Gemini adapter existed, so a Groq key could not drive the CLI. Separately, the eval job ran on every push and PR update with no path filter, and every feature push ran the full 24-request set even though its pull request already ran the subset.
+- **What the assistant produced:**
+  - `app/agent/SchedulingGraph/groq_provider.py`: `GroqItineraryModel` over Groq's OpenAI-compatible endpoint with httpx, the same `generate_itinerary`, `revise_itinerary` and `select_planning_tool` methods as Gemini, the same hard-constraint instructions, `response_format: json_object`, and the same `ItinerarySchedule` schema check before any validator.
+  - `app/config.py`: `GROQ_API_KEY`, `GROQ_MODEL_NAME` (default `openai/gpt-oss-120b`), `GROQ_BASE_URL`, `GROQ_TIMEOUT_SECONDS`.
+  - `app/cli/model.py`: `GroqCliModel`, the same retry wrapper as Gemini. `app/cli/main.py` and `scripts/run-eval.sh` accept `--model groq`.
+  - `ci.yml`: a `paths`-style guard computed from the diff (the job only runs when `src/PlannerAgent/`, `travel-eval/`, `runs/pa4/data|requests/`, `run-eval.sh` or `ci.yml` changed), the full set only on `main` or a tag, `--request-delay 10`, and an `EVAL_MODEL` repository variable to pick gemini or groq.
+  - `tests/test_groq_provider.py`: 8 tests over a fake httpx client (valid itinerary, schema reject, non-JSON, 429, tool choice, unavailable tool, revision constraints, close).
+- **Changed through human review:** The user asked for the Groq adapter and for the CI problems to be handled.
+- **Rejected through human review:** Nothing was rejected. Dropping the eval entirely was not done: it still gates PRs, just less often.
+- **Validation:** `pytest -q` 108 passed, 1 skipped; ruff check and format clean; `ci.yml` parses as YAML. The Groq adapter has only run against a fake client, never the live API.
+- **Limitations:** Groq free also has TPM/RPD limits, so 429 may still happen; `gpt-oss-120b` quality on the schedule schema is unmeasured; the CI guard is only checked by reading the YAML.
+- **Evidence:** `src/PlannerAgent/app/agent/SchedulingGraph/groq_provider.py`, `src/PlannerAgent/app/cli/model.py`, `src/PlannerAgent/app/cli/main.py`, `src/PlannerAgent/app/config.py`, `src/PlannerAgent/tests/test_groq_provider.py`, `.github/workflows/ci.yml`, `scripts/run-eval.sh`.
+- **Suggested commit:** `feat(pa4): add a Groq adapter and cut the eval's CI quota use`.

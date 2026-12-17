@@ -19,6 +19,12 @@ on:
 permissions:
   contents: read
 
+# A live eval costs model quota, so a newer push cancels the older run
+# instead of leaving two runs to call the model.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   lint:
     name: lint
@@ -133,43 +139,82 @@ jobs:
     env:
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
       GEMINI_MODEL_NAME: ${{ vars.GEMINI_MODEL_NAME || 'gemini-3.5-flash-lite' }}
+      GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+      GROQ_MODEL_NAME: ${{ vars.GROQ_MODEL_NAME || 'openai/gpt-oss-120b' }}
+      EVAL_MODEL: ${{ vars.EVAL_MODEL || 'gemini' }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # A live eval costs model quota, so it only runs when something that can
+      # change its result changed: the agent, the eval, the data or requests,
+      # or the gate script. A docs-only or frontend-only change skips it.
+      - name: Decide whether the eval is relevant
+        id: changes
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          if [[ "$EVENT" == "workflow_dispatch" || "$BASE" == "0000000000000000000000000000000000000000" ]]; then
+            echo "relevant=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          changed=$(git diff --name-only "$BASE" "$HEAD")
+          echo "$changed" | sed 's/^/changed: /'
+          if echo "$changed" | grep -qE '^(src/PlannerAgent/|travel-eval/|runs/pa4/(data|requests)/|scripts/run-eval\.sh|\.github/workflows/ci\.yml)'; then
+            echo "relevant=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "relevant=false" >> "$GITHUB_OUTPUT"
+            echo "no agent, eval, data or request change: skipping the live eval"
+          fi
 
       - uses: actions/setup-node@v4
+        if: steps.changes.outputs.relevant == 'true'
         with:
           node-version: 24
 
       - name: Set up Python
+        if: steps.changes.outputs.relevant == 'true'
         uses: actions/setup-python@v5
         with:
           python-version: '3.12'
 
       - name: Install PlannerAgent dependencies
+        if: steps.changes.outputs.relevant == 'true'
         run: python -m pip install -e ".[dev]"
         working-directory: src/PlannerAgent
 
       - name: Require the model key
+        if: steps.changes.outputs.relevant == 'true'
         run: |
-          if [[ -z "$GEMINI_API_KEY" ]]; then
+          if [[ "$EVAL_MODEL" == "groq" && -z "$GROQ_API_KEY" ]]; then
+            echo "error: the GROQ_API_KEY repository secret is not set" >&2
+            exit 1
+          fi
+          if [[ "$EVAL_MODEL" != "groq" && -z "$GEMINI_API_KEY" ]]; then
             echo "error: the GEMINI_API_KEY repository secret is not set" >&2
             exit 1
           fi
 
+      # A pause between requests keeps a run under a per-minute token limit.
       - name: Eval on a pull request
-        if: github.event_name == 'pull_request'
+        if: steps.changes.outputs.relevant == 'true' && github.event_name == 'pull_request'
         run: |
-          bash scripts/run-eval.sh pr-dev-subset runs/pa4/requests/pr-subset.jsonl gemini
-          bash scripts/run-eval.sh pr-team-subset runs/pa4/requests/pr-team-subset.jsonl gemini
+          bash scripts/run-eval.sh pr-dev-subset runs/pa4/requests/pr-subset.jsonl "$EVAL_MODEL" 10
+          bash scripts/run-eval.sh pr-team-subset runs/pa4/requests/pr-team-subset.jsonl "$EVAL_MODEL" 10
 
-      - name: Full eval off a pull request
-        if: github.event_name != 'pull_request'
+      # The full set runs on main and on a tag, not on every feature push: a
+      # feature branch is already covered by its pull request.
+      - name: Full eval on main or a tag
+        if: steps.changes.outputs.relevant == 'true' && github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/'))
         run: |
-          bash scripts/run-eval.sh dev travel-eval/dev-set/requests.jsonl gemini
-          bash scripts/run-eval.sh team runs/pa4/requests/team.jsonl gemini
+          bash scripts/run-eval.sh dev travel-eval/dev-set/requests.jsonl "$EVAL_MODEL" 10
+          bash scripts/run-eval.sh team runs/pa4/requests/team.jsonl "$EVAL_MODEL" 10
 
       - name: Upload the eval artifacts
-        if: always()
+        if: always() && steps.changes.outputs.relevant == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: eval-${{ github.sha }}

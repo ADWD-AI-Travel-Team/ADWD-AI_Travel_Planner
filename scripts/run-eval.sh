@@ -23,9 +23,9 @@ if [[ ! -f "$requests" ]]; then
   exit 2
 fi
 case "$model" in
-  deterministic | gemini) ;;
+  deterministic | gemini | groq) ;;
   *)
-    echo "error: the model must be deterministic or gemini, got $model" >&2
+    echo "error: the model must be deterministic, gemini or groq, got $model" >&2
     exit 2
     ;;
 esac
