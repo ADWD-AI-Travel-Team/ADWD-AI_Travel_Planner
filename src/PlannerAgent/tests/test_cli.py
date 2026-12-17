@@ -760,3 +760,35 @@ def test_choose_for_every_member_keeps_a_stop_where_all_chose(tmp_path: Path) ->
     choose_for_every_member(data, stops, members=["m1", "m2"])
 
     assert len(stops[0].items) == 1
+
+
+def test_the_backoff_is_capped_so_one_request_stays_inside_the_time_limit() -> None:
+    from app.cli.model import GeminiCliModel, ModelInvocationError
+
+    class _Always429:
+        calls = 0
+
+        async def generate_itinerary(self, model_context):
+            _Always429.calls += 1
+            raise ModelInvocationError("HTTP 429: rate limit")
+
+        async def aclose(self) -> None:
+            pass
+
+    waits: list[float] = []
+
+    async def record(pause: float) -> None:
+        waits.append(pause)
+
+    model = GeminiCliModel(
+        _Always429(),
+        attempts=3,
+        backoff_seconds=25.0,
+        max_backoff_seconds=15.0,
+        sleep=record,
+    )
+    with pytest.raises(ModelInvocationError):
+        __import__("asyncio").run(model.plan({}))
+
+    assert _Always429.calls == 3
+    assert waits == [15.0, 15.0]

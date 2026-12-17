@@ -48,11 +48,13 @@ class GeminiCliModel:
         *,
         attempts: int = 3,
         backoff_seconds: float = 2.0,
+        max_backoff_seconds: float | None = None,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
     ) -> None:
         self._inner = inner
         self._attempts = max(1, attempts)
         self._backoff_seconds = max(0.0, backoff_seconds)
+        self._max_backoff_seconds = max_backoff_seconds
         self._sleep = sleep
 
     @classmethod
@@ -76,6 +78,8 @@ class GeminiCliModel:
                 if attempt == self._attempts or not _is_transient(error):
                     raise
                 pause = self._backoff_seconds * 2 ** (attempt - 1)
+                if self._max_backoff_seconds is not None:
+                    pause = min(pause, self._max_backoff_seconds)
                 await self._sleep(pause)
         raise AssertionError("unreachable")
 
@@ -99,11 +103,13 @@ class GroqCliModel(GeminiCliModel):
         from app.config import get_settings
 
         # Groq's free tier is per minute, so a 429 asks to wait tens of seconds:
-        # a longer backoff rides out the window instead of giving up.
+        # a longer backoff rides out the window instead of giving up, and the
+        # cap keeps one request from spending minutes inside a 90-second limit.
         return cls(
             GroqItineraryModel.from_settings(get_settings()),
             attempts=3,
             backoff_seconds=25.0,
+            max_backoff_seconds=15.0,
         )
 
 

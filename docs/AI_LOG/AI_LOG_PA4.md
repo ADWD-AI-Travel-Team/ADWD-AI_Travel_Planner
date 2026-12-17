@@ -626,3 +626,19 @@ supplied for that entry; it is not evidence of an action that occurred.
 - **Limitations:** The added item costs money, so the budget step may have to drop a stop; a live run has not confirmed this yet.
 - **Evidence:** `src/PlannerAgent/app/cli/tools.py`, `src/PlannerAgent/app/cli/main.py`, `src/PlannerAgent/tests/test_cli.py`.
 - **Suggested commit:** `fix(pa4): give every member an item at a free-entry stop`.
+
+## 2026-12-17 - Cap the retry backoff so a rate-limited request stays inside 90 s
+
+- **Tool / model:** Cursor / Claude Opus 4.6 (Agent mode).
+- **Part of the work:** PA4 criterion 1, after `t05` failed with `TIME_LIMIT 156.2 s`.
+- **Branch:** `feature/pa4-eval-gate`.
+- **Task given:** The user asked why the time limit still failed.
+- **Sources read:** `app/cli/model.py`, `app/config.py`, the eval output for `t05`.
+- **How we found the problem:** The Groq free tier allows 1,000 output tokens per minute; several 429 answers made the retry wrapper wait 25 s then 50 s per call, and `t05` needed three model calls, so 156 s were spent waiting, past the 90-second limit. The waiting time is real time and is counted by the eval.
+- **What the assistant produced:** `app/cli/model.py`: `GeminiCliModel` (the retry wrapper, also used by Groq) takes `max_backoff_seconds`, and the Groq model uses a 15-second cap instead of the uncapped 25/50 s. A test checks that three 429 attempts wait 15 s twice and then raise.
+- **Changed through human review:** The user asked for the fix.
+- **Rejected through human review:** Nothing; no limit in the contract was raised.
+- **Validation:** `pytest -q` 117 passed, 1 skipped; `ruff check .` and `ruff format --check .` clean.
+- **Limitations:** A cap trades a longer wait for a sooner retry; if the provider window is still full the retry fails sooner, and the request may lose a plan. The real fix for the quota is a higher provider tier or a model with a larger output limit.
+- **Evidence:** `src/PlannerAgent/app/cli/model.py`, `src/PlannerAgent/tests/test_cli.py`.
+- **Suggested commit:** `fix(pa4): cap the retry backoff so a request stays inside the time limit`.
