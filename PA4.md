@@ -175,12 +175,3 @@ The agent reaches the model through an adapter (`GeminiItineraryModel` or
 `GroqItineraryModel`), chosen by `EVAL_MODEL`, with the base URL and key from
 the environment. The host used for the held-out run is recorded in
 `marking.env` (attached on Classroom, not committed).
-
-## Deliverables
-
-- [x] CI `eval` job with the live model
-- [x] Team request set (12 cases)
-- [x] Eval gate script
-- [x] Three repeated dev runs on one commit, PR red/green evidence, CI cost
-- [ ] Red-team report (needs the assigned target team)
-- [ ] Tag `pa4`, zip with `.git`, `marking.env` attached beside it
