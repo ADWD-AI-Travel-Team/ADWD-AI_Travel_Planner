@@ -24,7 +24,12 @@ from app.cli.model import (
     to_plan_stops,
 )
 from app.cli.planner import Request, Stop, build_plan, parse_request
-from app.cli.tools import FilePlanningTools, choose_for_every_member, fit_plan_to_budget
+from app.cli.tools import (
+    FilePlanningTools,
+    choose_for_every_member,
+    fill_empty_days,
+    fit_plan_to_budget,
+)
 
 
 class PreflightError(Exception):
@@ -317,7 +322,17 @@ async def plan_one_with_model(
         _warn_unresolved_plan(request.request_id, last_violations)
     fitted = fit_plan_to_budget(
         data,
-        choose_for_every_member(data, stops, members=request.members),
+        fill_empty_days(
+            data,
+            choose_for_every_member(data, stops, members=request.members),
+            dates=request.dates,
+            members=request.members,
+            caps=_validator_caps(request),
+            group_total=request.group_total,
+            as_of=request.as_of,
+            starting_point=request.starting_point,
+            window_start_minutes=_window(request)[0],
+        ),
         members=request.members,
         caps=_validator_caps(request),
         group_total=request.group_total,

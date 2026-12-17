@@ -260,6 +260,56 @@ def choose_for_every_member(
     return stops
 
 
+def fill_empty_days(
+    data: TravelData,
+    stops: list,
+    *,
+    dates: list[str],
+    members: list[str],
+    caps: dict[str, int],
+    group_total: int | None,
+    as_of: str,
+    starting_point: str | None = None,
+    window_start_minutes: int | None = None,
+) -> list:
+    """Move a stop onto a requested day that has none.
+
+    The eval requires at least one stop on every requested date. The model is
+    told this and gets repair rounds, but this deterministic last step makes
+    it true when it can: a stop is moved from the busiest day to the empty
+    day, and the move is kept only if the whole schedule still validates.
+    """
+    for day in dates:
+        if any(stop.date == day for stop in stops):
+            continue
+        by_day: dict[str, int] = {}
+        for stop in stops:
+            by_day[stop.date] = by_day.get(stop.date, 0) + 1
+        donors = sorted(
+            (stop for stop in stops if by_day.get(stop.date, 0) > 1),
+            key=lambda stop: (-by_day[stop.date], stop.start),
+        )
+        for donor in donors:
+            moved = type(donor)(day, donor.place_id, donor.start, donor.end, donor.items)
+            candidate = [moved if stop is donor else stop for stop in stops]
+            violations = validate_schedule(
+                data,
+                [stop.as_json() for stop in candidate],
+                members=members,
+                caps=caps,
+                group_total=group_total,
+                as_of=as_of,
+                starting_point=starting_point,
+                window_start_minutes=window_start_minutes,
+                dates=dates,
+            )
+            codes = {str(violation.get("code")) for violation in violations}
+            if "empty-day" not in codes:
+                stops = candidate
+                break
+    return stops
+
+
 def fit_plan_to_budget(
     data: TravelData,
     stops: list,

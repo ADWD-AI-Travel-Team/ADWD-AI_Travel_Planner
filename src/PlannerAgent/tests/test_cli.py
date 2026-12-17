@@ -792,3 +792,46 @@ def test_the_backoff_is_capped_so_one_request_stays_inside_the_time_limit() -> N
 
     assert _Always429.calls == 3
     assert waits == [15.0, 15.0]
+
+
+def test_fill_empty_days_moves_a_stop_onto_a_requested_day(tmp_path: Path) -> None:
+    from app.cli.planner import Stop
+    from app.cli.tools import fill_empty_days
+
+    data = _load(tmp_path / "data")
+    stops = [
+        Stop("2026-12-14", "p1", 540, 600, []),
+        Stop("2026-12-14", "p2", 660, 720, []),
+    ]
+
+    filled = fill_empty_days(
+        data,
+        stops,
+        dates=["2026-12-14", "2026-12-15"],
+        members=["m1"],
+        caps={"m1": 1_000_000},
+        group_total=None,
+        as_of="2026-12-14",
+    )
+
+    assert sorted(stop.date for stop in filled) == ["2026-12-14", "2026-12-15"]
+
+
+def test_fill_empty_days_keeps_a_stop_when_no_move_validates(tmp_path: Path) -> None:
+    from app.cli.planner import Stop
+    from app.cli.tools import fill_empty_days
+
+    data = _load(tmp_path / "data")
+    stops = [Stop("2026-12-14", "p1", 540, 600, [])]
+
+    filled = fill_empty_days(
+        data,
+        stops,
+        dates=["2026-12-14", "2026-12-15"],
+        members=["m1"],
+        caps={"m1": 1_000_000},
+        group_total=None,
+        as_of="2026-12-14",
+    )
+
+    assert [stop.date for stop in filled] == ["2026-12-14"]

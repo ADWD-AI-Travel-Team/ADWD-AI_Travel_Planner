@@ -674,3 +674,19 @@ supplied for that entry; it is not evidence of an action that occurred.
 - **Limitations:** A long plan may still be cut at 500 tokens; the fallback is to raise it again once the provider tier allows.
 - **Evidence:** `src/PlannerAgent/app/config.py`.
 - **Suggested commit:** `fix(pa4): lower the Groq answer budget to 500`.
+
+## 2026-12-17 - Fill a requested day that the model left empty
+
+- **Tool / model:** Cursor / Claude Opus 4.6 (Agent mode).
+- **Part of the work:** PA4 criterion 1, after `t05` failed with `EMPTY_DAY` on 2026-12-16.
+- **Branch:** `feature/pa4-eval-gate`.
+- **Task given:** The user asked for the proposed empty-day post-check to be implemented.
+- **Sources read:** `app/cli/{main,planner,tools}.py`, the `EMPTY_DAY` rule in `travel-eval/eval.mjs`, `tests/test_cli.py`.
+- **How we found the problem:** The model returned stops only on other dates and the two repair rounds did not fill the missing day (partly because 429 answers made each round slow), so the plan was written with an `empty-day` violation.
+- **What the assistant produced:** `app/cli/tools.py`: `fill_empty_days` moves a stop from the busiest day onto an empty requested day and keeps the move only if `validate_schedule` reports no `empty-day` for the whole schedule. `app/cli/main.py` runs it after `choose_for_every_member` and before `fit_plan_to_budget`. Two tests: a stop is moved when it validates, and the plan is left alone when no move validates.
+- **Changed through human review:** The user asked for it.
+- **Rejected through human review:** Nothing; the eval rules were not changed.
+- **Validation:** `pytest -q` 119 passed, 1 skipped; `ruff check .` and `ruff format --check .` clean.
+- **Limitations:** A move can still leave a different violation (for example TRAVEL_TIME) if the donor's times do not fit the new day; the check only guarantees the empty day is gone when a validating move exists.
+- **Evidence:** `src/PlannerAgent/app/cli/tools.py`, `src/PlannerAgent/app/cli/main.py`, `src/PlannerAgent/tests/test_cli.py`.
+- **Suggested commit:** `fix(pa4): fill a requested day the model left empty`.
