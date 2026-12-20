@@ -1,18 +1,17 @@
 # Contract Feature 7 - `PUT /schedules/{scheduleId}/draft`
 
-> Bản gốc (tiếng Việt) theo mục "English required" của rubric: tài liệu nộp dùng tiếng Anh, bản dịch tiếng Việt ở `knowledge/contract/feature-7/`. Quy ước chung:
-> [`README.vi.md`](README.md).
+> Shared conventions: [`README.md`](README.md).
 
-Trạng thái: hành vi hiện có trong code (`ScheduleDraftsController.Update`,
-`ScheduleDraftStore.UpdateAsync`), được đặc tả lại ở đây.
+Status: existing behavior in the code (`ScheduleDraftsController.Update`,
+`ScheduleDraftStore.UpdateAsync`), written down here as a contract.
 
-Ghi chỉnh sửa của owner thành một revision riêng tư mới (append-only). Đây là
-cơ chế chống ghi đè âm thầm khi hai người cùng sửa (AC7).
+Persist the owner's edits as a new private revision (append-only). This is the
+mechanism that prevents silent overwrites when two people edit at once (AC7).
 
 ## Request
 
-- Authentication + CSRF bắt buộc (`X-CSRF-TOKEN`).
-- Content type: `application/json`; không query; body tối đa 262144 byte.
+- Authentication + CSRF required (`X-CSRF-TOKEN`).
+- Content type: `application/json`; no query; body at most 262144 bytes.
 
 ```json
 {
@@ -21,41 +20,41 @@ cơ chế chống ghi đè âm thầm khi hai người cùng sửa (AC7).
 }
 ```
 
-Giới hạn cấu trúc (từ code): `revision` ≥ 1; 1-7 ngày; mỗi ngày 1-12 stop; mỗi
-stop tối thiểu 1 item. Vi phạm trả `400 invalid-draft-request`.
+Structural limits (from the code): `revision` >= 1; 1-7 days; 1-12 stops per
+day; at least 1 item per stop. A violation returns `400 invalid-draft-request`.
 
-## Xử lý
+## Processing
 
-1. Xác thực session, CSRF, content type và schema.
-2. `revision` gửi lên là **expectedRevision**. Nếu khác `CurrentRevision` của schedule: `409 revision-conflict` (AC7). Hai người cùng sửa từ một revision thì chỉ một cái được áp dụng; cái kia không âm thầm ghi đè.
-3. Nếu revision đã Save: `409 draft-already-saved`.
-4. Nếu schedule chưa có draft có thể review: `409 draft-not-ready`.
-5. Ghi revision mới = `expectedRevision + 1` và trả lại.
+1. Validate the session, CSRF, content type and schema.
+2. The sent `revision` is the **expectedRevision**. If it differs from the schedule's `CurrentRevision`: `409 revision-conflict` (AC7). When two people edit from the same revision, only one write is applied; the other never silently overwrites.
+3. If that revision was already saved: `409 draft-already-saved`.
+4. If the schedule has no reviewable draft: `409 draft-not-ready`.
+5. Write revision `expectedRevision + 1` and return it.
 
 ## Response
 
-- `200 application/json`: draft mới (`scheduleId`, `revision`, `savedRevision`, `days`).
+- `200 application/json`: the new draft (`scheduleId`, `revision`, `savedRevision`, `days`).
 
-## Lỗi
+## Errors
 
-| `code` | Status | Điều kiện |
+| `code` | Status | Condition |
 | --- | --- | --- |
-| `invalid-draft-request` | 400 | JSON/schema sai, có query, sai content type, vượt giới hạn |
-| `unauthenticated` | 401 | Không có session hợp lệ |
-| `security-validation-failed` | 403 | CSRF/origin sai |
-| `draft-not-ready` | 409 | Chưa có draft có thể review |
-| `draft-already-saved` | 409 | Schedule đã Save |
-| `revision-conflict` | 409 | ExpectedRevision lạc hậu |
+| `invalid-draft-request` | 400 | Bad JSON/schema, a query is present, wrong content type, limits exceeded |
+| `unauthenticated` | 401 | No valid session |
+| `security-validation-failed` | 403 | Wrong CSRF/origin |
+| `draft-not-ready` | 409 | No reviewable draft yet |
+| `draft-already-saved` | 409 | The schedule is saved |
+| `revision-conflict` | 409 | The expectedRevision is stale |
 
-## Tiêu chí chấp nhận liên quan
+## Related acceptance criteria
 
-- AC3: dời stop giữ nguyên giờ/item và đúng thứ tự người dùng sửa.
-- AC7: hai update cùng expectedRevision thì chỉ một áp dụng, cái kia 409.
-- AC9: thử lại sau lỗi không tạo thêm lần hoàn thành.
+- AC3: moving a stop keeps its times/items and the user's order.
+- AC7: two updates from the same expectedRevision apply one, the other gets 409.
+- AC9: retrying after an error does not create another completion.
 
-## Case test dự kiến
+## Expected test cases
 
-1. PUT hợp lệ: 200, revision tăng một.
-2. Hai PUT cùng expectedRevision: một 200, một 409 `revision-conflict`.
-3. PUT sau khi đã Save: 409 `draft-already-saved`.
-4. Body có 13 stop trong một ngày: 400.
+1. Valid PUT: 200 and revision increases by one.
+2. Two PUTs with the same expectedRevision: one 200, one 409 `revision-conflict`.
+3. PUT after Save: 409 `draft-already-saved`.
+4. A body with 13 stops in one day: 400.

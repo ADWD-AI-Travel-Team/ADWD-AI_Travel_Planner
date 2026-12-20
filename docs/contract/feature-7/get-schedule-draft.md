@@ -1,18 +1,17 @@
 # Contract Feature 7 - `GET /schedules/{scheduleId}/draft`
 
-> Bản gốc (tiếng Việt) theo mục "English required" của rubric: tài liệu nộp dùng tiếng Anh, bản dịch tiếng Việt ở `knowledge/contract/feature-7/`. Quy ước chung:
-> [`README.vi.md`](README.md).
+> Shared conventions: [`README.md`](README.md).
 
-Trạng thái: hành vi hiện có trong code (`ScheduleDraftsController.Read`,
-`ScheduleDraftStore.ReadAsync`), được đặc tả lại ở đây.
+Status: existing behavior in the code (`ScheduleDraftsController.Read`,
+`ScheduleDraftStore.ReadAsync`), written down here as a contract.
 
-Đọc draft riêng tư của owner. Chỉ chủ draft đọc được; thành viên khác của group
-không thấy nội dung trước khi Save (AC5).
+Read the owner's private draft. Only the owner can read it; other group members
+do not see the content before Save (AC5).
 
 ## Request
 
-- Authentication: bắt buộc; chỉ owner.
-- Không body, không query.
+- Authentication: required; owner only.
+- No body, no query.
 
 ## Response
 
@@ -28,27 +27,27 @@ không thấy nội dung trước khi Save (AC5).
 }
 ```
 
-| Trường | Ý nghĩa |
+| Field | Meaning |
 | --- | --- |
-| `scheduleId` | Lịch trình sở hữu draft |
-| `revision` | Revision hiện tại (dùng làm expectedRevision cho PUT) |
-| `savedRevision` | Revision đã Save gần nhất, 0 nếu chưa |
-| `days` | Nội dung các ngày (schema `SaveDay`) |
-| `removedPinnedPlaceIds` | Các địa điểm bị bỏ khỏi lịch |
+| `scheduleId` | The schedule that owns the draft |
+| `revision` | Current revision (use it as the expectedRevision for PUT) |
+| `savedRevision` | Last saved revision, 0 if none |
+| `days` | The day content (the `SaveDay` schema) |
+| `removedPinnedPlaceIds` | Places removed from the itinerary |
 
-## Lỗi
+## Errors
 
-| `code` | Status | Điều kiện |
+| `code` | Status | Condition |
 | --- | --- | --- |
-| `unauthenticated` | 401 | Không có session hợp lệ |
-| `draft-not-found` | 404 | Draft không tồn tại hoặc không thuộc người gọi (không phân biệt, để không lộ sự tồn tại) |
+| `unauthenticated` | 401 | No valid session |
+| `draft-not-found` | 404 | The draft does not exist or is not the caller's (not distinguished, so existence is not leaked) |
 
-## Tiêu chí chấp nhận liên quan
+## Related acceptance criteria
 
-- AC5: draft chưa đầy đủ vẫn được lưu riêng tư và đọc lại được với đúng nội dung; thành viên khác không đọc được.
+- AC5: an incomplete draft is still stored privately and reads back with the same content; other members cannot read it.
 
-## Case test dự kiến
+## Expected test cases
 
-1. Owner đọc lại đúng nội dung vừa ghi.
-2. Thành viên thứ hai của group nhận 404 và không thấy nội dung.
-3. Revision và savedRevision đúng sau khi Save.
+1. The owner reads back exactly what was written.
+2. A second group member gets 404 and sees no content.
+3. `revision` and `savedRevision` are correct after Save.

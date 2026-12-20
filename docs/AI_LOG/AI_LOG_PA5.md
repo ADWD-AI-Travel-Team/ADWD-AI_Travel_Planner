@@ -1,0 +1,27 @@
+# AI log - PA#5: final build and operations
+
+This file records the assistant's work for PA#5. Entries are appended in order;
+each one names the tool and model, the part of the rubric, the branch, what
+changed and what was rejected. The PA#4 log is in
+[`AI_LOG_PA4.md`](AI_LOG_PA4.md).
+
+---
+
+## 2026-12-20 - F7 spec and endpoint contracts
+
+- **Tool / model:** Cursor / Claude Opus 4.6 (Agent mode).
+- **Part of the work:** PA5 criterion 2 (remaining scope), the F7 contract documents.
+- **Branch:** `feat/7-concurrent-edit` (the branch name predates the finding that F7 is manual planning, not concurrent editing).
+- **Task given:** Translate the F7 spec into Vietnamese, then write one contract per endpoint in the style of features 1 and 4, put them in `docs/`, switch them to English, and log the work.
+- **Sources read:** `docs/Specs/feature-7-manual-planning.md`, `knowledge/contract/feature-1/get-places.vi.md` (structure reference), `src/WebApi/Controllers/ScheduleDraftsController.cs`, `src/WebApi/Controllers/SchedulesController.cs`, `src/Infrastructure/Schedules/ScheduleDraftStore.cs`, `src/Infrastructure/Schedules/ScheduleSave.cs`, `src/Application/Schedules/ScheduleSaveContracts.cs`.
+- **How we checked it:** Every limit and error code in the contracts (262144-byte body, 1-7 days, 1-12 stops, `revision-conflict`, `draft-already-saved`, `already-saved`, `planning-context-changed`, `idempotency-key-reused`, `budget-not-configured`, `invalid-schedule`) was read from the code, not invented.
+- **What the assistant produced:**
+  - `knowledge/Specs/feature-7-manual-planning.vi.md`: Vietnamese translation of the F7 spec, keeping endpoint paths, error codes and field names untranslated.
+  - `knowledge/contract/feature-7/`: Vietnamese contracts (README plus four endpoint files).
+  - `docs/contract/feature-7/`: the English versions (README, `post-schedules-manual-drafts.md`, `get-schedule-draft.md`, `put-schedule-draft.md`, `post-schedule-save.md`).
+- **Changed through human review:** The first pass had a single combined contract file; the user asked for the per-endpoint layout of the earlier features, so it was split and the combined file was deleted. The user then asked for the docs to be in English.
+- **Rejected through human review:** Keeping the docs in Vietnamese; the single combined file.
+- **Validation:** The three existing endpoints' contracts match the controllers and stores read above. No code was changed, so no tests were run.
+- **Limitations:** `POST /schedules/manual-drafts` is a proposal, not in the code. The manual-drafts body, the 409 UI behavior and the `isPartial` cost label are still open decisions listed in the README.
+- **Evidence:** `docs/contract/feature-7/`, `knowledge/contract/feature-7/`, `knowledge/Specs/feature-7-manual-planning.vi.md`.
+- **Suggested commits:** `docs(contract): add the F7 manual-planning endpoint contracts`, `docs(spec): add the F7 spec in Vietnamese`.

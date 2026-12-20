@@ -1,22 +1,22 @@
 # Contract Feature 7 - `POST /schedules/manual-drafts`
 
-> Bản gốc (tiếng Việt) theo mục "English required" của rubric: tài liệu nộp dùng tiếng Anh, bản dịch tiếng Việt ở `knowledge/contract/feature-7/`. Quy ước chung:
-> [`README.vi.md`](README.md).
+> Shared conventions: [`README.md`](README.md).
 
-Trạng thái: **đề xuất**; route này chưa có trong code. Tài liệu mô tả hành vi F7
-dự kiến để nhóm rà soát trước khi triển khai.
+Status: **proposal**; this route is not in the code. This document describes the
+intended F7 behavior for the team to review before implementation.
 
-Tạo một planning session và draft riêng tư rỗng cho chế độ manual, gắn với active
-group đã chọn. Không gọi model, không tạo agent run hay confirmation giả (AC1).
+Create a planning session and an empty private draft for manual mode, bound to
+the selected active group. It calls no model and creates no agent run or fake
+confirmation (AC1).
 
 ## Request
 
-- Authentication: bắt buộc (cookie session).
-- CSRF: bắt buộc, header `X-CSRF-TOKEN`.
+- Authentication: required (session cookie).
+- CSRF: required, `X-CSRF-TOKEN` header.
 - Content type: `application/json`.
-- Query: không có.
+- Query: none.
 
-Body (đề xuất, cần chốt):
+Body (proposal, to be settled):
 
 ```json
 {
@@ -27,20 +27,20 @@ Body (đề xuất, cần chốt):
 }
 ```
 
-| Trường | Quy tắc |
+| Field | Rule |
 | --- | --- |
-| `groupId` | UUID của active group mà người gọi là thành viên |
-| `dates` | 1-7 ngày, `YYYY-MM-DD`, không trùng |
-| `hours` | Khung giờ mỗi ngày, `HH:mm`, `from` trước `to` |
-| `startingPoint` | Source place ID hỗ trợ, hoặc bỏ trống |
+| `groupId` | UUID of the active group the caller belongs to |
+| `dates` | 1-7 days, `YYYY-MM-DD`, no duplicates |
+| `hours` | Daily window, `HH:mm`, `from` before `to` |
+| `startingPoint` | A supported source place ID, or omitted |
 
-## Xử lý
+## Processing
 
-1. Xác thực session, CSRF, content type và schema.
-2. Kiểm tra owner của session và thành viên của `groupId`.
-3. Đọc tổng group và cap của mọi thành viên hiện tại; nếu tổng chưa đặt hoặc một cap là `null` thì trả `422 budget-not-configured` và **không** tạo session hay draft (AC10).
-4. Tạo planning session origin `manual`, không gắn run.
-5. Tạo draft revision 1 với mảng stop rỗng, gắn context group.
+1. Validate the session, CSRF, content type and schema.
+2. Check the caller owns the session and is a member of `groupId`.
+3. Read the group total and every current member cap; if the total is unset or a cap is `null`, return `422 budget-not-configured` and create **no** session or draft (AC10).
+4. Create a planning session with origin `manual`, bound to no run.
+5. Create draft revision 1 with an empty stop array, bound to the group context.
 
 ## Response
 
@@ -57,23 +57,23 @@ Body (đề xuất, cần chốt):
 }
 ```
 
-## Lỗi
+## Errors
 
-| `code` | Status | Điều kiện |
+| `code` | Status | Condition |
 | --- | --- | --- |
-| `unauthenticated` | 401 | Không có session hợp lệ |
-| `security-validation-failed` | 403 | CSRF/origin sai |
-| `group-not-found` | 404 | Group không tồn tại hoặc người gọi không là thành viên |
-| `budget-not-configured` | 422 | Tổng group hoặc cap thành viên chưa đặt; không tạo draft |
+| `unauthenticated` | 401 | No valid session |
+| `security-validation-failed` | 403 | Wrong CSRF/origin |
+| `group-not-found` | 404 | The group does not exist or the caller is not a member |
+| `budget-not-configured` | 422 | Group total or a member cap is unset; no draft is created |
 
-## Tiêu chí chấp nhận liên quan
+## Related acceptance criteria
 
-- AC1: `creationMode=manual`, `runId=null`, revision 1, không model call, plan gắn group đã chọn, group dùng lại cho plan khác được.
-- AC10: group chưa cấu hình bị từ chối trước khi tạo draft.
+- AC1: `creationMode=manual`, `runId=null`, revision 1, no model call, the plan is bound to the selected group, and the group can be reused for another plan.
+- AC10: an unconfigured group is rejected before a draft is created.
 
-## Case test dự kiến
+## Expected test cases
 
-1. Group đã cấu hình đủ: 201 với body như trên.
-2. Group thiếu tổng hoặc cap: 422 và không có bản ghi session/draft nào.
-3. Người gọi không thuộc group: 404.
-4. Thiếu CSRF: 403.
+1. A fully configured group: 201 with the body above.
+2. A group missing the total or a cap: 422 and no session/draft row.
+3. A caller outside the group: 404.
+4. Missing CSRF: 403.
