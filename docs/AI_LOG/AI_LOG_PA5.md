@@ -25,3 +25,20 @@ changed and what was rejected. The PA#4 log is in
 - **Limitations:** `POST /schedules/manual-drafts` is a proposal, not in the code. The manual-drafts body, the 409 UI behavior and the `isPartial` cost label are still open decisions listed in the README.
 - **Evidence:** `docs/contract/feature-7/`, `knowledge/contract/feature-7/`, `knowledge/Specs/feature-7-manual-planning.vi.md`.
 - **Suggested commits:** `docs(contract): add the F7 manual-planning endpoint contracts`, `docs(spec): add the F7 spec in Vietnamese`.
+
+---
+
+## 2026-12-22 - F7 implementation plan
+
+- **Tool / model:** Cursor / Claude Opus 4.6 (Agent mode).
+- **Part of the work:** PA5 criterion 2 (remaining scope) and the AI log (criterion 6).
+- **Branch:** `feat/7-concurrent-edit`.
+- **Task given:** Write an implementation plan into the implementation folder and log it.
+- **Sources read:** `docs/Specs/feature-7-manual-planning.md`, `docs/contract/feature-7/`, `src/Application/Abstractions/Storage/IScheduleDraftStore.cs`, `src/Infrastructure/Schedules/ScheduleDraftStore.cs`, `src/WebApi/Controllers/SchedulesController.cs`, `knowledge/implementation/feature-4-mcp-tools-implementation-plan.vi.md` (format reference), `AGENTS.md`.
+- **What the assistant produced:** `docs/implementation/feature-7-manual-planning-implementation-plan.md` (English, canonical) and `knowledge/implementation/feature-7-manual-planning-implementation-plan.vi.md` (Vietnamese reading copy). The plan covers scope, current repo state, five decisions to settle, five implementation steps starting with red contract tests, and a definition of done.
+- **Changed through human review:** None in this entry; the user had previously asked for contracts in `docs/` in English, which this plan follows.
+- **Rejected:** Using `CreateAsync(runId, days)` for manual drafts (it requires an AgentRun); changing V1-V5 or the existing tests; running migrations/deploy or committing code without approval; implementing F8/F9 under the name F7.
+- **How we checked it:** The plan's current-state table was derived by reading the draft-store interface, draft store and Save controller. No code was changed, so no build/test command was run.
+- **Limitations:** The schema's support for origin `manual` and `runId=null` is unverified; a migration may be needed but requires separate approval. The manual-draft request body remains a proposal.
+- **Evidence:** `docs/implementation/feature-7-manual-planning-implementation-plan.md`, `knowledge/implementation/feature-7-manual-planning-implementation-plan.vi.md`.
+- **Suggested commit:** `docs(implementation): add the F7 manual-planning implementation plan`.
