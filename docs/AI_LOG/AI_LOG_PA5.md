@@ -42,3 +42,20 @@ changed and what was rejected. The PA#4 log is in
 - **Limitations:** The schema's support for origin `manual` and `runId=null` is unverified; a migration may be needed but requires separate approval. The manual-draft request body remains a proposal.
 - **Evidence:** `docs/implementation/feature-7-manual-planning-implementation-plan.md`, `knowledge/implementation/feature-7-manual-planning-implementation-plan.vi.md`.
 - **Suggested commit:** `docs(implementation): add the F7 manual-planning implementation plan`.
+
+---
+
+## 2026-12-22 - F7 manual planning UI prototype
+
+- **Tool / model:** Cursor / Claude Opus 4.6 (Agent mode).
+- **Part of the work:** PA5 criterion 2 (remaining scope), UI preparation for F7.
+- **Branch:** `feat/7-concurrent-edit`.
+- **Task given:** Convert the supplied `f7_plan_manually_ai_travel_planner.html` design into the React/TypeScript frontend of this project.
+- **Sources read:** `c:/Users/nhant/Downloads/f7_plan_manually_ai_travel_planner.html`, `src/WebFrontend/src/App.tsx`, `src/WebFrontend/src/components/PlacesHeader.tsx`, `src/WebFrontend/src/pages/AIPlanningPage.tsx`, `src/WebFrontend/src/pages/ReviewPlanPage.tsx`, `src/WebFrontend/src/pages/planning.css`, `src/WebFrontend/src/index.css`, `src/WebFrontend/tailwind.config.js`, `docs/contract/feature-7/`.
+- **What the assistant produced:** `src/WebFrontend/src/pages/ManualPlanningPage.tsx` and `manual-planning.css`; a protected `/manual-plan` route and a "Plan manually" navigation item. The page keeps all eleven prototype states from the design and implements local interactions for setup, filters, day tabs, adding/removing/moving stops, catalog-item choice, per-member quantities, banners, Update draft and Save to group.
+- **Changed through human review:** The standalone Tailwind/HTML prototype was turned into a project page using the shared header, project CSS variables, React state and accessible controls instead of DOM string assembly.
+- **Rejected:** Calling draft/save APIs from this UI step; using a separate design system or CDN Tailwind; committing build output (`bin`, `obj`, `node_modules/.tmp`).
+- **How we checked it:** `npm run lint` passed with one pre-existing warning in `PrototypeStateContext.tsx`; `npx tsc -b` passed; `bash scripts/check-types.sh` passed with 0 warnings and 0 errors. The page was not exercised in a browser in this step.
+- **Limitations:** All data are prototype samples. The page does not create a real draft, call a model, use the backend validator or persist anything; API integration remains a later task. F7 is manual planning, while "editing together" belongs to F8/F9.
+- **Evidence:** `src/WebFrontend/src/pages/ManualPlanningPage.tsx`, `src/WebFrontend/src/pages/manual-planning.css`, `src/WebFrontend/src/App.tsx`, `src/WebFrontend/src/components/PlacesHeader.tsx`.
+- **Commit:** `feat(frontend): convert the F7 manual planning UI to React`.
