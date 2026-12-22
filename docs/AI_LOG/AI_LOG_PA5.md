@@ -59,3 +59,21 @@ changed and what was rejected. The PA#4 log is in
 - **Limitations:** All data are prototype samples. The page does not create a real draft, call a model, use the backend validator or persist anything; API integration remains a later task. F7 is manual planning, while "editing together" belongs to F8/F9.
 - **Evidence:** `src/WebFrontend/src/pages/ManualPlanningPage.tsx`, `src/WebFrontend/src/pages/manual-planning.css`, `src/WebFrontend/src/App.tsx`, `src/WebFrontend/src/components/PlacesHeader.tsx`.
 - **Commit:** `feat(frontend): convert the F7 manual planning UI to React`.
+
+---
+
+## 2026-12-22 - F7 contract tests
+
+- **Tool / model:** Cursor / Claude Opus 4.6 (Agent mode).
+- **Part of the work:** PA5 criterion 2 (remaining scope), contract tests, and the AI log (criterion 6).
+- **Branch:** `feat/7-concurrent-edit`.
+- **Task given:** Write contract tests for F7 in the style of the existing HTTP contract suite.
+- **Sources read:** `docs/contract/feature-7/README.md` and its four endpoint contracts, `docs/implementation/feature-7-manual-planning-implementation-plan.md`, `tests/AITravelPlanner.ContractTests/Graph1PostgresFixture.cs`, `ScheduleDraftHttpContractTests.cs`, `ScheduleSaveHttpContractTests.cs`, `src/WebApi/Controllers/GroupApiControllerBase.cs`, `ScheduleDraftsController.cs`, `SchedulesController.cs`, `src/Infrastructure/Schedules/ScheduleDraftStore.cs`, `ScheduleSave.cs`, `src/Infrastructure/Graph1/Graph1GroupLock.cs`, `src/Application/Schedules/ScheduleSaveContracts.cs`, `src/Domain/Entities/*.cs`.
+- **What the assistant produced:** `tests/AITravelPlanner.ContractTests/Feature7ManualPlanningHttpContractTests.cs` with 11 HTTP tests and private seed helpers on `Graph1PostgresFixture`. The suite covers session/CSRF/membership checks and the `budget-not-configured` rule for the proposed `POST /schedules/manual-drafts`; owner-only `GET`; stale revision conflict, structural limit and `draft-already-saved` on `PUT`; and idempotent replay, V1 rejection without publishing, and post-save draft refusal on `POST save`.
+- **Changed through human review:** None in this entry. The tests follow the existing `WebApplicationFactory` plus Testcontainers pattern and the F7 contract documents.
+- **Rejected:** Implementing the missing manual-draft endpoint just to make the new tests green; modifying existing tests or V1-V5; committing `bin`, `obj` and other build output.
+- **How we checked it:** `dotnet build AITravelPlanner.sln --configuration Release --no-restore` passed with 0 warnings and 0 errors; `bash scripts/check-format.sh` passed. Runtime tests could not be executed here because the Docker daemon is unavailable (`npipe:////./pipe/dockerDesktopLinuxEngine`), so `Graph1PostgresFixture` cannot start its PostgreSQL container.
+- **Limitations:** The five manual-draft tests are intentionally red until `POST /schedules/manual-drafts` is implemented, as required by the test-first plan; the other six exercise existing endpoints and were verified only by compilation, not execution. The manual-draft request body remains a proposal. Cases already covered by `ScheduleSaveHttpContractTests.cs` (missing `Idempotency-Key`, stale Save revision, invalid-save-request) are not duplicated.
+- **Evidence:** `tests/AITravelPlanner.ContractTests/Feature7ManualPlanningHttpContractTests.cs`.
+- **Commit for the tests:** `test(contract): add F7 manual planning HTTP contract tests` (`213178f`).
+- **Suggested commit for the AI log:** `docs(ai-log): record the F7 contract tests`.
