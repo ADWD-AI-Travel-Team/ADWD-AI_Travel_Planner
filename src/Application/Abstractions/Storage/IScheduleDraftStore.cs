@@ -15,6 +15,12 @@ public interface IScheduleDraftStore
         IReadOnlyList<SaveDay> days,
         CancellationToken cancellationToken);
 
+    Task<ScheduleDraftWrite> CreateManualAsync(
+        Guid accountId,
+        Guid sessionId,
+        ManualDraftCreateRequest request,
+        CancellationToken cancellationToken);
+
     Task<ScheduleDraftWrite> UpdateAsync(
         Guid accountId,
         Guid sessionId,

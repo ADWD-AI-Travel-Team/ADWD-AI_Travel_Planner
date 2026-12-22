@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using Application.Abstractions.Storage;
 using AITravelPlanner.Application.Schedules;
+using AITravelPlanner.Infrastructure.Graph1;
 using Domain.Entities;
 using Infrastructure.Persistence.Contexts;
 using Microsoft.EntityFrameworkCore;
@@ -100,6 +101,94 @@ public sealed class ScheduleDraftStore(AppDbContext dbContext) : IScheduleDraftS
         await transaction.CommitAsync(cancellationToken);
         return new ScheduleDraftWrite(
             new ScheduleDraftRead(schedule.ScheduleId, 1, null, daysJson, "[]"),
+            201, null, null, 1);
+    }
+
+    public async Task<ScheduleDraftWrite> CreateManualAsync(
+        Guid accountId,
+        Guid sessionId,
+        ManualDraftCreateRequest request,
+        CancellationToken cancellationToken)
+    {
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+        var session = await dbContext.Sessions
+            .FromSqlInterpolated($"SELECT * FROM sessions WHERE id = {sessionId} FOR SHARE")
+            .AsNoTracking().SingleOrDefaultAsync(cancellationToken);
+        if (session is null || session.AccountId != accountId
+            || session.RevokedAt is not null || session.ExpiresAt <= DateTimeOffset.UtcNow)
+            return new ScheduleDraftWrite(null, 401, "unauthenticated",
+                "A valid enabled session is required.", null);
+        var userStatus = await dbContext.Users.AsNoTracking()
+            .Where(item => item.Id == accountId).Select(item => item.Status)
+            .SingleOrDefaultAsync(cancellationToken);
+        if (userStatus != "active")
+            return new ScheduleDraftWrite(null, 401, "unauthenticated",
+                "A valid enabled session is required.", null);
+
+        if (request.StartingPlaceId is { } startingPlaceId
+            && !await dbContext.Places.AsNoTracking().AnyAsync(
+                item => item.DeletedAt == null && item.PublicationState == "published"
+                    && item.SourcePlaceId == startingPlaceId, cancellationToken))
+        {
+            return new ScheduleDraftWrite(null, 400, "invalid-draft-request",
+                "The starting point is not a supported place.", null);
+        }
+
+        if (!await Graph1GroupLock.AcquireAsync(dbContext, request.GroupId, cancellationToken))
+            return new ScheduleDraftWrite(null, 404, "group-not-found", "The group is unavailable.", null);
+        var group = await dbContext.Groups.AsNoTracking()
+            .Include(item => item.Memberships)
+            .SingleOrDefaultAsync(item => item.GroupId == request.GroupId, cancellationToken);
+        var memberships = group?.Memberships.OrderBy(item => item.AccountId).ToArray() ?? [];
+        if (group is null || !memberships.Any(item => item.AccountId == accountId))
+            return new ScheduleDraftWrite(null, 404, "group-not-found", "The group is unavailable.", null);
+        if (group.TotalBudgetVnd is null || memberships.Any(item => item.CapVnd is null))
+            return new ScheduleDraftWrite(null, 422, "budget-not-configured",
+                "The group total and every member cap must be configured before planning.", null);
+
+        var plan = new PlanningSession
+        {
+            PlanningSessionId = Guid.NewGuid(),
+            CreationMode = "manual",
+            OwnerAccountId = accountId,
+            GroupId = group.GroupId,
+            ClientSubmissionId = Guid.NewGuid(),
+            StartingPlaceId = request.StartingPlaceId ?? string.Empty,
+            DailyStart = request.DailyStart,
+            DailyEnd = request.DailyEnd,
+            Dates = JsonSerializer.SerializeToElement(request.Dates),
+            CreationFingerprint = Convert.ToHexStringLower(
+                SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(request)))),
+            TotalBudgetVnd = group.TotalBudgetVnd
+        };
+        for (var index = 0; index < memberships.Length; index++)
+        {
+            plan.Members.Add(new PlanningMember
+            {
+                PlanningSessionId = plan.PlanningSessionId,
+                AccountId = memberships[index].AccountId,
+                TravelerAlias = $"traveler-{index + 1}",
+                CapVnd = memberships[index].CapVnd
+            });
+        }
+
+        const string emptyDays = "[]";
+        var schedule = new Schedule { PlanningSessionId = plan.PlanningSessionId };
+        dbContext.PlanningSessions.Add(plan);
+        dbContext.Schedules.Add(schedule);
+        dbContext.ScheduleRevisions.Add(new ScheduleRevision
+        {
+            ScheduleId = schedule.ScheduleId,
+            Revision = 1,
+            Days = emptyDays,
+            RemovedPinnedPlaceIds = emptyDays,
+            ContentHash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(emptyDays))),
+            EditedByAccountId = accountId
+        });
+        await dbContext.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return new ScheduleDraftWrite(
+            new ScheduleDraftRead(schedule.ScheduleId, 1, null, emptyDays, emptyDays),
             201, null, null, 1);
     }
 

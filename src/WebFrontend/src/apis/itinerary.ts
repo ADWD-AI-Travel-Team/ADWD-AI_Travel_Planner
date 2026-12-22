@@ -90,6 +90,29 @@ export type SaveResult = {
   savedAt: string;
 };
 
+export type ManualDraft = {
+  scheduleId: string;
+  creationMode: "manual";
+  runId: null;
+  revision: number;
+  savedRevision: number | null;
+  days: DraftDay[];
+  removedPinnedPlaceIds: string[];
+};
+
+export type ManualDraftRequest = {
+  groupId: string;
+  dates: string[];
+  hours: { from: string; to: string };
+  startingPoint?: string;
+};
+
+/** Creates an owner-only empty draft for manual planning (F7 POST /schedules/manual-drafts). */
+export async function createManualDraft(request: ManualDraftRequest): Promise<ManualDraft> {
+  const { data } = await apiClient.post<ManualDraft>("/schedules/manual-drafts", request);
+  return data;
+}
+
 /** Binds the run's first private revision from the owner's reviewed days. */
 export async function bindRunDraft(runId: string, days: DraftDay[]): Promise<PrivateDraft> {
   const { data } = await apiClient.post<PrivateDraft>(`/agent/runs/${encodeURIComponent(runId)}/draft`, { days });
