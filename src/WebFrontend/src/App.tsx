@@ -12,6 +12,7 @@ import { GroupsPage } from './pages/GroupsPage'
 import { GroupDetailPage } from './pages/GroupDetailPage'
 import { GroupInvitationPage } from './pages/GroupInvitationPage'
 import { AIPlanningPage } from './pages/AIPlanningPage'
+import { ManualPlanningPage } from './pages/ManualPlanningPage'
 import { ReviewPlanPage } from './pages/ReviewPlanPage'
 import './App.css'
 import './pages/groups.css'
@@ -38,6 +39,7 @@ function App() {
               <Route path="/plan" element={<AIPlanningPage />} />
               <Route path="/plan/:runId" element={<AIPlanningPage />} />
               <Route path="/plan/:runId/review" element={<ReviewPlanPage />} />
+              <Route path="/manual-plan" element={<ManualPlanningPage />} />
             </Route>
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
