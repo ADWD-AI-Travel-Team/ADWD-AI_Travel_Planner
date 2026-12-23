@@ -2,6 +2,15 @@
 
 Status: draft · Owner: team · Feature of: AI Travel Planner
 
+Implementation note (2026-12-23): core opt-in settings (`GET`/`PUT /me/companion-discovery`)
+and limited companion discovery (`GET /me/companions`) are implemented in this branch
+with mutual-block filtering (F10.5), AI match scoring (F10.4), and response-time
+recheck of both parties' opt-in and block state. The separately approved mutual-match
+and F3 travel-group invitation flow is specified in
+[F10.6](./feature-10-6-companion-matches-and-group-invites.md) and never creates
+connections automatically from a discovery read or match score.
+See [the companions & match scores contract](../contract/feature-10/companions-and-match-scores.md).
+
 ## Goal
 
 Make a member discoverable as a potential travel companion only after that member explicitly opts in, and remove them from discovery when they opt out.

@@ -94,9 +94,23 @@ Promotions are immutable after submission. A business wishing to change content 
 
 ## Data
 
-- `business_promotions`: opaque ID, business account ID, title, text, optional place ID, status, submitted and withdrawn timestamps.
-- `promotion_decisions`: promotion ID, admin account ID, decision, optional rejection reason, decision timestamp. At most one decision per immutable submission.
-- The member feed uses the submitted content only when the status is `approved` and the item is not withdrawn.
+Moments and promotions use the same physical `posts` table. `kind` is the
+server-owned discriminator (`moment` or `promotion`) and the common columns are
+`post_id`, `account_id`, `text`, optional `place_id`, `created_at`, and
+`deleted_at`. Promotion-only columns are nullable for moments: `title`,
+`moderation_status`, and `withdrawn_at`. Database check constraints reject
+mixed rows, so a moment cannot carry promotion state and a promotion cannot omit
+its title or moderation status.
+
+`promotion_decisions` stores the immutable decision audit: post ID, admin
+account ID, decision, optional rejection reason, and decision timestamp. Its
+primary key is the post ID, allowing at most one decision per immutable
+submission.
+
+The member feed uses a shared post projection and includes a promotion only
+when its `kind` is `promotion`, `moderation_status` is `approved`, and
+`withdrawn_at` is null. This shared storage does not change the F4 exclusion:
+promotion rows must still be excluded from every agent data path.
 - Business account role and ownership are read-only authorization inputs; this feature does not create business accounts.
 
 ## Errors

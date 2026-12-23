@@ -2,6 +2,19 @@
 
 Status: draft · Owner: team · Feature of: AI Travel Planner
 
+Implementation note (2026-12-23): this branch now implements signed-in
+chronological feed reads (`GET /feed`, including approved non-withdrawn
+promotions and `commentCount`), text moment creation (`POST /me/moments`) with
+an optional published catalog place, and post comments
+(`GET /posts/{postId}/comments`, `POST /posts/{postId}/comments`,
+`DELETE /comments/{commentId}`). Comments are restricted strictly to
+non-deleted `moment` posts and `approved`, non-withdrawn, non-deleted
+`promotion` posts. Likes, author display names on feed items, feed cursor
+pagination, direct post reads, moment deletion, moment/feed rate limits, and
+F10.5 block visibility remain pending.
+See [the initial moment contract](../contract/feature-10/moments-initial-slice.md)
+and [the post comments contract](../contract/feature-10/post-comments.md).
+
 ## Goal
 
 Let signed-in members create text moments and interact with visible moments and approved promotional posts through likes and comments.
@@ -99,19 +112,19 @@ The author may delete their own moment with `DELETE /posts/{postId}`. It returns
 
 #### `GET /posts/{postId}/comments?cursor={cursor}&limit={limit}`
 
-Returns visible comments ordered by `createdAt` ascending and comment ID ascending. Each item contains `commentId`, `authorDisplayName`, `text`, and `createdAt`. Comments hidden by F10.5 block rules are omitted.
+Returns visible comments ordered by `createdAt` ascending and comment ID ascending, only when the parent post is a non-deleted `moment` or an `approved`, non-withdrawn, non-deleted `promotion`. Each item contains `commentId`, `authorDisplayName`, `text`, `createdAt`, and `canDelete`. Comments hidden by F10.5 block rules are omitted once F10.5 is implemented.
 
-Responses: `200`; `400` invalid cursor or limit; `401` no session; `404` post is missing or not visible.
+Responses: `200`; `400` invalid cursor or limit; `401` no session; `404` post is missing, pending, rejected, withdrawn, or deleted.
 
 #### `POST /posts/{postId}/comments`
 
 Request: `{"text":"Thanks for sharing!"}`.
 
-Text is trimmed and must contain 1-1,000 Unicode characters. The post must be a visible moment or approved promotion.
+Text is trimmed and must contain 1-1,000 Unicode characters. The post must be a non-deleted `moment` or an `approved`, non-withdrawn, non-deleted `promotion`. Pending, rejected, withdrawn, deleted, and unknown posts return `404` without revealing their moderation state.
 
-Responses: `201` created; `400` malformed body or unknown properties; `401` no session; `404` post is missing or not visible; `413` body over 16 KiB; `422` invalid text; `429` more than 30 comments per member per minute.
+Responses: `201` created; `400` malformed body or unknown properties; `401` no session; `403` missing/invalid CSRF token or disallowed Origin; `404` post is missing or not visible; `413` body over 16 KiB; `422` invalid text; `429` more than 30 comments per member per minute.
 
-The comment author may delete their own comment using `DELETE /comments/{commentId}`. It returns `204`; `401` without a session; `403` if the caller is not its author; `404` if missing or not visible. Comments cannot be edited.
+The comment author may delete their own comment using `DELETE /comments/{commentId}` (with CSRF and Origin checks). It returns `204`; `401` without a session; `403` if CSRF/Origin fails or the caller is not its author; `404` if missing, already deleted, or the parent post is not visible. Comments cannot be edited.
 
 ### Limits
 
@@ -121,7 +134,7 @@ The comment author may delete their own comment using `DELETE /comments/{comment
 
 ## Data
 
-- `moment_posts`: opaque post ID, author account ID, text, optional place ID, created/deleted timestamps.
+- `posts`: shared opaque post ID, `kind`, author/business account ID, text, optional place ID, created/deleted timestamps. Promotion-only title, moderation status, and withdrawal fields are nullable and guarded by database checks.
 - `post_likes`: post ID, member account ID, created timestamp; unique `(postId, memberId)`.
 - `post_comments`: opaque comment ID, post ID, author account ID, text, created/deleted timestamps.
 - Catalog place data is read-only. F10.1 never changes place records.

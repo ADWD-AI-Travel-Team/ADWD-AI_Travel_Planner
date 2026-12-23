@@ -2,6 +2,13 @@
 
 Status: draft · Owner: team · Feature of: AI Travel Planner
 
+Implementation note (2026-12-23): `ICompanionMatchScorer` and the privacy-safe
+`OpenAiCompanionMatchScorer` are implemented in this branch with a 20-second timeout,
+empty-interest short-circuit to `0`, strict JSON output validation (exact index set,
+integer `0–100`, no unknown properties), and explicit `503` on missing key, timeout,
+or invalid model output. Operational logs omit prompt contents, interests, member IDs,
+and credentials. See [the companions & match scores contract](../contract/feature-10/companions-and-match-scores.md).
+
 ## Goal
 
 Use an AI service to score potential companion-interest fit for opted-in members while keeping personal identity server-side and ensuring a score never creates a connection.

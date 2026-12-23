@@ -3,10 +3,12 @@ import axios from 'axios'
 declare module 'axios' {
   interface AxiosRequestConfig {
     skipCsrf?: boolean
+    _csrfRetried?: boolean
   }
 
   interface InternalAxiosRequestConfig {
     skipCsrf?: boolean
+    _csrfRetried?: boolean
   }
 }
 
@@ -75,5 +77,30 @@ apiClient.interceptors.request.use(async (config) => {
   config.headers.set('X-CSRF-TOKEN', csrfToken ?? (await getCsrfToken()))
   return config
 })
+
+apiClient.interceptors.response.use(
+  (response) => response,
+  async (error: unknown) => {
+    if (!axios.isAxiosError(error) || !error.config) {
+      return Promise.reject(error)
+    }
+
+    const config = error.config
+    const status = error.response?.status
+    const data = error.response?.data as { detail?: string; title?: string } | undefined
+    const message = `${data?.detail ?? ''} ${data?.title ?? ''}`.toLowerCase()
+    const isCsrfError = status === 403 && message.includes('anti-forgery')
+
+    if (!isCsrfError || config._csrfRetried || config.skipCsrf) {
+      return Promise.reject(error)
+    }
+
+    config._csrfRetried = true
+    csrfToken = undefined
+    const freshToken = await getCsrfToken()
+    config.headers.set('X-CSRF-TOKEN', freshToken)
+    return apiClient.request(config)
+  },
+)
 
 export default apiClient

@@ -21,6 +21,9 @@ export function GroupsHeader() {
           <Link className="profile-nav-item" to="/places">Places</Link>
           <Link className="profile-nav-item" to="/profile">Profile</Link>
           <Link className="profile-nav-item" to="/my-places">My places</Link>
+          <Link className="profile-nav-item" to="/feed">Moments</Link>
+          <Link className="profile-nav-item" to="/companions">Companions</Link>
+          <Link className="profile-nav-item" to="/promotions">Promotions</Link>
           <Link className="profile-nav-item profile-nav-item-active" to="/groups" aria-current="page">
             Groups
           </Link>

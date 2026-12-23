@@ -2,6 +2,13 @@
 
 Status: draft · Owner: team · Feature of: AI Travel Planner
 
+Implementation note (2026-12-23): member blocking (`PUT`/`DELETE /me/blocks/{memberId}`,
+`GET /me/blocks`), confidential reporting (`POST /me/reports`, `GET /me/reports/{reportId}`),
+and admin report review (`GET /admin/reports`, `PUT /admin/reports/{reportId}/resolution`)
+are implemented in this branch with mutual-block enforcement across feed moments,
+post comments, companion discovery (F10.3/F10.4), and companion matches/group invites (F10.6).
+See [the blocking and reporting contract](../contract/feature-10/blocking-and-reporting.md).
+
 ## Goal
 
 Give members separate controls to immediately limit another member's visibility through blocking and to submit a confidential report for administrator review.
