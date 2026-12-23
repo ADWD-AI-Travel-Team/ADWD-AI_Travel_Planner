@@ -77,3 +77,24 @@ changed and what was rejected. The PA#4 log is in
 - **Evidence:** `tests/AITravelPlanner.ContractTests/Feature7ManualPlanningHttpContractTests.cs`.
 - **Commit for the tests:** `test(contract): add F7 manual planning HTTP contract tests` (`213178f`).
 - **Suggested commit for the AI log:** `docs(ai-log): record the F7 contract tests`.
+
+---
+
+## 2026-12-23 - F7 entry flow written into the docs
+
+- **Tool / model:** Cursor / Claude Opus 4.6 (Agent mode).
+- **Part of the work:** PA5 criterion 2 (remaining scope) and the AI log (criterion 6).
+- **Branch:** `feat/7-concurrent-edit`.
+- **Task given:** The user described the intended flow for a member who wants to create a plan: on "Plan a trip" pick Manual or Agent, then pick a group; in Manual, first see the group's saved plans or the member's own old drafts (or create new); then choose the number of days, add places from the catalog and edit dates, times, items and member quantities. They asked to update the related docs to match this flow.
+- **Sources read:** `docs/Specs/feature-7-manual-planning.md`, `docs/contract/feature-7/README.md` and the four endpoint contracts, `knowledge/implementation/feature-7-manual-planning-implementation-plan.vi.md`, `src/WebFrontend/src/App.tsx`, `ManualPlanningPage.tsx`, `AIPlanningPage.tsx`, `ReviewPlanPage.tsx`, `apis/itinerary.ts`, `apis/groups.ts`, `src/WebApi/Controllers/ManualScheduleDraftsController.cs`, `src/Application/Abstractions/Storage/IScheduleDraftStore.cs`, `src/Infrastructure/Schedules/ScheduleDraftStore.cs`.
+- **What the assistant produced:**
+  - `docs/Specs/feature-7-manual-planning.md`: the Flow section now states the mode-then-group order, the saved-plan/draft list before creating, choosing days before adding places, and reading members and caps from the group; the Contract section points at the real contract folder and lists `GET /planner (list)` as planned; three "Selected" decisions were added.
+  - `docs/contract/feature-7/README.md`: a paragraph describing the entry flow, and the manual-drafts line no longer says the route is not in the code.
+  - `docs/contract/feature-7/post-schedules-manual-drafts.md`: status changed to implemented, the day-before-place rule and the group-sourced members are described, entry-flow acceptance added.
+  - `knowledge/implementation/feature-7-manual-planning-implementation-plan.vi.md`: an agreed user-flow section, decisions split into settled and open, and a rewritten frontend step (entry screen, real group/member data, mandatory setup before the place picker).
+- **Changed through human review:** The user supplied the flow; the docs were written to it. The member-list question was answered as "read members from the group, do not add/remove them in the planner" instead of removing the section entirely.
+- **Rejected:** Removing the member list because "everyone has a cap and goes anyway"; the planner cannot verify caps or show the lowest cap without it. Also not changed: V1-V5, the existing endpoint behavior and the existing tests.
+- **How we checked it:** Each statement was checked against the code read above (routes in `App.tsx`, `createManualDraft` in `apis/itinerary.ts`, `getGroup` returning `members`/`capVnd`, the controller calling `CreateManualAsync`). Docs only, so no build or test command was run.
+- **Limitations:** `ManualPlanningPage.tsx` is still a prototype with sample data and does not call the backend. The entry screen and the list of saved plans/drafts do not exist yet, and whether the number of days can be changed after the draft is created is unverified.
+- **Evidence:** the four files listed under "What the assistant produced".
+- **Suggested commit:** `docs(f7): record the entry flow in the F7 spec, contracts and implementation plan`.

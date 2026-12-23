@@ -3,11 +3,18 @@
 > Source spec: [`docs/Specs/feature-7-manual-planning.md`](../../../docs/Specs/feature-7-manual-planning.md).
 > Vietnamese translation of this contract: `knowledge/contract/feature-7/`.
 
-Status: proposal for the team to review; this does not claim that everything here is implemented.
+Status: proposal for the team to review; the endpoints below are implemented
+except where a file says otherwise.
+
+Entry flow: on **Plan a trip** the member picks Agent or Manual, then the group.
+In Manual, the page lists the group's saved plans and the member's own private
+drafts first, so an existing draft can be opened instead of creating a new one.
+Starting a new plan means choosing the dates (1-7 days) and daily window before
+adding places; members and caps come from the selected group.
 
 This contract set has one file per endpoint:
 
-- [`POST /schedules/manual-drafts`](post-schedules-manual-drafts.md) - create a planning session and an empty private draft for manual mode (proposal; not in the code yet).
+- [`POST /schedules/manual-drafts`](post-schedules-manual-drafts.md) - create a planning session and an empty private draft for manual mode.
 - [`GET /schedules/{scheduleId}/draft`](get-schedule-draft.md) - read the owner's private draft.
 - [`PUT /schedules/{scheduleId}/draft`](put-schedule-draft.md) - persist edits as a new private revision.
 - [`POST /schedules/{scheduleId}/save`](post-schedule-save.md) - validate and publish the schedule to its group.

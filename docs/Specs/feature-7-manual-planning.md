@@ -16,27 +16,28 @@ Model suggestions/automatic routes/repairs, invented IDs/prices, editing caps in
 
 Happy path:
 
-1. The member joins or creates a group, configures its total and every current member's cap, selects a suitable active group, and selects Manual with dates, daily window and starting place. A solo trip uses a group containing only its creator.
-2. The backend creates a private context-bound draft with empty stop arrays and binds the selected group to this plan.
-3. The member finds eligible F1 places and adds them to trip dates.
-4. The member sets visit times and selects item quantities for specific members.
-5. The member moves stops without automatic time changes and privately updates the draft.
-6. The member reviews and Saves through F6; valid content commits and is visible to the members of its bound group.
+1. The member opens **Plan a trip** and first picks a mode: **Agent** or **Manual**. Both modes then use the same group picker.
+2. The member selects an active group they belong to. The group must have its total and every current member's cap configured. The member list, caps and group total are read from the group, not entered again in the planner: every member of the group takes part in the plan.
+3. In **Manual** mode the member first sees what already exists: plans already saved to the group and the member's own private drafts. They can open one of those, or start a new plan.
+4. Starting a new plan, the member chooses the trip dates (1-7 days), the daily window and the starting place. A solo trip uses a one-member group.
+5. The backend creates a private context-bound draft with empty stop arrays and binds the selected group to this plan.
+6. Only after the dates exist does the member add eligible F1 places to those days, set visit times and select item quantities for specific members.
+7. The member moves stops without automatic time changes and privately updates the draft.
+8. The member reviews and Saves through F6; valid content commits and is visible to the members of its bound group.
 
 A group may be reused for multiple agent or manual plans. Each plan receives a distinct planning session and draft bound to the selected group.
 
 ## Contract
 
-Detailed contracts are deferred until database and feature review is complete.
-The former draft contract files were removed during documentation cleanup; this
-does not waive existing feature behavior or modify the approved PA2 contract.
+Detailed contracts are in [`docs/contract/feature-7/`](../contract/feature-7/README.md).
 
-Planned operations to specify later:
+Operations:
 
 - POST /schedules/manual-drafts
 - GET /schedules/{scheduleId}/draft
 - PUT /schedules/{scheduleId}/draft
 - POST /schedules/{scheduleId}/save
+- GET /planner (list) - planned for the entry screen that shows saved plans and the member's own drafts before creating a new plan; not in the contract yet.
 
 ## Data
 
@@ -131,7 +132,10 @@ Do not assert compatibility with the current database without checking it. Do no
 
 | State | Decision or unresolved item |
 | --- | --- |
-| Selected | Group-only mode, group reuse across plans (including solo plans), move without rescheduling, explicit per-member allocations, incomplete private persistence. |
+| Selected | Mode is chosen first on Plan a trip (Agent or Manual), then the group; group-only mode, group reuse across plans (including solo plans), move without rescheduling, explicit per-member allocations, incomplete private persistence. |
+| Selected | Existing work is offered before creating: saved plans of the group and the member's own private drafts are listed with date, day count and revision, and one can be opened instead of starting new. |
+| Selected | Days are chosen before places: the place picker is disabled until the trip dates exist, and every added place goes into one of those days. |
+| Selected | Members are read from the group (names, caps, lowest cap); the planner does not add or remove members, because every group member takes part. A missing cap blocks starting (AC10). |
 | Integration review | Group-bound private schema and F6 origin/content/window/order guards; manual exemption applies to agent confirmation only. |
 | Open | Owner draft discovery after a lost creation response; departure-leg validation is not yet defined by F6. |
 | Wire proposals | isPartial cost label, exact blocker schema and final context-validation error mappings remain review items. |

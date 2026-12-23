@@ -2,12 +2,18 @@
 
 > Shared conventions: [`README.md`](README.md).
 
-Status: **proposal**; this route is not in the code. This document describes the
-intended F7 behavior for the team to review before implementation.
+Status: implemented (`ManualScheduleDraftsController.Create`,
+`ScheduleDraftStore.CreateManualAsync`). The request fields below are still a
+proposal where the code and this document may differ.
 
 Create a planning session and an empty private draft for manual mode, bound to
 the selected active group. It calls no model and creates no agent run or fake
 confirmation (AC1).
+
+The member reaches this endpoint only after choosing the trip dates in the UI;
+places are added afterwards to those days. Members and caps are not part of the
+request: they come from the selected group, and a group with an unset total or a
+member without a cap is refused before any draft is created (AC10).
 
 ## Request
 
@@ -70,6 +76,7 @@ Body (proposal, to be settled):
 
 - AC1: `creationMode=manual`, `runId=null`, revision 1, no model call, the plan is bound to the selected group, and the group can be reused for another plan.
 - AC10: an unconfigured group is rejected before a draft is created.
+- Entry flow: the dates are chosen before any place is added, and the members shown in the editor come from the selected group.
 
 ## Expected test cases
 
