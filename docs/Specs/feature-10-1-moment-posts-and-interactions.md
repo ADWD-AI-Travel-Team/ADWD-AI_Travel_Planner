@@ -2,6 +2,14 @@
 
 Status: draft · Owner: team · Feature of: AI Travel Planner
 
+Implementation note (2026-12-23): the initial slice currently delivered in this
+branch is limited to signed-in chronological moment feed reads and text moment
+creation with an optional published catalog place. The feed returns at most 50
+items and does not yet include author display names, likes, comment counts, or
+promotion posts. Cursor pagination, direct post reads, deletion, likes,
+comments, rate limits, and F10.2/F10.5 visibility integration remain pending.
+See [the initial endpoint contract](../contract/feature-10/moments-initial-slice.md).
+
 ## Goal
 
 Let signed-in members create text moments and interact with visible moments and approved promotional posts through likes and comments.
@@ -121,7 +129,7 @@ The comment author may delete their own comment using `DELETE /comments/{comment
 
 ## Data
 
-- `moment_posts`: opaque post ID, author account ID, text, optional place ID, created/deleted timestamps.
+- `posts`: shared opaque post ID, `kind`, author/business account ID, text, optional place ID, created/deleted timestamps. Promotion-only title, moderation status, and withdrawal fields are nullable and guarded by database checks.
 - `post_likes`: post ID, member account ID, created timestamp; unique `(postId, memberId)`.
 - `post_comments`: opaque comment ID, post ID, author account ID, text, created/deleted timestamps.
 - Catalog place data is read-only. F10.1 never changes place records.

@@ -41,6 +41,8 @@ public class AppDbContext : IdentityDbContext<User, IdentityRole<Guid>, Guid>
     public DbSet<Schedule> Schedules { get; set; } = null!;
     public DbSet<ScheduleRevision> ScheduleRevisions { get; set; } = null!;
     public DbSet<ScheduleMutation> ScheduleMutations { get; set; } = null!;
+    public DbSet<Post> Posts { get; set; } = null!;
+    public DbSet<PromotionDecision> PromotionDecisions { get; set; } = null!;
 
     protected override void OnModelCreating(ModelBuilder builder)
     {

@@ -1,0 +1,204 @@
+# AI-LOG - PA5
+
+Append-only activity log for PA5. Entries record assistant output, observed
+validation and human direction. `TODO(human)` means human feedback has not been
+supplied for that entry; it is not evidence of an action that occurred.
+
+## 2026-12-23 - Share storage for moments and business promotions
+
+- **Tool / model:** Codex agent; model identity varied during the conversation.
+- **Part of the work:** PA5 F10.1 posts and F10.2 business promotion approval.
+- **Task given:** The user asked whether promotional posts and moment posts
+  could share a database schema with a few differences, then approved the
+  proposal and requested specification/contract updates, implementation, and
+  tests for posts.
+- **Sources read:** F10.1/F10.2 feature specs, existing moment endpoint contract,
+  moment entity/configuration/service/controller, Identity user and authentication
+  code, database context, migrations, and existing persistence-model tests.
+- **How we found the problem:** The initial moment slice used `moment_posts`,
+  while the draft promotion spec described a separate `business_promotions`
+  table. The referenced F10.2 line 63 described admin queue pagination rather
+  than storage.
+- **What the assistant produced:**
+  - Shared `Post` entity and `posts` mapping, distinguished by `kind`, with
+    nullable title/moderation/withdrawal fields and kind-dependent checks.
+    `account_id` remains the common author/business account reference.
+  - Separate `PromotionDecision` entity and audit table keyed by post ID.
+  - Promotion DTOs, service, dependency registration, and business/admin
+    submission, private read, queue, decision, and withdrawal endpoints.
+  - Updated moment creation/feed to use shared storage and filter promotions
+    by approval/withdrawal state.
+  - Generated `AddSharedPostsAndPromotions`, then edited its initially destructive
+    drop/recreate approach to rename the existing moment table and add columns.
+  - Updated F10.1/F10.2 data descriptions and moment contract; added
+    [promotion contract](../contract/feature-10/business-promotions-approval.md),
+    HTTP examples, and two persistence-model tests.
+- **Changed through human review:** The user accepted a shared post schema and
+  explicitly requested implementation and tests.
+- **Rejected through human review:** None explicitly recorded.
+- **Validation:** `dotnet build --no-restore` passed with zero warnings/errors.
+  Both focused `PostPersistenceModelTests` passed. `git diff --check` passed.
+  The broader contract test attempt encountered Docker named-pipe access denial
+  and Windows Event Log access failures; no successful full-suite result was
+  recorded.
+- **Limitations:** Only model-mapping tests were added, not HTTP behavior or
+  PostgreSQL approval/withdrawal race tests. Queue cursor pagination is not
+  implemented. Concurrent decision/submission limits, migration round-trip
+  behavior, and agent exclusion were not demonstrated by these two tests.
+  No migration was applied to a database. Existing unrelated/uncommitted work
+  was retained. This entry records implementation output, not full F10 acceptance.
+- **Evidence:** [Post.cs](../../src/Domain/Entities/Post.cs),
+  [Promotions.cs](../../src/Infrastructure/Social/Promotions.cs),
+  [PromotionsController.cs](../../src/WebApi/Controllers/PromotionsController.cs),
+  [post tests](../../tests/AITravelPlanner.ContractTests/PostPersistenceModelTests.cs),
+  [shared migration](../../src/Infrastructure/Persistence/Migrations/20261223134945_AddSharedPostsAndPromotions.cs).
+
+## 2026-12-23 - Create a separate promotion moderation frontend
+
+- **Tool / model:** Codex agent.
+- **Part of the work:** PA5 administrator promotion review UI.
+- **Task given:** Create an `AdminFrontend` website for administrators to approve
+  promotions.
+- **Sources read:** Existing frontend dependency versions and Vite configuration,
+  authentication controller, and promotion endpoints from the preceding work.
+- **What the assistant produced:** A separate React + TypeScript application
+  with administrator sign-in, pending/approved/rejected filters, submission
+  preview, approval, rejection requiring a reason, refresh/sign-out, loading/error
+  states, responsive CSS, and a development API proxy. Added setup documentation.
+- **Changed through human review:** The user requested the separate frontend.
+- **Rejected through human review:** None explicitly recorded.
+- **Validation:** `git diff --check` passed. Initial npm invocation failed because
+  PowerShell blocked `npm.ps1`; retrying with `npm.cmd` in offline mode failed
+  because required packages were not cached.
+- **Limitations:** No successful dependency installation, frontend build, UI test,
+  or browser verification was recorded. Backend Origin configuration must match
+  the serving origin; simultaneous member/admin-origin operation was not verified.
+  The UI displays up to 50 queue items, not cursor pagination. No administrator
+  account or role was provisioned.
+- **Evidence:** [AdminFrontend](../../src/AdminFrontend/),
+  [setup instructions](../../src/AdminFrontend/README.md).
+
+## 2026-12-23 - Clarify member/business post UI and role support
+
+- **Tool / model:** Codex agent.
+- **Part of the work:** PA5 implementation status clarification.
+- **Task given:** The user asked whether the member frontend supports viewing
+  and creating posts for businesses and normal users, then twice clarified
+  whether the system already recognizes a business role.
+- **Sources read:** `FeedPage.tsx`, `moments.ts`, frontend route/navigation
+  references, and the previously inspected Identity/promotion implementation.
+- **What the assistant produced:** Explained that `/feed` supports moment
+  creation and feed viewing, but business promotion submission/status/withdrawal
+  controls and promotional titles/labels are missing from the member UI.
+  Confirmed that backend Identity checks recognize the `business` role, while
+  role creation/assignment in the running database has not been verified and
+  normal registration does not grant that role.
+- **Changed through human review:** The repeated role question clarified that
+  recognizing the role must be distinguished from automatic provisioning.
+- **Rejected through human review:** None explicitly recorded.
+- **Validation:** Read-only source inspection; no UI or role provisioning changes.
+- **Limitations:** The running database was not queried. No business-role account
+  was created or assigned. The persistence tests do not verify posting/UI behavior.
+- **Evidence:** [FeedPage.tsx](../../src/WebFrontend/src/pages/FeedPage.tsx),
+  [moments API client](../../src/WebFrontend/src/apis/moments.ts),
+  [promotion controller](../../src/WebApi/Controllers/PromotionsController.cs).
+
+## 2026-12-23 - Record PA5 requests and outcomes
+
+- **Tool / model:** Codex agent / GPT-6.1.
+- **Part of the work:** PA5 AI assistance traceability.
+- **Task given:** Log this conversation's requests in `AI_LOG_PA5.md`, using
+  `AI_LOG_PA4.md` as the format sample.
+- **Sources read:** PA4 log introduction/sample entries and this conversation.
+- **What the assistant produced:** This log, separating requested work,
+  implementation output, user direction, observed validation, and unfinished work.
+- **Changed through human review:** User explicitly selected the PA5 destination
+  and PA4 format reference.
+- **Rejected through human review:** None explicitly recorded.
+- **Validation:** Documentation whitespace check; no application changes in this
+  logging step.
+- **Limitations:** TODO(human): review the recorded outcomes. No commits, pushes,
+  deployments, migrations, or role assignments were performed by this logging step.
+
+
+## 2026-12-23 - Redesign Travel moments feed and add Moments nav link
+
+- **Tool / model:** Antigravity coding agent (Gemini Helium).
+- **Part of the work:** PA5 F10.1 member feed UI and navigation consistency.
+- **Task given:**
+  1. Replace the minimal `/feed` header with the shared app header bar, replace the raw Place ID input with a place selector, and redesign the page (attaching a screenshot showing `"An unexpected error occurred."`).
+  2. Add the missing **Moments** navigation link when viewing **My places**.
+- **Sources read:** `FeedPage.tsx`, `moments.ts`, `places.ts`, `PlacesHeader.tsx`, `GroupsHeader.tsx`, `MyPlacesPage.tsx`, `ProfilePage.tsx`, `places.css`, `groups.css`, `App.css`, `index.css`, `index.html`, `PlacesQueryParser.cs`, `EfPlaceCatalog.cs`, `MomentsController.cs`, `MomentPosts.cs`, `MomentContracts.cs`, and `docs/contract/feature-10/moments-initial-slice.md`.
+- **What the assistant produced:**
+  - Updated [FeedPage.tsx](../../src/WebFrontend/src/pages/FeedPage.tsx), added [feed.css](../../src/WebFrontend/src/pages/feed.css), and updated [moments.ts](../../src/WebFrontend/src/apis/moments.ts) to use `<PlacesHeader />`, add a navy hero summary banner, searchable place picker (paginated `GET /places` with `pageSize=50`), **Quick tag a place** sidebar, resolved clickable linked place cards, promotional badge/title rendering, character counter, skeletons, empty/error handling, and `getApiErrorMessage` fallback fix.
+  - Imported `places.css` so Material Symbols render on direct `/feed` loads and avoided showing the empty-state card when the feed request fails.
+  - Added the **Moments** (`/feed`) navigation link to [MyPlacesPage.tsx](../../src/WebFrontend/src/pages/MyPlacesPage.tsx) and [ProfilePage.tsx](../../src/WebFrontend/src/pages/ProfilePage.tsx).
+  - Noted that the unapplied `AddMomentPosts` / `AddSharedPostsAndPromotions` migrations likely explained `"An unexpected error occurred."`
+- **Changed through human review:** The user reported the missing **Moments** tab on **My places**, prompting the navigation fix across hardcoded headers.
+- **Rejected through human review:** None explicitly recorded.
+- **Validation:** `npm.cmd run lint` and `npm.cmd run build` in `src/WebFrontend` succeeded with 0 errors (1 pre-existing warning in `PrototypeStateContext.tsx`).
+- **Limitations:** No automated UI tests or browser E2E checks were run. No database migrations were executed by the assistant.
+- **Evidence:** [FeedPage.tsx](../../src/WebFrontend/src/pages/FeedPage.tsx), [feed.css](../../src/WebFrontend/src/pages/feed.css), [MyPlacesPage.tsx](../../src/WebFrontend/src/pages/MyPlacesPage.tsx), [ProfilePage.tsx](../../src/WebFrontend/src/pages/ProfilePage.tsx).
+
+## 2026-12-23 - Diagnose missing `posts` table and explain promotion posts
+
+- **Tool / model:** Antigravity coding agent (Gemini Helium).
+- **Part of the work:** PA5 database migration guidance and F10.2 status review.
+- **Task given:**
+  1. Share backend logs showing `Npgsql.PostgresException (42P01): relation "posts" does not exist` and RabbitMQ connection refusal.
+  2. Ask for the corrected `dotnet ef database update` command when run from `src\WebApi`.
+  3. Ask what promotion posts are and whether they have been developed.
+- **Sources read:** `20261223131430_AddMomentPosts.cs`, `20261223134945_AddSharedPostsAndPromotions.cs`, `docs/contract/feature-10/business-promotions-approval.md`, `PromotionsController.cs`, `Promotions.cs`, `src/AdminFrontend/src/main.tsx`, and `PostPersistenceModelTests.cs`.
+- **What the assistant produced:**
+  - Confirmed the `42P01` failure came from unapplied EF Core migrations and that the RabbitMQ refusal did not block moments.
+  - Noted non-breaking duplicate `IX_moment_posts_*` / `IX_posts_*` indexes and check constraint names across the two migrations.
+  - Provided the `dotnet ef database update` command from both repo root and `src\WebApi`.
+  - Summarized F10.2 promotion lifecycle/endpoints and identified remaining gaps: business submission UI, `Map(post)` returning `placeId: null` on create/decide, and HTTP contract tests.
+- **Changed through human review:** None explicitly recorded.
+- **Rejected through human review:** None explicitly recorded.
+- **Validation:** Read-only inspection; no migrations were run automatically (per `AGENTS.md`).
+- **Limitations:** Did not query or alter the running database.
+- **Evidence:** [20261223134945_AddSharedPostsAndPromotions.cs](../../src/Infrastructure/Persistence/Migrations/20261223134945_AddSharedPostsAndPromotions.cs), [business-promotions-approval.md](../contract/feature-10/business-promotions-approval.md).
+
+## 2026-12-23 - Implement remaining business promotion parts and contract tests
+
+- **Tool / model:** Antigravity coding agent (Gemini Helium).
+- **Part of the work:** PA5 F10.2 backend fixes, business submission UI, and HTTP contract tests.
+- **Task given:** Implement the remaining parts of promotional posts.
+- **Sources read:** `AuthContext.tsx`, `auth-context.ts`, `auth.ts`, `PromotionContracts.cs`, `Promotions.cs`, `PromotionsController.cs`, `MeController.cs`, `MeHttpContractTests.cs`, `docs/Specs/feature-10-2-business-promotions-approval.md`, and `src/AdminFrontend/package.json`.
+- **What the assistant produced:**
+  - Fixed `Map(post)` in [Promotions.cs](../../src/Infrastructure/Social/Promotions.cs) to preserve `placeId` on `CreateAsync` and `DecideAsync`.
+  - Added `ListMineAsync` and `GET /business/promotions?status=&limit=50` plus `Cache-Control: no-store` across promotion endpoints.
+  - Replaced `Forbid()` with explicit `403 Forbidden` Problem Details responses in [PromotionsController.cs](../../src/WebApi/Controllers/PromotionsController.cs) after the new tests exposed `500 Internal Server Error` (no default forbid scheme configured).
+  - Extracted shared `loadAllPlaces()` helper in [places.ts](../../src/WebFrontend/src/apis/places.ts).
+  - Added [promotions.ts](../../src/WebFrontend/src/apis/promotions.ts), [PromotionsPage.tsx](../../src/WebFrontend/src/pages/PromotionsPage.tsx), [promotions.css](../../src/WebFrontend/src/pages/promotions.css), `/promotions` route in [App.tsx](../../src/WebFrontend/src/App.tsx), **Promotions** nav links across headers, and a **For businesses** sidebar card in [FeedPage.tsx](../../src/WebFrontend/src/pages/FeedPage.tsx).
+  - Updated [business-promotions-approval.md](../contract/feature-10/business-promotions-approval.md) and added [PromotionsHttpContractTests.cs](../../tests/AITravelPlanner.ContractTests/PromotionsHttpContractTests.cs).
+- **Changed through human review:** None explicitly recorded.
+- **Rejected through human review:** None explicitly recorded.
+- **Validation:**
+  - Backend: `dotnet build` and `dotnet test -c Release` (`PromotionsHttpContractTests` + `PostPersistenceModelTests`) passed **8 / 8** with 0 warnings/errors (Release config used because the user's running Debug `AITravelPlanner.WebApi` locked Debug DLLs).
+  - Frontend: `npm.cmd run lint` (0 errors, 1 pre-existing warning in `PrototypeStateContext.tsx`) and `npm.cmd run build` succeeded.
+- **Limitations:** Contract tests use in-memory fakes rather than live PostgreSQL. Concurrent submission/decision limits, cursor pagination, and full-solution test run were not verified. User must restart the running `WebApi` to load changes.
+- **Evidence:** [PromotionsController.cs](../../src/WebApi/Controllers/PromotionsController.cs), [Promotions.cs](../../src/Infrastructure/Social/Promotions.cs), [PromotionsPage.tsx](../../src/WebFrontend/src/pages/PromotionsPage.tsx), [PromotionsHttpContractTests.cs](../../tests/AITravelPlanner.ContractTests/PromotionsHttpContractTests.cs).
+
+## 2026-12-23 - Fix admin login flow, `Auth:AdminOrigin`, and redesign AdminFrontend
+
+- **Tool / model:** Antigravity coding agent (Gemini Helium).
+- **Part of the work:** PA5 `AdminFrontend` sign-in flow, Origin configuration, and UI redesign.
+- **Task given:**
+  1. Investigate `Administrator access is required, or your security token has expired.` on `http://localhost:5174/`.
+  2. Fix the admin page so it opens on the login screen first.
+  3. Fix `The request origin is not allowed.` when signing in from `http://localhost:5174/`.
+  4. Make the admin moderation UI more polished and feature-rich (attaching a screenshot of an approved login with a pending submission `Tasting Menu i` linked to `p003`).
+- **Sources read:** `src/AdminFrontend/index.html`, `src/AdminFrontend/src/main.tsx`, `src/AdminFrontend/src/style.css`, `src/AdminFrontend/vite.config.ts`, `src/WebApi/appsettings.json`, `src/WebApi/appsettings.Development.json`, `src/WebApi/Properties/launchSettings.json`, `src/WebApi/Program.cs`, `src/WebApi/Controllers/AuthController.cs`, and `PromotionsController.cs`.
+- **What the assistant produced:**
+  - Removed the initial auto-fetch `useEffect` in [main.tsx](../../src/AdminFrontend/src/main.tsx), surfaced backend Problem Details messages, and added [vite-env.d.ts](../../src/AdminFrontend/src/vite-env.d.ts) for CSS import typing.
+  - Added explicit `Auth:AdminOrigin` (`http://localhost:5174`) in [launchSettings.json](../../src/WebApi/Properties/launchSettings.json), [Program.cs](../../src/WebApi/Program.cs) CORS allowlist, [AuthController.cs](../../src/WebApi/Controllers/AuthController.cs), and admin decisions in [PromotionsController.cs](../../src/WebApi/Controllers/PromotionsController.cs), keeping business endpoints restricted to `Auth:FrontendOrigin`. Added Origin assertions to [PromotionsHttpContractTests.cs](../../tests/AITravelPlanner.ContractTests/PromotionsHttpContractTests.cs).
+  - Redesigned [index.html](../../src/AdminFrontend/index.html), [style.css](../../src/AdminFrontend/src/style.css), and [main.tsx](../../src/AdminFrontend/src/main.tsx) with a split-panel login screen, sidebar queues with live counts and policy card, clickable KPI cards, search/sort/segmented tabs, `/api/places` venue enrichment, dual **Review details** / **Feed preview** inspector, moderator checklist, quick rejection reason templates, copyable promotion ID, inline SVG icons, and `J`/`K` keyboard navigation.
+- **Changed through human review:** User requested login-first behavior, then reported the exact Origin error, then requested a richer UI after signing in.
+- **Rejected through human review:** None explicitly recorded.
+- **Validation:**
+  - Backend: `dotnet build` and `dotnet test -c Release` (`PromotionsHttpContractTests`, `AuthHttpContractTests`, `PostPersistenceModelTests`) passed **18 / 18** with 0 warnings/errors.
+  - AdminFrontend: `npx.cmd oxlint src` passed with 0 warnings/errors; `npm.cmd run build` (`tsc --noEmit && vite build`) succeeded.
+- **Limitations:** Default `npm run lint` in `src/AdminFrontend` also scans `dist/`. Production deployments that serve `AdminFrontend` from a separate origin must configure `Auth:AdminOrigin`. No automated browser/E2E tests were run.
+- **Evidence:** [AdminFrontend/src/main.tsx](../../src/AdminFrontend/src/main.tsx), [AdminFrontend/src/style.css](../../src/AdminFrontend/src/style.css), [launchSettings.json](../../src/WebApi/Properties/launchSettings.json), [AuthController.cs](../../src/WebApi/Controllers/AuthController.cs), [Program.cs](../../src/WebApi/Program.cs).

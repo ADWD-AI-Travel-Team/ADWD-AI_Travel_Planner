@@ -145,11 +145,19 @@ builder.Services.AddAntiforgery(options =>
     options.Cookie.SameSite = AuthCookiePolicy.SameSite;
 });
 
-var frontendOrigin = builder.Configuration["Auth:FrontendOrigin"];
-if (!string.IsNullOrWhiteSpace(frontendOrigin))
+var allowedOrigins = new[]
+{
+    builder.Configuration["Auth:FrontendOrigin"],
+    builder.Configuration["Auth:AdminOrigin"]
+}
+    .Where(origin => !string.IsNullOrWhiteSpace(origin))
+    .Cast<string>()
+    .Distinct(StringComparer.Ordinal)
+    .ToArray();
+if (allowedOrigins.Length > 0)
 {
     builder.Services.AddCors(options => options.AddDefaultPolicy(policy => policy
-        .WithOrigins(frontendOrigin)
+        .WithOrigins(allowedOrigins)
         .AllowAnyHeader()
         .AllowAnyMethod()
         .AllowCredentials()));

@@ -1,0 +1,249 @@
+.promo-title-input {
+  width: 100%;
+  min-height: 46px;
+  padding: 10px 14px;
+  border: 1px solid var(--color-outline-variant);
+  border-radius: 10px;
+  outline: none;
+  background: #fafbfd;
+  color: var(--color-on-surface);
+  font: 500 14px/1.4 var(--font-body);
+  transition: border-color 140ms ease, box-shadow 140ms ease, background-color 140ms ease;
+}
+
+.promo-title-input::placeholder {
+  color: #7b8494;
+}
+
+.promo-title-input:focus {
+  border-color: var(--color-primary);
+  background: var(--color-surface-container-lowest);
+  box-shadow: 0 0 0 3px rgb(0 108 228 / 14%);
+}
+
+.promo-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.promo-filter-chip {
+  min-height: 34px;
+  padding: 0 13px;
+  border: 1px solid var(--color-outline-variant);
+  border-radius: 999px;
+  background: var(--color-surface-container-lowest);
+  color: var(--color-on-surface-variant);
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: capitalize;
+  cursor: pointer;
+  transition: border-color 120ms ease, background-color 120ms ease, color 120ms ease;
+}
+
+.promo-filter-chip:hover {
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+}
+
+.promo-filter-chip.is-active {
+  border-color: var(--color-navy);
+  background: var(--color-navy);
+  color: var(--color-on-navy);
+}
+
+.promo-status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: capitalize;
+}
+
+.promo-status-badge.is-pending {
+  background: var(--color-warning-container);
+  color: var(--color-on-warning-container);
+}
+
+.promo-status-badge.is-approved {
+  background: var(--color-success-container);
+  color: var(--color-on-success-container);
+}
+
+.promo-status-badge.is-rejected {
+  background: var(--color-error-container);
+  color: var(--color-on-error-container);
+}
+
+.promo-status-badge.is-withdrawn {
+  background: var(--color-surface-container);
+  color: var(--color-on-surface-variant);
+}
+
+.promo-card-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--color-surface-container);
+}
+
+.promo-meta-note {
+  color: var(--color-on-surface-variant);
+  font-size: 12px;
+}
+
+.promo-withdraw-btn {
+  display: inline-flex;
+  min-height: 34px;
+  align-items: center;
+  gap: 5px;
+  padding: 0 12px;
+  border: 1px solid #e7b5b2;
+  border-radius: 8px;
+  background: var(--color-surface-container-lowest);
+  color: var(--color-error);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.promo-withdraw-btn:hover:not(:disabled) {
+  background: var(--color-error-container);
+}
+
+.promo-withdraw-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.promo-withdraw-btn .material-symbols-outlined {
+  font-size: 16px;
+}
+
+.promo-confirm-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.promo-confirm-btn {
+  min-height: 34px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--color-error);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.promo-cancel-btn {
+  min-height: 34px;
+  padding: 0 12px;
+  border: 1px solid var(--color-outline-variant);
+  border-radius: 8px;
+  background: var(--color-surface-container-lowest);
+  color: var(--color-on-surface);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.promo-access-card {
+  display: flex;
+  max-width: 620px;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  margin: 40px auto 0;
+  padding: 40px 28px;
+  border: 1px solid var(--color-outline-variant);
+  border-radius: 14px;
+  background: var(--color-surface-container-lowest);
+  text-align: center;
+  box-shadow: 0 4px 16px rgb(16 38 75 / 5%);
+}
+
+.promo-access-card h2 {
+  margin: 4px 0 0;
+  color: var(--color-on-surface);
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.promo-access-card p {
+  max-width: 460px;
+  margin: 0;
+  color: var(--color-on-surface-variant);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.promo-limit-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.promo-limit-list li {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  color: var(--color-on-surface-variant);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.promo-limit-list .material-symbols-outlined {
+  flex: 0 0 auto;
+  margin-top: 1px;
+  color: var(--color-primary);
+  font-size: 17px;
+}
+
+.promo-card-withdrawn {
+  opacity: 0.78;
+}
+
+.promo-status-summary {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.promo-stat-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border: 1px solid var(--color-surface-container);
+  border-radius: 10px;
+  background: #fafbfd;
+}
+
+.promo-stat-tile strong {
+  color: var(--color-on-surface);
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.promo-stat-tile span {
+  color: var(--color-on-surface-variant);
+  font-size: 12px;
+  font-weight: 600;
+}

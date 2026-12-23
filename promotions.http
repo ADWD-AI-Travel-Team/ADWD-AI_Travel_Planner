@@ -1,0 +1,32 @@
+@baseUrl = http://localhost:5000
+
+### Submit a promotion (business session and CSRF cookie/header required)
+POST {{baseUrl}}/business/promotions
+Content-Type: application/json
+X-CSRF-TOKEN: {{csrfToken}}
+
+{
+  "title": "Weekend tasting",
+  "text": "Try our new menu this Saturday.",
+  "placeId": "place-123"
+}
+
+### Read a submitted promotion
+GET {{baseUrl}}/business/promotions/{{promotionId}}
+
+### Read the pending moderation queue (administrator session required)
+GET {{baseUrl}}/admin/promotions?status=pending&limit=20
+
+### Approve or reject a promotion (administrator session and CSRF required)
+PUT {{baseUrl}}/admin/promotions/{{promotionId}}/decision
+Content-Type: application/json
+X-CSRF-TOKEN: {{csrfToken}}
+
+{
+  "decision": "approved",
+  "reason": null
+}
+
+### Withdraw a promotion (owning business session and CSRF required)
+DELETE {{baseUrl}}/business/promotions/{{promotionId}}
+X-CSRF-TOKEN: {{csrfToken}}
