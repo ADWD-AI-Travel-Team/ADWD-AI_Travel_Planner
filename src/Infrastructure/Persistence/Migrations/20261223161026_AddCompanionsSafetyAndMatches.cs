@@ -8,6 +8,12 @@ namespace AITravelPlanner.Infrastructure.Persistence.Migrations
     /// <inheritdoc />
     public partial class AddCompanionsSafetyAndMatches : Migration
     {
+        private static readonly string[] SenderTargetColumns = ["sender_account_id", "target_account_id"];
+        private static readonly string[] TargetCreatedColumns = ["target_account_id", "created_at"];
+        private static readonly string[] OpenReportUniqueColumns = ["reporter_account_id", "target_type", "target_id"];
+        private static readonly string[] ReporterCreatedColumns = ["reporter_account_id", "created_at"];
+        private static readonly string[] StatusCreatedColumns = ["status", "created_at"];
+
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
@@ -189,12 +195,12 @@ namespace AITravelPlanner.Infrastructure.Persistence.Migrations
             migrationBuilder.CreateIndex(
                 name: "IX_companion_group_invitations_sender_account_id_target_accoun~",
                 table: "companion_group_invitations",
-                columns: new[] { "sender_account_id", "target_account_id" });
+                columns: SenderTargetColumns);
 
             migrationBuilder.CreateIndex(
                 name: "IX_companion_group_invitations_target_account_id_created_at",
                 table: "companion_group_invitations",
-                columns: new[] { "target_account_id", "created_at" });
+                columns: TargetCreatedColumns);
 
             migrationBuilder.CreateIndex(
                 name: "IX_companion_interests_target_account_id",
@@ -209,19 +215,19 @@ namespace AITravelPlanner.Infrastructure.Persistence.Migrations
             migrationBuilder.CreateIndex(
                 name: "ix_member_reports_open_unique",
                 table: "member_reports",
-                columns: new[] { "reporter_account_id", "target_type", "target_id" },
+                columns: OpenReportUniqueColumns,
                 unique: true,
                 filter: "status = 'open'");
 
             migrationBuilder.CreateIndex(
                 name: "IX_member_reports_reporter_account_id_created_at",
                 table: "member_reports",
-                columns: new[] { "reporter_account_id", "created_at" });
+                columns: ReporterCreatedColumns);
 
             migrationBuilder.CreateIndex(
                 name: "IX_member_reports_status_created_at",
                 table: "member_reports",
-                columns: new[] { "status", "created_at" });
+                columns: StatusCreatedColumns);
 
             migrationBuilder.CreateIndex(
                 name: "IX_report_resolutions_admin_account_id",

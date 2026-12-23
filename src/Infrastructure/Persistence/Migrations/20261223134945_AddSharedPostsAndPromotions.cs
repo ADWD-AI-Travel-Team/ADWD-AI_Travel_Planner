@@ -8,6 +8,10 @@ namespace AITravelPlanner.Infrastructure.Persistence.Migrations
     /// <inheritdoc />
     public partial class AddSharedPostsAndPromotions : Migration
     {
+        private static readonly string[] AccountCreatedColumns = ["account_id", "created_at"];
+        private static readonly string[] CreatedPostColumns = ["created_at", "post_id"];
+        private static readonly string[] KindModerationColumns = ["kind", "moderation_status", "withdrawn_at", "created_at"];
+
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
@@ -51,17 +55,17 @@ namespace AITravelPlanner.Infrastructure.Persistence.Migrations
             migrationBuilder.CreateIndex(
                 name: "IX_posts_account_id_created_at",
                 table: "posts",
-                columns: new[] { "account_id", "created_at" });
+                columns: AccountCreatedColumns);
 
             migrationBuilder.CreateIndex(
                 name: "IX_posts_created_at_post_id",
                 table: "posts",
-                columns: new[] { "created_at", "post_id" });
+                columns: CreatedPostColumns);
 
             migrationBuilder.CreateIndex(
                 name: "IX_posts_kind_moderation_status_withdrawn_at_created_at",
                 table: "posts",
-                columns: new[] { "kind", "moderation_status", "withdrawn_at", "created_at" });
+                columns: KindModerationColumns);
 
             migrationBuilder.CreateIndex(
                 name: "IX_posts_place_id",

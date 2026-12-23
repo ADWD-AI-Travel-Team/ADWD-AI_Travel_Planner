@@ -111,12 +111,15 @@ public sealed class OpenAiCompanionMatchScorer(
                 .GetString();
 
             var validated = ValidateModelOutput(content, candidates.Select(c => c.CandidateIndex).ToHashSet());
-            logger.LogInformation(
-                "Companion match scoring completed (valid={Valid}, candidateCount={CandidateCount}, elapsedMs={ElapsedMs}, model={Model}).",
-                validated is not null,
-                candidates.Count,
-                stopwatch.ElapsedMilliseconds,
-                model);
+            if (logger.IsEnabled(LogLevel.Information))
+            {
+                logger.LogInformation(
+                    "Companion match scoring completed (valid={Valid}, candidateCount={CandidateCount}, elapsedMs={ElapsedMs}, model={Model}).",
+                    validated is not null,
+                    candidates.Count,
+                    stopwatch.ElapsedMilliseconds,
+                    model);
+            }
             return validated;
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)

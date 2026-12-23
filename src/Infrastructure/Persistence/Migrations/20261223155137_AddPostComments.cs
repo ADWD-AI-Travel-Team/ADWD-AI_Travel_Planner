@@ -8,6 +8,9 @@ namespace AITravelPlanner.Infrastructure.Persistence.Migrations
     /// <inheritdoc />
     public partial class AddPostComments : Migration
     {
+        private static readonly string[] AccountCreatedColumns = ["account_id", "created_at"];
+        private static readonly string[] PostCreatedCommentColumns = ["post_id", "created_at", "comment_id"];
+
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
@@ -43,12 +46,12 @@ namespace AITravelPlanner.Infrastructure.Persistence.Migrations
             migrationBuilder.CreateIndex(
                 name: "IX_post_comments_account_id_created_at",
                 table: "post_comments",
-                columns: new[] { "account_id", "created_at" });
+                columns: AccountCreatedColumns);
 
             migrationBuilder.CreateIndex(
                 name: "IX_post_comments_post_id_created_at_comment_id",
                 table: "post_comments",
-                columns: new[] { "post_id", "created_at", "comment_id" });
+                columns: PostCreatedCommentColumns);
         }
 
         /// <inheritdoc />

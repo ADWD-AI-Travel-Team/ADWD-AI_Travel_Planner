@@ -397,7 +397,7 @@ public sealed class CompanionService(
         }
     }
 
-    private static IReadOnlyList<string> ExtractInterests(JsonElement element)
+    private static List<string> ExtractInterests(JsonElement element)
     {
         if (element.ValueKind != JsonValueKind.Array)
             return [];

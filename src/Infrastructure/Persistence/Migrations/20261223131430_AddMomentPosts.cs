@@ -8,6 +8,9 @@ namespace AITravelPlanner.Infrastructure.Persistence.Migrations
     /// <inheritdoc />
     public partial class AddMomentPosts : Migration
     {
+        private static readonly string[] AccountCreatedColumns = ["account_id", "created_at"];
+        private static readonly string[] CreatedPostColumns = ["created_at", "post_id"];
+
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
@@ -43,12 +46,12 @@ namespace AITravelPlanner.Infrastructure.Persistence.Migrations
             migrationBuilder.CreateIndex(
                 name: "IX_moment_posts_account_id_created_at",
                 table: "moment_posts",
-                columns: new[] { "account_id", "created_at" });
+                columns: AccountCreatedColumns);
 
             migrationBuilder.CreateIndex(
                 name: "IX_moment_posts_created_at_post_id",
                 table: "moment_posts",
-                columns: new[] { "created_at", "post_id" });
+                columns: CreatedPostColumns);
 
             migrationBuilder.CreateIndex(
                 name: "IX_moment_posts_place_id",
