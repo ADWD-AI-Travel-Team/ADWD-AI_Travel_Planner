@@ -19,7 +19,7 @@ public sealed class MomentsController(
         Response.Headers.CacheControl = "no-store";
         var accountId = await AccountId(cancellationToken);
         if (accountId is null) return Unauthorized();
-        return Ok(new MomentFeedResponse(await moments.ListAsync(cancellationToken)));
+        return Ok(new MomentFeedResponse(await moments.ListAsync(accountId.Value, cancellationToken)));
     }
 
     [HttpPost("/me/moments")]

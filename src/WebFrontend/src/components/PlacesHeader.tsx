@@ -17,6 +17,7 @@ const NAV_ITEMS: NavItem[] = [
   { to: '/profile', label: 'Profile', match: (pathname) => pathname === '/profile' },
   { to: '/my-places', label: 'My places', match: (pathname) => pathname === '/my-places' },
   { to: '/feed', label: 'Moments', match: (pathname) => pathname === '/feed' },
+  { to: '/companions', label: 'Companions', match: (pathname) => pathname === '/companions' },
   { to: '/promotions', label: 'Promotions', match: (pathname) => pathname === '/promotions' },
   { to: '/groups', label: 'Groups', match: (pathname) => pathname.startsWith('/groups') },
   { to: '/plan', label: 'Plan a trip', match: (pathname) => pathname.startsWith('/plan') },

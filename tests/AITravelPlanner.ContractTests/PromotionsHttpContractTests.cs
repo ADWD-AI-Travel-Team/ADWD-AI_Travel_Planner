@@ -443,7 +443,7 @@ public sealed class PromotionsHttpContractTests
         public Task<(MomentResponse? Post, bool PlaceUnavailable)> CreateAsync(Guid accountId, string? text, string? placeId, CancellationToken cancellationToken)
             => throw new NotSupportedException();
 
-        public Task<IReadOnlyList<MomentResponse>> ListAsync(CancellationToken cancellationToken)
+        public Task<IReadOnlyList<MomentResponse>> ListAsync(Guid viewerAccountId, CancellationToken cancellationToken)
             => Task.FromResult<IReadOnlyList<MomentResponse>>(
             [
                 new MomentResponse(

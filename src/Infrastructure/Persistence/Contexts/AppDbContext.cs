@@ -43,6 +43,13 @@ public class AppDbContext : IdentityDbContext<User, IdentityRole<Guid>, Guid>
     public DbSet<ScheduleMutation> ScheduleMutations { get; set; } = null!;
     public DbSet<Post> Posts { get; set; } = null!;
     public DbSet<PromotionDecision> PromotionDecisions { get; set; } = null!;
+    public DbSet<PostComment> PostComments { get; set; } = null!;
+    public DbSet<MemberBlock> MemberBlocks { get; set; } = null!;
+    public DbSet<MemberReport> MemberReports { get; set; } = null!;
+    public DbSet<ReportResolution> ReportResolutions { get; set; } = null!;
+    public DbSet<CompanionDiscoverySetting> CompanionDiscoverySettings { get; set; } = null!;
+    public DbSet<CompanionInterest> CompanionInterests { get; set; } = null!;
+    public DbSet<CompanionGroupInvitation> CompanionGroupInvitations { get; set; } = null!;
 
     protected override void OnModelCreating(ModelBuilder builder)
     {

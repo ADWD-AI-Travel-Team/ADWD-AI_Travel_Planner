@@ -1127,3 +1127,232 @@
     width: 100%;
   }
 }
+
+/* Comments */
+.feed-comments-block {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--color-surface-container);
+}
+
+.feed-post-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.feed-comment-toggle {
+  display: inline-flex;
+  min-height: 34px;
+  align-items: center;
+  gap: 6px;
+  padding: 0 11px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--color-on-surface-variant);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+
+.feed-comment-toggle:hover,
+.feed-comment-toggle.is-open {
+  border-color: #c5dbf8;
+  background: var(--color-secondary-container);
+  color: var(--color-primary);
+}
+
+.feed-comment-toggle .material-symbols-outlined {
+  font-size: 18px;
+}
+
+.feed-comments-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--color-surface-container);
+  border-radius: 10px;
+  background: #f8fafd;
+}
+
+.feed-comments-status {
+  margin: 0;
+  color: var(--color-on-surface-variant);
+  font-size: 13px;
+}
+
+.feed-comment-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.feed-comment-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid #e6ebf2;
+  border-radius: 10px;
+  background: var(--color-surface-container-lowest);
+}
+
+.feed-comment-avatar {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  flex: 0 0 30px;
+  place-items: center;
+  border-radius: 999px;
+  background: var(--color-secondary-container);
+  color: var(--color-navy);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.feed-comment-body {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.feed-comment-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.feed-comment-meta strong {
+  color: var(--color-on-surface);
+  font-weight: 700;
+}
+
+.feed-comment-meta time {
+  color: var(--color-on-surface-variant);
+}
+
+.feed-comment-text {
+  margin: 0;
+  color: var(--color-on-surface);
+  font-size: 13px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.feed-comment-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.feed-comment-action {
+  padding: 2px 6px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--color-on-surface-variant);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.feed-comment-action:hover:not(:disabled) {
+  background: var(--color-surface-container);
+  color: var(--color-on-surface);
+}
+
+.feed-comment-confirm {
+  padding: 3px 9px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--color-error);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.feed-comments-more {
+  align-self: flex-start;
+  padding: 6px 12px;
+  border: 1px solid var(--color-outline-variant);
+  border-radius: 7px;
+  background: var(--color-surface-container-lowest);
+  color: var(--color-primary);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.feed-comments-more:hover:not(:disabled) {
+  background: var(--color-secondary-container);
+}
+
+.feed-comment-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.feed-comment-input {
+  width: 100%;
+  min-height: 68px;
+  padding: 10px 12px;
+  border: 1px solid var(--color-outline-variant);
+  border-radius: 9px;
+  outline: none;
+  background: var(--color-surface-container-lowest);
+  color: var(--color-on-surface);
+  font: 400 13px/1.5 var(--font-body);
+  resize: vertical;
+}
+
+.feed-comment-input:focus {
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px rgb(0 108 228 / 14%);
+}
+
+.feed-comment-form-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.feed-comment-submit {
+  display: inline-flex;
+  min-height: 36px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.feed-comment-submit:hover:not(:disabled) {
+  background: var(--color-primary-container);
+}
+
+.feed-comment-submit:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}

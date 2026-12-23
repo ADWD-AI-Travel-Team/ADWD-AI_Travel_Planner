@@ -202,3 +202,54 @@ supplied for that entry; it is not evidence of an action that occurred.
   - AdminFrontend: `npx.cmd oxlint src` passed with 0 warnings/errors; `npm.cmd run build` (`tsc --noEmit && vite build`) succeeded.
 - **Limitations:** Default `npm run lint` in `src/AdminFrontend` also scans `dist/`. Production deployments that serve `AdminFrontend` from a separate origin must configure `Auth:AdminOrigin`. No automated browser/E2E tests were run.
 - **Evidence:** [AdminFrontend/src/main.tsx](../../src/AdminFrontend/src/main.tsx), [AdminFrontend/src/style.css](../../src/AdminFrontend/src/style.css), [launchSettings.json](../../src/WebApi/Properties/launchSettings.json), [AuthController.cs](../../src/WebApi/Controllers/AuthController.cs), [Program.cs](../../src/WebApi/Program.cs).
+
+
+## 2026-12-23 - Simplify AdminFrontend sidebar to single Promotional Posts tag
+
+- **Tool / model:** Antigravity coding agent (Gemini Helium).
+- **Part of the work:** PA5 `AdminFrontend` navigation simplification.
+- **Task given:** Consolidate the 4 sidebar queue tabs into one **Promotional Posts** navigation item (keeping status filtering in the KPI cards and toolbar tabs).
+- **What the assistant produced:** Updated [AdminFrontend/src/main.tsx](../../src/AdminFrontend/src/main.tsx) to show a single **Promotional Posts** sidebar entry with the pending/total badge.
+- **Validation:** `npx.cmd oxlint src` (0 warnings/errors) and `npm.cmd run build` succeeded.
+- **Evidence:** [AdminFrontend/src/main.tsx](../../src/AdminFrontend/src/main.tsx).
+
+## 2026-12-23 - Implement post comments (F10.1) on moments and approved promotions
+
+- **Tool / model:** Antigravity coding agent (Gemini Helium).
+- **Part of the work:** PA5 F10.1 post comments, specs, contracts, migration, UI, and tests.
+- **Task given:** Update specs and contracts, then implement comments restricted strictly to non-deleted `moment` posts and `approved`, non-withdrawn, non-deleted `promotion` posts.
+- **What the assistant produced:**
+  - Updated [feature-10-1-moment-posts-and-interactions.md](../Specs/feature-10-1-moment-posts-and-interactions.md), [moments-initial-slice.md](../contract/feature-10/moments-initial-slice.md), and added [post-comments.md](../contract/feature-10/post-comments.md).
+  - Added [PostComment.cs](../../src/Domain/Entities/PostComment.cs), [PostCommentConfiguration.cs](../../src/Infrastructure/Persistence/Configurations/PostCommentConfiguration.cs), [CommentContracts.cs](../../src/Application/Me/CommentContracts.cs), [PostComments.cs](../../src/Infrastructure/Social/PostComments.cs), [CommentsController.cs](../../src/WebApi/Controllers/CommentsController.cs), and generated migration [20261223155137_AddPostComments.cs](../../src/Infrastructure/Persistence/Migrations/20261223155137_AddPostComments.cs).
+  - Added [PostComments.tsx](../../src/WebFrontend/src/components/PostComments.tsx), updated [moments.ts](../../src/WebFrontend/src/apis/moments.ts), [FeedPage.tsx](../../src/WebFrontend/src/pages/FeedPage.tsx), and [feed.css](../../src/WebFrontend/src/pages/feed.css).
+  - Added [CommentsHttpContractTests.cs](../../tests/AITravelPlanner.ContractTests/CommentsHttpContractTests.cs).
+- **Validation:** Backend `-c Release` build and contract tests passed **19 / 19** (`CommentsHttpContractTests`, `PromotionsHttpContractTests`, `PostPersistenceModelTests`). Frontend `npm.cmd run lint` (0 errors, 1 pre-existing warning) and `npm.cmd run build` succeeded.
+- **Limitations:** Migration `AddPostComments` was generated and not applied automatically by the assistant.
+- **Evidence:** [CommentsController.cs](../../src/WebApi/Controllers/CommentsController.cs), [PostComments.cs](../../src/Infrastructure/Social/PostComments.cs), [PostComments.tsx](../../src/WebFrontend/src/components/PostComments.tsx), [CommentsHttpContractTests.cs](../../tests/AITravelPlanner.ContractTests/CommentsHttpContractTests.cs).
+
+## 2026-12-23 - Implement companions opt-in, AI match scores, block/report, and mutual-match group invites (F10.3–F10.6)
+
+- **Tool / model:** Antigravity coding agent (Gemini Helium).
+- **Part of the work:** PA5 F10.3, F10.4, F10.5, and approved F10.6.
+- **Task given:** Explain F10.3–F10.5 and propose post-match actions; the user approved **Invite to an existing travel group** (reusing F3 Groups) after a mutual match, and asked to update specs/contracts and implement companion discovery, AI match scoring, blocking, reporting, and group invitations.
+- **What the assistant produced:**
+  - Updated [F10.3](../Specs/feature-10-3-companion-discovery-opt-in.md), [F10.4](../Specs/feature-10-4-ai-companion-match-scores.md), [F10.5](../Specs/feature-10-5-blocking-and-reporting.md); added [F10.6](../Specs/feature-10-6-companion-matches-and-group-invites.md) and contracts [blocking-and-reporting.md](../contract/feature-10/blocking-and-reporting.md), [companions-and-match-scores.md](../contract/feature-10/companions-and-match-scores.md), and [companion-matches-and-group-invites.md](../contract/feature-10/companion-matches-and-group-invites.md).
+  - Added entities & EF configurations for `MemberBlock`, `MemberReport`, `ReportResolution`, `CompanionDiscoverySetting`, `CompanionInterest`, and `CompanionGroupInvitation`, and generated migration `AddCompanionsSafetyAndMatches`.
+  - Added [SafetyService.cs](../../src/Infrastructure/Social/SafetyService.cs), [OpenAiCompanionMatchScorer.cs](../../src/Infrastructure/Social/OpenAiCompanionMatchScorer.cs), [CompanionService.cs](../../src/Infrastructure/Social/CompanionService.cs), [SafetyController.cs](../../src/WebApi/Controllers/SafetyController.cs), and [CompanionsController.cs](../../src/WebApi/Controllers/CompanionsController.cs).
+  - Updated [MomentPosts.cs](../../src/Infrastructure/Social/MomentPosts.cs) and [PostComments.cs](../../src/Infrastructure/Social/PostComments.cs) to enforce mutual-block filtering (approved business promotions remain visible).
+  - Added [safety.ts](../../src/WebFrontend/src/apis/safety.ts), [companions.ts](../../src/WebFrontend/src/apis/companions.ts), [CompanionsPage.tsx](../../src/WebFrontend/src/pages/CompanionsPage.tsx), [companions.css](../../src/WebFrontend/src/pages/companions.css), `/companions` route, and navigation links.
+  - Added [SafetyAndCompanionsHttpContractTests.cs](../../tests/AITravelPlanner.ContractTests/SafetyAndCompanionsHttpContractTests.cs).
+- **Validation:** `SafetyAndCompanionsHttpContractTests` passed **9 / 9** (`-c Release`, 0 warnings/errors). Frontend `npm.cmd run lint` (0 errors, 1 pre-existing warning) and `npm.cmd run build` succeeded.
+- **Limitations:** Migration `AddCompanionsSafetyAndMatches` was generated and not applied automatically. Live AI scoring requires `OPENAI_API_KEY` or `AI:ApiKey` (returns `503` otherwise by design).
+- **Evidence:** [CompanionsController.cs](../../src/WebApi/Controllers/CompanionsController.cs), [SafetyController.cs](../../src/WebApi/Controllers/SafetyController.cs), [CompanionsPage.tsx](../../src/WebFrontend/src/pages/CompanionsPage.tsx), [SafetyAndCompanionsHttpContractTests.cs](../../tests/AITravelPlanner.ContractTests/SafetyAndCompanionsHttpContractTests.cs).
+
+## 2026-12-23 - Fix Development antiforgery cookie (`SameSite=Lax`) and CSRF retry
+
+- **Tool / model:** Antigravity coding agent (Gemini Helium).
+- **Part of the work:** Local development sign-up / CSRF stability.
+- **Task given:** Fix `"The anti-forgery token is missing or invalid."` on `http://localhost:5173/sign-up`.
+- **What the assistant produced:**
+  - Added a one-time `403` anti-forgery token refresh & retry interceptor in [apiClient.ts](../../src/WebFrontend/src/apis/apiClient.ts).
+  - Inspected `http://localhost:5044/auth/csrf` and found `Set-Cookie` returned `samesite=none` without `Secure`, causing Chrome to reject the cookie on HTTP localhost. Updated [Program.cs](../../src/WebApi/Program.cs) to use `SameSiteMode.Lax` for the antiforgery cookie in `Development` while keeping `AuthCookiePolicy.SameSite` + `CookieSecurePolicy.Always` in production.
+- **Validation:** Frontend `npm.cmd run lint` (0 errors) and `npm.cmd run build` succeeded.
+- **Evidence:** [apiClient.ts](../../src/WebFrontend/src/apis/apiClient.ts), [Program.cs](../../src/WebApi/Program.cs).

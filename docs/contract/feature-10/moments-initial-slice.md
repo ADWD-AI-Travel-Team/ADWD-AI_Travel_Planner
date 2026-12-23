@@ -1,19 +1,20 @@
 # F10.1 initial moment feed and creation contract
 
-Status: initial slice implemented in this branch; remaining F10.1 behavior is
+Status: initial slice implemented in this branch; comments are specified in
+[post-comments.md](./post-comments.md) and remaining F10.1 behavior is
 tracked in the [feature spec](../../Specs/feature-10-1-moment-posts-and-interactions.md).
 
 ## Scope
 
 | Method | Path | Purpose | Auth |
 | --- | --- | --- | --- |
-| `GET` | `/feed` | Read up to 50 non-deleted moment posts, newest first. | Member session |
+| `GET` | `/feed` | Read up to 50 visible moments and approved promotions, newest first, including `commentCount`. | Member session |
 | `POST` | `/me/moments` | Create a text moment with an optional active place. | Member session + CSRF |
 
 The feed is ordered by creation time descending, then post ID ascending. It
 uses the shared `posts` storage and contains moments plus only approved,
 non-withdrawn promotions. Block visibility,
-cursor pagination, and read/write rate limits are not implemented in this slice.
+cursor pagination, and feed/moment rate limits are not implemented in this slice.
 
 ## `GET /feed`
 
@@ -24,9 +25,13 @@ Response `200`:
   "items": [
     {
       "postId": "opaque-post-id",
+      "kind": "moment",
+      "title": null,
       "text": "Found a quiet cafe after the rain.",
       "placeId": "place-123",
-      "createdAt": "2026-12-03T08:00:00Z"
+      "createdAt": "2026-12-03T08:00:00Z",
+      "isPromotional": false,
+      "commentCount": 2
     }
   ]
 }

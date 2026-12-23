@@ -4,6 +4,7 @@ import { getApiErrorMessage } from '../apis/errors'
 import { createMoment, getMomentFeed, type Moment } from '../apis/moments'
 import { loadAllPlaces, type PlaceSummary } from '../apis/places'
 import { PlacesHeader } from '../components/PlacesHeader'
+import { PostComments } from '../components/PostComments'
 import './places.css'
 import './feed.css'
 
@@ -701,6 +702,21 @@ export function FeedPage() {
                             </span>
                           </Link>
                         )}
+
+                        <PostComments
+                          postId={item.postId}
+                          commentCount={item.commentCount ?? 0}
+                          formatRelativeTime={formatRelativeTime}
+                          onCountChange={(nextCount) => {
+                            setItems((current) =>
+                              current.map((entry) =>
+                                entry.postId === item.postId
+                                  ? { ...entry, commentCount: nextCount }
+                                  : entry,
+                              ),
+                            )
+                          }}
+                        />
                       </article>
                     )
                   })

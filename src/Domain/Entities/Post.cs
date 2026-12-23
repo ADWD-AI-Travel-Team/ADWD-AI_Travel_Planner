@@ -14,4 +14,5 @@ public sealed class Post
     public DateTimeOffset? WithdrawnAt { get; set; }
     public Place? Place { get; set; }
     public ICollection<PromotionDecision> PromotionDecisions { get; set; } = new List<PromotionDecision>();
+    public ICollection<PostComment> Comments { get; set; } = new List<PostComment>();
 }
