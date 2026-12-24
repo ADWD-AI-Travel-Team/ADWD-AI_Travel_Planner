@@ -1,5 +1,4 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { Link } from 'react-router-dom'
 import { PlacesHeader } from '../components/PlacesHeader'
 import { useAuth } from '../contexts/useAuth'
 import { useProfile } from '../hooks/useProfile'

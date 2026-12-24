@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
 import { PlacesHeader } from '../components/PlacesHeader'
 import { useVisitedPlaces } from '../hooks/useVisitedPlaces'
 import { useWantToGo } from '../hooks/useWantToGo'
