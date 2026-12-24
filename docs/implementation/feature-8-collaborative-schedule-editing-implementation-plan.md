@@ -52,25 +52,41 @@ Do not:
 | Frontend | `ManualPlanningPage.tsx` / `ReviewPlanPage.tsx` edit private drafts and call Save; no shared working-copy view or polling. | Add a collaboration-capable view with 5-second polling, dirty-edit preservation, conflict warning and explicit reapply. |
 | Tests | `Graph1PostgresFixture` runs PostgreSQL via Testcontainers with `p001`–`p008` catalog, sessions, groups, memberships; `Feature7ManualPlanningHttpContractTests.cs` is the HTTP test template. | Write red HTTP contract tests first using the same fixture and seed helpers; run against real PostgreSQL. |
 
-## 3. Decisions to settle before coding
+## 3. Decisions (settled for implementation)
 
-1. **Conflict code on Save.** Keep F6's `revision-conflict` / `draft-changed`
-   for `POST /save` and use `working-copy-conflict` for `PUT /working-copy`,
-   or unify on `working-copy-conflict` for both. The F8 contract records this
-   as an open review item; pick one before implementing the frontend.
-2. **Receipt key.** Add an `operation` discriminator to `ScheduleMutation`
-   or add a dedicated working-copy receipt table. Reuse the canonical
-   fingerprint of `(expectedRevision, days, removedPinnedPlaceIds,
-   pinRemovalAcknowledged)` with array order preserved.
-3. **Pin acknowledgment storage.** Add an explicit owner-acknowledgment field
-   separate from immutable original pin evidence; specify how F6 reads it.
-4. **Rate-limit storage** and retry window/receipt retention. Do not expire
-   receipts without a documented retry window; no deletion job is authorized.
-5. **Migration approval.** The items above require EF migration(s). Generate
-   migration files only after decisions 1–4 are settled and request separate
-   approval before applying them to any database.
+1. **Conflict code on Save.** Keep F6's existing `revision-conflict` /
+   `draft-changed` for `POST /save` and use `working-copy-conflict` for
+   `PUT /working-copy`. Both carry `currentRevision`; PUT also carries the
+   latest authorized working snapshot. The contract's review item is answered
+   by keeping the two operations distinct.
+2. **Receipt key.** Reuse `ScheduleMutation` without a schema change by
+   prefixing the canonical fingerprint with the operation scope
+   (`working-copy` vs `save`). A cross-operation reuse of the same
+   `mutationId` therefore returns `409 idempotency-key-reused` rather than
+   replaying another operation's result. Fingerprint preserves array order.
+3. **Pin acknowledgment storage.** Add `pin_removal_acknowledged` to
+   `schedule_revisions` (EF migration `AddF8WorkingCopySupport`). New pin
+   removals require the owner and `pinRemovalAcknowledged: true`; original pin
+   evidence in `SavedEvidence` / `PlanningSession` stays immutable.
+4. **Rate-limit storage.** Add `schedule_update_attempts` keyed by
+   `(schedule_id, actor_account_id, window_start)` with an atomic counter for
+   60 attempts per member and schedule per UTC minute; no in-memory state.
+   Receipts are kept (no deletion job is authorized in this iteration).
+5. **Migration.** `AddF8WorkingCopySupport` is generated as a file only; do
+   not apply it to a shared/live database without approval. Contract tests
+   apply migrations to their disposable Testcontainers PostgreSQL instance.
 6. **Owner removal.** Remaining members keep read/edit access, but publication
    stays denied; ownership transfer/recovery stays out of scope.
+7. **UI entry (confirmed).** Reuse `/plan` ("Plan a trip", `PlanEntryPage.tsx`)
+   as the single entry point; no new top-level nav item. Step 1 chooses
+   Manual/Agent, step 2 chooses the active group, step 3 lists that group's
+   saved plans plus the caller's private drafts via `GET /planner`. Saved and
+   published plans appear as `Saved to group` for every current member after
+   group selection; private drafts stay owner-only. `GET /planner` must read
+   `savedRevision` content for saved items so unsaved working edits are never
+   shown as published. Saved items open `/plan/shared/:scheduleId` (new shared
+   editor); private drafts keep `/plan/manual/:scheduleId`. Do not add a second
+   plan list to `GroupDetailPage.tsx`.
 
 ## 4. Implementation steps, in order
 
@@ -126,6 +142,10 @@ expected to fail (red) until the endpoints exist. Do not edit older tests.
     authorized snapshot; recheck authorization before returning any content.
   - Pin removal requires owner acknowledgment; store acknowledgment apart from
     original pin evidence.
+- Update `ScheduleDraftStore.ListAsync` (`GET /planner`) so saved items show
+  their `savedRevision` content and counts, never unsaved working-copy content.
+  This list is what `/plan` shows to every current group member after group
+  selection; private drafts remain owner-only.
 - Update `ScheduleSave` for F8 coordination without weakening V1–V5:
   owner-only, exact persisted revision comparison, `200` for a later changed
   F8 revision, failure isolation of the prior `SavedRevision` and working
@@ -143,7 +163,17 @@ expected to fail (red) until the endpoints exist. Do not edit older tests.
 
 ### Step 4 — Frontend
 
-- Add a shared working-copy editor for saved group schedules (reuse
+- **Reuse `/plan` ("Plan a trip", `PlanEntryPage.tsx`) as the single entry
+  point**; do not add a second top-level navigation entry. Step 1 chooses
+  Manual/Agent, step 2 chooses the active group, and step 3 lists that group's
+  saved plans plus the caller's private drafts via `GET /planner`. A saved and
+  published plan appears with the `Saved to group` badge to every current
+  member after they select the group, while private drafts stay owner-only.
+- Route saved plans from that list to the new shared working-copy editor
+  (e.g. `/plan/shared/:scheduleId`), and keep private drafts on
+  `/plan/manual/:scheduleId`. Opening a saved plan currently navigates to the
+  private draft editor, which fails for collaborators; that link must change.
+- Add the shared working-copy editor for saved group schedules (reuse
   `apis/itinerary.ts` patterns and the manual editor's catalog/item selection).
 - Poll `GET /working-copy` at most once every 5 seconds per open editor with
   one in-flight request; stop polling on close; refresh immediately after `409`.

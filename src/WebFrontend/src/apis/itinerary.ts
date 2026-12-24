@@ -116,6 +116,7 @@ export type PlannerListItem = {
   savedRevision: number | null;
   isSaved: boolean;
   isOwner: boolean;
+  hasUnsavedChanges: boolean;
   openedAt: string;
   dates: string[];
   dayCount: number;
@@ -214,4 +215,61 @@ export function readSaveViolations(error: unknown): SaveViolation[] {
   if (!axios.isAxiosError(error)) return [];
   const violations = (error.response?.data as { violations?: SaveViolation[] } | undefined)?.violations;
   return Array.isArray(violations) ? violations : [];
+}
+
+export type WorkingCopy = {
+  scheduleId: string;
+  creationMode: "manual" | "agent";
+  groupId: string;
+  currentRevision: number;
+  savedRevision: number | null;
+  isOwner: boolean;
+  hasUnsavedChanges: boolean;
+  days: DraftDay[];
+  removedPinnedPlaceIds: string[];
+  pinRemovalAcknowledged: boolean;
+  updatedAt: string;
+};
+
+export type WorkingCopyUpdateResult = {
+  scheduleId: string;
+  revision: number;
+  savedRevision: number | null;
+  hasUnsavedChanges: boolean;
+  days: DraftDay[];
+  removedPinnedPlaceIds: string[];
+  pinRemovalAcknowledged: boolean;
+  retryReplay: boolean;
+};
+
+/** Reads the shared working copy of a saved group schedule (F8 GET /working-copy). */
+export async function getWorkingCopy(scheduleId: string): Promise<WorkingCopy> {
+  const { data } = await apiClient.get<WorkingCopy>(
+    `/schedules/${encodeURIComponent(scheduleId)}/working-copy`,
+  );
+  return data;
+}
+
+/** Replaces the full working copy at an expected revision (F8 PUT /working-copy). */
+export async function putWorkingCopy(
+  scheduleId: string,
+  expectedRevision: number,
+  days: DraftDay[],
+  options: {
+    removedPinnedPlaceIds?: string[];
+    pinRemovalAcknowledged?: boolean;
+    mutationId?: string;
+  } = {},
+): Promise<WorkingCopyUpdateResult> {
+  const { data } = await apiClient.put<WorkingCopyUpdateResult>(
+    `/schedules/${encodeURIComponent(scheduleId)}/working-copy`,
+    {
+      expectedRevision,
+      days,
+      removedPinnedPlaceIds: options.removedPinnedPlaceIds ?? [],
+      pinRemovalAcknowledged: options.pinRemovalAcknowledged ?? false,
+    },
+    { headers: { "Idempotency-Key": options.mutationId ?? crypto.randomUUID() } },
+  );
+  return data;
 }

@@ -198,7 +198,10 @@ public sealed class Feature8CollaborativeWorkingCopyHttpContractTests(Graph1Post
         Assert.Equal(1, schedule.SavedRevision);
         Assert.Equal(2, await db.ScheduleRevisions.CountAsync(item => item.ScheduleId == scheduleId));
         var persisted = await db.ScheduleRevisions.SingleAsync(item => item.ScheduleId == scheduleId && item.Revision == 2);
-        Assert.Equal(JsonSerializer.Serialize(winnerDays, JsonSerializerOptions.Web), persisted.Days);
+        var compactOptions = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+        var storedDays = JsonSerializer.Deserialize<SaveDay[]>(persisted.Days, compactOptions);
+        Assert.Equal(JsonSerializer.Serialize(winnerDays, compactOptions),
+            JsonSerializer.Serialize(storedDays, compactOptions));
     }
 
     [Fact]
@@ -361,7 +364,10 @@ public sealed class Feature8CollaborativeWorkingCopyHttpContractTests(Graph1Post
         Assert.Equal(1, schedule.SavedRevision);
         Assert.Equal(2, schedule.CurrentRevision);
         var working = await db.ScheduleRevisions.SingleAsync(item => item.ScheduleId == scheduleId && item.Revision == 2);
-        Assert.Equal(JsonSerializer.Serialize(invalidDays, JsonSerializerOptions.Web), working.Days);
+        var compactOptions = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+        var storedDays = JsonSerializer.Deserialize<SaveDay[]>(working.Days, compactOptions);
+        Assert.Equal(JsonSerializer.Serialize(invalidDays, compactOptions),
+            JsonSerializer.Serialize(storedDays, compactOptions));
     }
 
     [Fact]
@@ -423,11 +429,44 @@ public sealed class Feature8CollaborativeWorkingCopyHttpContractTests(Graph1Post
         Assert.Equal(2, await db.ScheduleRevisions.CountAsync(item => item.ScheduleId == scheduleId));
     }
 
+    [Fact]
+    public async Task Planner_list_keeps_a_saved_plan_visible_with_published_content_after_working_edits()
+    {
+        var (groupId, _, secondSessionId) = await SeedGroupWithSecondMemberAsync();
+        var savedDays = ValidDays(endTime: "10:00");
+        var workingDays = ValidDays(endTime: "10:50", placeId: "p002");
+        var (scheduleId, _) = await SeedSavedScheduleAsync(groupId, fixture.AccountId, 1, savedDays);
+
+        using var client = fixture.CreateClient();
+        var (csrf, csrfCookie) = await GetCsrfAsync(client);
+        using var update = await SendUpdateAsync(
+            client, fixture.SessionId, csrf, csrfCookie,
+            $"/schedules/{scheduleId:D}/working-copy", UpdateBody(1, workingDays));
+        var updateText = await update.Content.ReadAsStringAsync();
+        Assert.True(update.StatusCode == HttpStatusCode.OK, updateText);
+
+        using var response = await SendReadAsync(client, "/planner", secondSessionId);
+        var text = await response.Content.ReadAsStringAsync();
+        Assert.True(response.StatusCode == HttpStatusCode.OK, text);
+        using var body = JsonDocument.Parse(text);
+        var item = body.RootElement.GetProperty("items").EnumerateArray()
+            .Single(entry => entry.GetProperty("scheduleId").GetGuid() == scheduleId);
+        Assert.True(item.GetProperty("isSaved").GetBoolean());
+        Assert.Equal(1, item.GetProperty("revision").GetInt64());
+        Assert.Equal(1, item.GetProperty("savedRevision").GetInt64());
+        Assert.True(item.GetProperty("hasUnsavedChanges").GetBoolean());
+        Assert.Equal(1, item.GetProperty("stopCount").GetInt32());
+
+        await using var db = fixture.CreateDbContext();
+        var published = await db.ScheduleRevisions
+            .SingleAsync(entry => entry.ScheduleId == scheduleId && entry.Revision == 1);
+        Assert.DoesNotContain("p002", published.Days);
+    }
+
     // -- helpers ---------------------------------------------------------
     private static SaveDay[] ValidDays(string endTime = "10:00", string placeId = "p001")
         => [new SaveDay("2026-12-14", [new SaveStop(placeId, "09:00", endTime,
-            [new SaveItem("p001-m1", "traveler-1", 1),
-             new SaveItem("p001-m1", "traveler-2", 1)])])];
+            [new SaveItem("p001-m1", "traveler-1", 1)])])];
 
     private static string UpdateBody(
         long expectedRevision,

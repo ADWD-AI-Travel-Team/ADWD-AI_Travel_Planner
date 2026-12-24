@@ -26,8 +26,18 @@ public sealed class ScheduleRevision
     public string? Preview { get; init; }
     public DateTimeOffset? SavedAt { get; set; }
     public string? SavedEvidence { get; set; }
+    public bool PinRemovalAcknowledged { get; set; }
 
     public Schedule Schedule { get; set; } = null!;
+}
+
+/// <summary>Durable per-minute update-attempt counter for F8 working copies.</summary>
+public sealed class ScheduleUpdateAttempt
+{
+    public Guid ScheduleId { get; init; }
+    public Guid ActorAccountId { get; init; }
+    public DateTimeOffset WindowStart { get; init; }
+    public int AttemptCount { get; set; }
 }
 
 /// <summary>Idempotency record for one Save submission.</summary>

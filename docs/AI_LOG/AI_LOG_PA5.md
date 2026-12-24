@@ -403,3 +403,26 @@ supplied for that entry; it is not evidence of an action that occurred.
 - **Limitations:** The working-copy endpoints are not implemented; payloads, headers and codes remain proposals for team review. One explicit review item is recorded in `post-schedule-save.md`: whether Save conflicts should keep F6's `revision-conflict`/`draft-changed` or adopt `working-copy-conflict`. Owner departure/transfer, personal post-Save editing and receipt retention remain open product/database decisions in the F8 spec.
 - **Evidence:** `docs/contract/feature-8/` (4 files), branch `feature/f8-collaborative-schedule-editing`.
 - **Suggested commit:** `docs(contract): add the F8 collaborative editing HTTP contract proposal`.
+
+---
+
+## 2026-12-24 - F7/F8 entry flow and saved schedule read-only tab
+
+- **Tool / model:** Antigravity / Gemini Helium (Low).
+- **Part of the work:** PA5 criterion 2 (remaining scope: F7 manual planning entry & F8 collaborative schedule viewing/editing) and criterion 6 (AI log).
+- **Branch:** `feature/f8-collaborative-schedule-editing`.
+- **Task given:** Review and improve the F7/F8 UI flow, add a read-only view for the group's saved/accepted schedule so members can distinguish published state from collaborative working edits, and log the changes in `AI_LOG_PA5.md`.
+- **What changed:**
+  - `src/WebFrontend/src/pages/PlanEntryPage.tsx`: Section `3. Open an existing plan or start a new one` is now always visible regardless of whether `Manual` or `Agent` mode is selected, so saved group plans are never hidden when switching modes. The action button at the bottom switches between `Start a new manual plan →` and `Continue with the agent →`.
+  - `src/WebFrontend/src/pages/SharedScheduleEditor.tsx`: Added two tabs — `Saved schedule (Read-only)` (default) and `Working copy (Edit together)`. The read-only tab shows the group schedule without editable controls, warns when `hasUnsavedChanges` is true (clearly distinguishing `savedRevision` from `currentRevision`), and provides an `Edit together` button to switch to the collaborative editor.
+- **Rejected:** Creating a separate duplicate backend endpoint or new database migration just for the read-only view.
+- **Limitations:** When `hasUnsavedChanges` is true, the read-only tab still displays `copy.days` from `GET /working-copy` with a warning banner noting that working edits exist ahead of `savedRevision`; fetching a dedicated immutable `savedRevision` snapshot payload remains a follow-up if strict separation is needed during concurrent editing. Frontend lint/type-check should be run before committing.
+- **Evidence:** `src/WebFrontend/src/pages/PlanEntryPage.tsx`, `src/WebFrontend/src/pages/SharedScheduleEditor.tsx`, `docs/AI_LOG/AI_LOG_PA5.md`.
+
+### Follow-up (2026-12-24) - Split Plan a trip and My plans; remove spurious Review plan topbar tab
+
+- **What changed:**
+  - `src/WebFrontend/src/components/PlacesHeader.tsx`: Added `My plans` (`/plans`) to the topbar and removed the dynamic `Review plan` tab whose regex (`/plan/(?!agent$|manual$)([^/]+)`) erroneously matched `/plan/shared/:scheduleId` and showed a `Review plan` tab during manual/shared editing.
+  - `src/WebFrontend/src/pages/MyPlansPage.tsx`: New page at `/plans` listing `Saved group plans` (opening `/plan/shared/:scheduleId`) separately from `My private drafts` (opening `/plan/manual/:scheduleId`).
+  - `src/WebFrontend/src/pages/PlanEntryPage.tsx`: Simplified `/plan` to focus on creating a new trip (mode + group + start CTA), with a `View My plans` link.
+  - `src/WebFrontend/src/App.tsx`: Added protected route `/plans` → `MyPlansPage`. The existing `/plan/:runId/review` route for Agent Confirmation 2 remains intact.

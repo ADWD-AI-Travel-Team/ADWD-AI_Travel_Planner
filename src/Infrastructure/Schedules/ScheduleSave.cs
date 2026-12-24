@@ -129,12 +129,12 @@ public sealed class ScheduleSave(
             return SaveOutcome.Success(storedResult, 200);
         }
 
-        if (schedule.SavedRevision == request.Revision)
-            return SaveOutcome.Failure(409, "already-saved", "This revision is already saved.");
         if (schedule.CurrentRevision != request.Revision)
             return SaveOutcome.Failure(
                 409, "revision-conflict", "The schedule changed. Reload it before saving.",
                 currentRevision: schedule.CurrentRevision);
+        if (schedule.SavedRevision == request.Revision)
+            return SaveOutcome.Failure(409, "already-saved", "This revision is already saved.");
 
         if (request.Days.Count is < 1 or > 7
             || request.Days.Any(day => day.Stops.Count is < 1 or > 12))
@@ -155,6 +155,14 @@ public sealed class ScheduleSave(
                 "draft-changed",
                 "The submitted schedule is not the persisted revision. Save your edits to the draft first.",
                 currentRevision: schedule.CurrentRevision);
+        var previouslyRemovedPins = JsonSerializer.Deserialize<IReadOnlyList<string>>(
+            persisted.RemovedPinnedPlaceIds, RequestJsonOptions) ?? [];
+        if (!persisted.PinRemovalAcknowledged
+            && request.RemovedPinnedPlaceIds.Any(
+                placeId => !previouslyRemovedPins.Contains(placeId, StringComparer.Ordinal)))
+            return SaveOutcome.Failure(
+                422, "invalid-schedule",
+                "An original pin removal is missing owner acknowledgment.");
 
         if (planning.TotalBudgetVnd is not { } groupTotal)
             return SaveOutcome.Failure(422, "invalid-schedule", "A required budget is not configured.");
@@ -228,14 +236,15 @@ public sealed class ScheduleSave(
             RequestFingerprint = fingerprint,
             ResultRevision = request.Revision
         });
-        if (planning.FirstSavedAt is null)
+        var isFirstSave = planning.FirstSavedAt is null;
+        if (isFirstSave)
             planning.FirstSavedAt = now;
         await dbContext.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return SaveOutcome.Success(
             new SaveResult(scheduleId, request.Revision, request.Revision,
                 totals.Values.Sum(), members, now),
-            201);
+            isFirstSave ? 201 : 200);
     }
 
     private async Task<SaveResult> ReadStoredResultAsync(

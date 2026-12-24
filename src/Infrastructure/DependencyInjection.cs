@@ -79,6 +79,7 @@ public static class DependencyInjection
         services.AddScoped<IGraph1ItineraryDraftReader, Graph1ItineraryDraftReader>();
         services.AddScoped<IScheduleDraftStore, ScheduleDraftStore>();
         services.AddScoped<IScheduleSave, ScheduleSave>();
+        services.AddScoped<IScheduleWorkingCopyStore, ScheduleWorkingCopyStore>();
         services.AddScoped<IGraph2ScheduleReader, Graph2ScheduleReader>();
         services.AddScoped<IMomentPosts, MomentPosts>();
         services.AddScoped<IPromotions, Promotions>();
