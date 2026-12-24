@@ -103,12 +103,6 @@ export function MyPlacesPage() {
       </section>
 
       <main className="places-workspace">
-        <header className="places-page-heading">
-          <h1>My places</h1>
-          <p>
-            Your personal saved wishlist and visited check-ins in Ho Chi Minh City. Saving or checking in does not create or publish an itinerary plan.
-          </p>
-        </header>
 
         <div className="places-collections">
           {error && (

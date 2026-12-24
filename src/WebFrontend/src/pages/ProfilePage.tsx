@@ -142,10 +142,6 @@ export function ProfilePage() {
 
       <main className="profile-workspace">
         <div className="profile-content">
-          <header className="profile-page-heading">
-            <h1>My profile</h1>
-            <p>View your display name and manage your saved personal travel interests.</p>
-          </header>
 
           {error && (
             <div className="profile-notice profile-notice-error" role="alert">

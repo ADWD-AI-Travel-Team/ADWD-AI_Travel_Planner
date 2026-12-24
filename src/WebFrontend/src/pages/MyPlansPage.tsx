@@ -55,10 +55,6 @@ export function MyPlansPage() {
       </section>
       <main className="f7-workspace">
         <div className="f7-heading">
-          <div className="f7-heading-copy">
-            <h1>My plans</h1>
-            <p>View saved group schedules, edit together, or continue your private drafts.</p>
-          </div>
           <div className="f7-heading-actions">
             <Link className="f7-button f7-button-primary f7-button-small" to="/plan">
               Plan a new trip

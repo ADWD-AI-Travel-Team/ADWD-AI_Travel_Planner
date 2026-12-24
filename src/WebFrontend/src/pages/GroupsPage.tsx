@@ -150,10 +150,6 @@ export function GroupsPage() {
       </section>
       <main className="places-workspace f3-workspace">
         <header className="f3-page-heading">
-          <div>
-            <h1>My groups</h1>
-            <p>Manage your travel groups, invitations and shared budgets. You can reuse a group across multiple plans.</p>
-          </div>
           <div className="f3-heading-actions">
             <button className="f3-button f3-button-primary" type="button" onClick={() => {
               setDialogError('')

@@ -269,7 +269,7 @@ export function ReviewPlanPage() {
 
   async function saveDraft() {
     if (!draft) return;
-    if (!hasChanges) {
+    if (draft.scheduleId && !hasChanges) {
       setError("Change something in the plan before saving the draft.");
       return;
     }
@@ -454,7 +454,7 @@ export function ReviewPlanPage() {
                 <button
                   className="g1-secondary"
                   type="button"
-                  disabled={busy || !hasChanges || !workingValid || saved || alreadySaved}
+                  disabled={busy || (Boolean(draft.scheduleId) && !hasChanges) || !workingValid || saved || alreadySaved}
                   onClick={() => void saveDraft()}
                 >
                   {busy ? "Working…" : draft.scheduleId ? "Save draft edits" : "Save draft"}
