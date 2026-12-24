@@ -382,3 +382,24 @@ supplied for that entry; it is not evidence of an action that occurred.
   - Inspected `http://localhost:5044/auth/csrf` and found `Set-Cookie` returned `samesite=none` without `Secure`, causing Chrome to reject the cookie on HTTP localhost. Updated [Program.cs](../../src/WebApi/Program.cs) to use `SameSiteMode.Lax` for the antiforgery cookie in `Development` while keeping `AuthCookiePolicy.SameSite` + `CookieSecurePolicy.Always` in production.
 - **Validation:** Frontend `npm.cmd run lint` (0 errors) and `npm.cmd run build` succeeded.
 - **Evidence:** [apiClient.ts](../../src/WebFrontend/src/apis/apiClient.ts), [Program.cs](../../src/WebApi/Program.cs).
+
+---
+
+## 2026-12-24 - F8 branch and HTTP contract proposal
+
+- **Tool / model:** Cursor / Claude Opus 4.6 (Agent mode).
+- **Part of the work:** PA5 criterion 2 (remaining scope) and the AI log (criterion 6).
+- **Branch:** `feature/f8-collaborative-schedule-editing`, created from `main` at `be03ef2` (PR #80 that merged F7). Working tree was clean before this entry.
+- **Task given:** Create a new branch for Feature 8, then write the contract files for F8 and record the work in the PA5 AI log with a suggested commit name.
+- **Sources read:** `docs/Specs/feature-8-collaborative-schedule-editing.md`, `docs/Specs/feature-6-backend-validator.md`, `docs/Specs/feature-5-human-confirmations-and-private-drafts.md`, `docs/contract/feature-7/` (`README.md`, `get-schedule-draft.md`, `put-schedule-draft.md`, `post-schedule-save.md`), `src/WebApi/Controllers/SchedulesController.cs`, `ScheduleDraftsController.cs`, `src/Application/Schedules/ScheduleSaveContracts.cs`, `src/Infrastructure/Schedules/ScheduleDraftStore.cs`, `ScheduleSave.cs`, `src/Domain/Entities/Schedule.cs`.
+- **What the assistant produced:** `docs/contract/feature-8/` (English canonical, matching the F7 layout):
+  - `README.md`: operation table, shared conventions, shared error codes, and invariants (saved-group-only access, one monotonic `currentRevision` with separate `savedRevision`, full-copy replacement, durable retry receipts, atomic transaction, F6 sole publication gate, immutable pin evidence, bounded 5-second polling).
+  - `get-schedule-working-copy.md`: `GET /schedules/{scheduleId}/working-copy` — side-effect-free read starting from the saved revision; `404` for never-saved/individual schedules, `403` for nonmembers.
+  - `put-schedule-working-copy.md`: `PUT /schedules/{scheduleId}/working-copy` — `expectedRevision`, canonical UUID `Idempotency-Key`, complete F6 structural shape, `409 working-copy-conflict` carrying `currentRevision` and the latest authorized snapshot, receipt replay semantics, owner pin-removal acknowledgment, 256 KiB / 7-day / 12-stop / 60-attempts-per-minute limits.
+  - `post-schedule-save.md`: F8 coordination on the existing `POST /schedules/{scheduleId}/save` — owner-only publication, exact persisted working revision, unchanged V1–V5 gate, `savedRevision` advancing without resetting the content revision, failure isolation.
+- **Changed through human review:** None in this entry. The F8 spec explicitly deferred wire payloads, headers and Problem types for team review, so every proposed field/code is marked as a proposal and existing codes are labeled as such.
+- **Rejected:** Changing V1–V5 or F6 Save authority; adding a realtime dependency; inventing automatic merges or silent rescheduling; committing or pushing automatically; adding Vietnamese copies before the English proposal is reviewed.
+- **How we checked it:** Each field, status and limit was derived from the F8/F6/F5 specs and the existing F5/F6/F7 controllers, stores and DTOs. Docs only, so no build or test command was run.
+- **Limitations:** The working-copy endpoints are not implemented; payloads, headers and codes remain proposals for team review. One explicit review item is recorded in `post-schedule-save.md`: whether Save conflicts should keep F6's `revision-conflict`/`draft-changed` or adopt `working-copy-conflict`. Owner departure/transfer, personal post-Save editing and receipt retention remain open product/database decisions in the F8 spec.
+- **Evidence:** `docs/contract/feature-8/` (4 files), branch `feature/f8-collaborative-schedule-editing`.
+- **Suggested commit:** `docs(contract): add the F8 collaborative editing HTTP contract proposal`.
