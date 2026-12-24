@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { PlacesHeader } from "../components/PlacesHeader";
-import { getApiErrorMessage } from "../apis/errors";
+import { getApiErrorMessage, isConflictError } from "../apis/errors";
 import { getGraph1Run, type Graph1Run } from "../apis/graph1";
 import {
   bindRunDraft,
@@ -112,6 +112,12 @@ function mergePersisted(previous: ItineraryDraft, persisted: PrivateDraft): Itin
       }),
     })),
   };
+}
+
+function conflictOrApiMessage(cause: unknown, fallback: string): string {
+  return isConflictError(cause)
+    ? "This draft changed or was already saved. Reload the latest revision and reapply your edits; your local changes were not overwritten."
+    : getApiErrorMessage(cause, fallback);
 }
 
 /**
@@ -273,7 +279,7 @@ export function ReviewPlanPage() {
     try {
       await persistWorkingCopy(draft);
     } catch (cause) {
-      setError(getApiErrorMessage(cause, "Could not save your draft."));
+      setError(conflictOrApiMessage(cause, "Could not save your draft."));
     } finally {
       setBusy(false);
     }
@@ -300,7 +306,7 @@ export function ReviewPlanPage() {
     } catch (cause) {
       const issues = readSaveViolations(cause);
       setViolations(issues);
-      setError(getApiErrorMessage(cause, "Could not save your plan."));
+      setError(conflictOrApiMessage(cause, "Could not save your plan."));
     } finally {
       setBusy(false);
     }

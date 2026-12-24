@@ -12,6 +12,8 @@ import { GroupsPage } from './pages/GroupsPage'
 import { GroupDetailPage } from './pages/GroupDetailPage'
 import { GroupInvitationPage } from './pages/GroupInvitationPage'
 import { AIPlanningPage } from './pages/AIPlanningPage'
+import { ManualPlanningPage } from './pages/ManualPlanningPage'
+import { PlanEntryPage } from './pages/PlanEntryPage'
 import { ReviewPlanPage } from './pages/ReviewPlanPage'
 import { FeedPage } from './pages/FeedPage'
 import { PromotionsPage } from './pages/PromotionsPage'
@@ -41,9 +43,13 @@ function App() {
               <Route path="/promotions" element={<PromotionsPage />} />
               <Route path="/groups" element={<GroupsPage />} />
               <Route path="/groups/:groupId" element={<GroupDetailPage />} />
-              <Route path="/plan" element={<AIPlanningPage />} />
+              <Route path="/plan" element={<PlanEntryPage />} />
+              <Route path="/plan/agent" element={<AIPlanningPage />} />
               <Route path="/plan/:runId" element={<AIPlanningPage />} />
               <Route path="/plan/:runId/review" element={<ReviewPlanPage />} />
+              <Route path="/plan/manual" element={<ManualPlanningPage />} />
+              <Route path="/plan/manual/:scheduleId" element={<ManualPlanningPage />} />
+              <Route path="/manual-plan" element={<Navigate to="/plan" replace />} />
             </Route>
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>

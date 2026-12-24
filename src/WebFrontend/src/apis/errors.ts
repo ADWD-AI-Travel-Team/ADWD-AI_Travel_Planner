@@ -5,6 +5,10 @@ type ApiProblem = {
   detail?: string
 }
 
+export function isConflictError(error: unknown): boolean {
+  return axios.isAxiosError(error) && error.response?.status === 409;
+}
+
 export function getApiErrorMessage(error: unknown, fallback: string): string {
   if (axios.isAxiosError<ApiProblem>(error)) {
     return error.response?.data?.detail

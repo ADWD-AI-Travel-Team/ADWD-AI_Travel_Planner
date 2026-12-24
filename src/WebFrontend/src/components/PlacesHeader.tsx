@@ -26,7 +26,7 @@ const NAV_ITEMS: NavItem[] = [
 export function PlacesHeader({ isDetail = false }: PlacesHeaderProps) {
   const { pathname } = useLocation()
   const { status } = useAuth()
-  const planRunId = /^\/plan\/([^/]+)/.exec(pathname)?.[1]
+  const planRunId = /^\/plan\/(?!agent$|manual$)([^/]+)/.exec(pathname)?.[1]
   const navItems = planRunId
     ? [...NAV_ITEMS, { to: `/plan/${planRunId}/review`, label: 'Review plan', match: (path: string) => path === `/plan/${planRunId}/review` }]
     : NAV_ITEMS

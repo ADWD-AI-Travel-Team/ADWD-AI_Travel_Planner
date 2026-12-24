@@ -1,0 +1,1 @@
+{"type":"https://github.com/nqthai37/Wandora/blob/main/docs/contract/save-plan.md#payload-too-large","title":"Request too large","status":413,"detail":"The request body exceeds 16384 bytes.","instance":"/api/v1/plans/886d5666-f4bf-4dda-aa86-b2818e5587af/save"}
