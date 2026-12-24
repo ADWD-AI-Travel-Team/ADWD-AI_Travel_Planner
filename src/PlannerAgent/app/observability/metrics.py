@@ -1,12 +1,12 @@
 from dataclasses import dataclass
 
 from opentelemetry import metrics
-from opentelemetry.exporter.otlp.proto.grpc.metric_exporter import OTLPMetricExporter
 from opentelemetry.sdk.metrics import MeterProvider
 from opentelemetry.sdk.metrics.export import PeriodicExportingMetricReader
 from opentelemetry.sdk.resources import Resource
 
 from app.config import Settings
+from app.observability.otlp import create_metric_exporter
 
 
 @dataclass(frozen=True)
@@ -20,8 +20,8 @@ class MessagingMetrics:
 def configure_metrics(settings: Settings) -> tuple[MeterProvider, MessagingMetrics]:
     resource = Resource.create({"service.name": settings.otel_service_name})
     readers: list[PeriodicExportingMetricReader] = []
-    if settings.otel_exporter_otlp_endpoint:
-        exporter = OTLPMetricExporter(endpoint=settings.otel_exporter_otlp_endpoint)
+    exporter = create_metric_exporter(settings)
+    if exporter is not None:
         readers.append(PeriodicExportingMetricReader(exporter))
 
     provider = MeterProvider(resource=resource, metric_readers=readers)

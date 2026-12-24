@@ -1,0 +1,80 @@
+{
+  "title": "AI Travel Planner — Planning Observability (F9 / PA5)",
+  "uid": "atp-planning-f9",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "30s",
+  "time": { "from": "now-1h", "to": "now" },
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "SLO Compliance (<= 60s, 1h)",
+      "gridPos": { "x": 0, "y": 0, "w": 6, "h": 4 },
+      "targets": [{ "expr": "planning:slo_compliance_ratio:1h * 100", "refId": "A" }],
+      "fieldConfig": { "defaults": { "unit": "percent", "thresholds": { "mode": "absolute", "steps": [{ "color": "red", "value": null }, { "color": "green", "value": 90 }] } } }
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Plans per hour",
+      "gridPos": { "x": 6, "y": 0, "w": 6, "h": 4 },
+      "targets": [{ "expr": "sum(increase(planning_runs_total{environment=\"production\"}[1h]))", "refId": "A" }]
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Plan active time p50 & p90 (production)",
+      "gridPos": { "x": 12, "y": 0, "w": 12, "h": 6 },
+      "targets": [
+        { "expr": "histogram_quantile(0.50, sum(rate(planning_run_active_seconds_bucket{environment=\"production\"}[5m])) by (le))", "legendFormat": "p50", "refId": "A" },
+        { "expr": "histogram_quantile(0.90, sum(rate(planning_run_active_seconds_bucket{environment=\"production\"}[5m])) by (le))", "legendFormat": "p90", "refId": "B" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "s" } }
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Tool calls with correct structure (%)",
+      "gridPos": { "x": 0, "y": 4, "w": 6, "h": 4 },
+      "targets": [{ "expr": "100 * sum(increase(planning_tool_calls_total{valid_structure=\"true\"}[1h])) / clamp_min(sum(increase(planning_tool_calls_total[1h])), 1)", "refId": "A" }],
+      "fieldConfig": { "defaults": { "unit": "percent" } }
+    },
+    {
+      "id": 5,
+      "type": "stat",
+      "title": "Repair rounds (1h)",
+      "gridPos": { "x": 6, "y": 4, "w": 6, "h": 4 },
+      "targets": [{ "expr": "sum(increase(planning_repair_rounds_total[1h]))", "refId": "A" }]
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Validator violations blocked",
+      "gridPos": { "x": 0, "y": 8, "w": 8, "h": 6 },
+      "targets": [{ "expr": "sum by (code) (increase(planning_validator_violations_total[1h]))", "legendFormat": "{{code}}", "refId": "A" }]
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "Runs stopped by 12-call or 90s limit",
+      "gridPos": { "x": 8, "y": 8, "w": 8, "h": 6 },
+      "targets": [{ "expr": "sum by (outcome) (increase(planning_runs_total{outcome=~\"tool-call-limit|active-time-limit\"}[1h]))", "legendFormat": "{{outcome}}", "refId": "A" }]
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "Model errors and timeouts",
+      "gridPos": { "x": 16, "y": 8, "w": 8, "h": 6 },
+      "targets": [{ "expr": "sum by (model, outcome) (increase(planning_model_requests_total{outcome=~\"error|timeout\"}[1h]))", "legendFormat": "{{model}} ({{outcome}})", "refId": "A" }]
+    },
+    {
+      "id": 9,
+      "type": "timeseries",
+      "title": "Model spend (USD) vs cap",
+      "gridPos": { "x": 0, "y": 14, "w": 24, "h": 6 },
+      "targets": [{ "expr": "sum by (model) (increase(planning_model_cost_usd_total[24h]))", "legendFormat": "{{model}}", "refId": "A" }],
+      "fieldConfig": { "defaults": { "unit": "currencyUSD" } }
+    }
+  ]
+}

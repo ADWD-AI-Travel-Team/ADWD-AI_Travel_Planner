@@ -8,6 +8,7 @@ using AITravelPlanner.Application.Schedules;
 using AITravelPlanner.Domain.Places;
 using AITravelPlanner.Infrastructure.Graph1;
 using AITravelPlanner.Infrastructure.Places;
+using AITravelPlanner.Infrastructure.Observability;
 using Domain.Entities;
 using Infrastructure.Persistence.Contexts;
 using Microsoft.AspNetCore.Hosting;
@@ -193,7 +194,23 @@ public sealed class ScheduleSave(
             weather,
             caps,
             groupTotal);
-        var violations = ScheduleValidator.Validate(context, request, out var totals);
+        var runId = await dbContext.AgentRuns.AsNoTracking()
+            .Where(item => item.PlanningSessionId == planning.PlanningSessionId)
+            .Select(item => (Guid?)item.RunId).SingleOrDefaultAsync(cancellationToken);
+        IReadOnlyList<SaveViolation> violations;
+        IReadOnlyDictionary<string, long> totals;
+        using (var validation = PlanningTelemetry.Start(
+                   "backend.final_validator", runId, planning.PlanningSessionId))
+        {
+            validation.Set("schedule.revision", request.Revision);
+            validation.Set("validation.phase", "F6");
+            violations = ScheduleValidator.Validate(context, request, out totals);
+            validation.Set("validation.violation_count", violations.Count);
+            foreach (var rule in new[] { "V1", "V2", "V3", "V4", "V5" })
+                validation.Set($"validation.{rule}.count", violations.Count(item => item.Rule == rule));
+            PlanningTelemetry.RecordValidation("F6", violations.Count == 0, violations.Select(item => item.Rule));
+            validation.Complete(violations.Count == 0 ? "passed" : "blocked");
+        }
         if (violations.Count > 0)
         {
             await transaction.RollbackAsync(cancellationToken);

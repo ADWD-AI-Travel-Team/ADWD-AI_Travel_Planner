@@ -56,6 +56,8 @@ class Settings(BaseSettings):
     cloudinary_delivery_type: Literal["authenticated", "private", "upload"] = "authenticated"
     otel_service_name: str = "planner-agent"
     otel_exporter_otlp_endpoint: str | None = None
+    otel_exporter_otlp_protocol: Literal["grpc", "http/protobuf"] = "grpc"
+    otel_exporter_otlp_headers: SecretStr | None = Field(default=None, repr=False)
     log_level: str = "INFO"
 
 

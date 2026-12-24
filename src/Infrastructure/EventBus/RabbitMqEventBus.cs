@@ -1,4 +1,7 @@
 using System.Text;
+using System.Diagnostics;
+using System.Text.Json;
+using AITravelPlanner.Infrastructure.Observability;
 using Application.Abstractions.Messaging;
 using Microsoft.Extensions.Options;
 using RabbitMQ.Client;
@@ -36,6 +39,18 @@ public sealed class RabbitMqEventBus : IEventBus, IAsyncDisposable
         ArgumentException.ThrowIfNullOrWhiteSpace(messageId);
         ArgumentNullException.ThrowIfNull(payload);
 
+        Guid? runId = null;
+        try
+        {
+            using var document = JsonDocument.Parse(payload);
+            if (document.RootElement.ValueKind == JsonValueKind.Object
+                && document.RootElement.TryGetProperty("RunId", out var id)
+                && id.ValueKind == JsonValueKind.String && id.TryGetGuid(out var parsed))
+                runId = parsed;
+        }
+        catch (JsonException) { /* Non-planning messages have no run identity. */ }
+        using var telemetry = PlanningTelemetry.Start("dispatch.publish", runId);
+
         await _publishLock.WaitAsync(cancellationToken);
         try
         {
@@ -46,6 +61,12 @@ public sealed class RabbitMqEventBus : IEventBus, IAsyncDisposable
                 ContentType = "application/json",
                 DeliveryMode = DeliveryModes.Persistent
             };
+            if (Activity.Current is { Id: { } traceparent } activity)
+            {
+                properties.Headers = new Dictionary<string, object?> { ["traceparent"] = traceparent };
+                if (activity.TraceStateString is { } tracestate)
+                    properties.Headers["tracestate"] = tracestate;
+            }
 
             await channel.BasicPublishAsync(
                 exchange: _options.ExchangeName,
@@ -54,6 +75,7 @@ public sealed class RabbitMqEventBus : IEventBus, IAsyncDisposable
                 basicProperties: properties,
                 body: Encoding.UTF8.GetBytes(payload),
                 cancellationToken: cancellationToken);
+            telemetry.Complete("success");
         }
         catch
         {

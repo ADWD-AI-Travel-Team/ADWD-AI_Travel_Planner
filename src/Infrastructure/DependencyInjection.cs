@@ -25,6 +25,7 @@ using AITravelPlanner.Infrastructure.Graph1;
 using AITravelPlanner.Application.Schedules;
 using AITravelPlanner.Infrastructure.Schedules;
 using AITravelPlanner.Infrastructure.Social;
+using AITravelPlanner.Infrastructure.Observability;
 using AITravelPlanner.Infrastructure.Storage;
 using Application.Abstractions.Storage;
 
@@ -87,6 +88,7 @@ public static class DependencyInjection
         services.AddHttpClient<ICompanionMatchScorer, OpenAiCompanionMatchScorer>(client =>
             client.Timeout = TimeSpan.FromSeconds(25));
         services.AddScoped<ICompanionService, CompanionService>();
+        services.AddScoped<IProblemReportService, ProblemReportService>();
         services.AddOptions<CloudinaryOptions>().BindConfiguration("Cloudinary");
         services.AddOptions<RabbitMqOptions>().BindConfiguration("RabbitMQ");
         services.AddSingleton<IEventBus, RabbitMqEventBus>();
