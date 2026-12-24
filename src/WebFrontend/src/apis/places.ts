@@ -121,3 +121,27 @@ export function getPlaces(query: URLSearchParams, signal?: AbortSignal) {
 export function getPlaceDetail(placeId: string, signal?: AbortSignal) {
   return getJson<PlaceDetail>(`/places/${encodeURIComponent(placeId)}`, signal)
 }
+
+const CATALOG_PAGE_SIZE = 50
+const MAX_CATALOG_PAGES = 10
+
+export async function loadAllPlaces(signal?: AbortSignal): Promise<PlaceSummary[]> {
+  const firstParams = new URLSearchParams({
+    page: '1',
+    pageSize: String(CATALOG_PAGE_SIZE),
+  })
+  const firstPage = await getPlaces(firstParams, signal)
+  const collected = [...firstPage.items]
+  const totalPages = Math.min(firstPage.totalPages, MAX_CATALOG_PAGES)
+
+  for (let page = 2; page <= totalPages; page += 1) {
+    const params = new URLSearchParams({
+      page: String(page),
+      pageSize: String(CATALOG_PAGE_SIZE),
+    })
+    const nextPage = await getPlaces(params, signal)
+    collected.push(...nextPage.items)
+  }
+
+  return collected
+}

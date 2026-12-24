@@ -225,9 +225,14 @@ public sealed class AuthController(
 
         if (Request.Headers.TryGetValue("Origin", out var origin))
         {
-            var allowedOrigin = configuration["Auth:FrontendOrigin"];
-            if (string.IsNullOrWhiteSpace(allowedOrigin)
-                || !string.Equals(origin.ToString(), allowedOrigin, StringComparison.Ordinal))
+            var requestOrigin = origin.ToString();
+            var frontendOrigin = configuration["Auth:FrontendOrigin"];
+            var adminOrigin = configuration["Auth:AdminOrigin"];
+            var isAllowed = (!string.IsNullOrWhiteSpace(frontendOrigin)
+                    && string.Equals(requestOrigin, frontendOrigin, StringComparison.Ordinal))
+                || (!string.IsNullOrWhiteSpace(adminOrigin)
+                    && string.Equals(requestOrigin, adminOrigin, StringComparison.Ordinal));
+            if (!isAllowed)
             {
                 return CreateProblem(
                     StatusCodes.Status403Forbidden,

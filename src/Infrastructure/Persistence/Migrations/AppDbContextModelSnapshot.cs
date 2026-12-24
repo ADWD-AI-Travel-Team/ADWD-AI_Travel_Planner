@@ -174,6 +174,103 @@ namespace AITravelPlanner.Infrastructure.Persistence.Migrations
                     b.ToTable("check_ins", (string)null);
                 });
 
+            modelBuilder.Entity("Domain.Entities.CompanionDiscoverySetting", b =>
+                {
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_id");
+
+                    b.Property<bool>("OptedIn")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("opted_in");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("AccountId");
+
+                    b.HasIndex("OptedIn");
+
+                    b.ToTable("companion_discovery_settings", (string)null);
+                });
+
+            modelBuilder.Entity("Domain.Entities.CompanionGroupInvitation", b =>
+                {
+                    b.Property<Guid>("InviteId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("invite_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at");
+
+                    b.Property<Guid>("GroupId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("group_id");
+
+                    b.Property<string>("GroupName")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("group_name");
+
+                    b.Property<string>("InvitationUrl")
+                        .IsRequired()
+                        .HasMaxLength(1024)
+                        .HasColumnType("character varying(1024)")
+                        .HasColumnName("invitation_url");
+
+                    b.Property<Guid>("SenderAccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("sender_account_id");
+
+                    b.Property<Guid>("TargetAccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("target_account_id");
+
+                    b.HasKey("InviteId");
+
+                    b.HasIndex("GroupId");
+
+                    b.HasIndex("SenderAccountId", "TargetAccountId");
+
+                    b.HasIndex("TargetAccountId", "CreatedAt");
+
+                    b.ToTable("companion_group_invitations", (string)null);
+                });
+
+            modelBuilder.Entity("Domain.Entities.CompanionInterest", b =>
+                {
+                    b.Property<Guid>("SenderAccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("sender_account_id");
+
+                    b.Property<Guid>("TargetAccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("target_account_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.HasKey("SenderAccountId", "TargetAccountId");
+
+                    b.HasIndex("TargetAccountId");
+
+                    b.ToTable("companion_interests", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_companion_interests_not_self", "sender_account_id <> target_account_id");
+                        });
+                });
+
             modelBuilder.Entity("Domain.Entities.Graph1DispatchIntent", b =>
                 {
                     b.Property<Guid>("RunId")
@@ -337,6 +434,99 @@ namespace AITravelPlanner.Infrastructure.Persistence.Migrations
                     b.ToTable("group_mutation_receipts", null, t =>
                         {
                             t.HasCheckConstraint("ck_group_mutation_receipts_status", "response_status BETWEEN 200 AND 299");
+                        });
+                });
+
+            modelBuilder.Entity("Domain.Entities.MemberBlock", b =>
+                {
+                    b.Property<Guid>("BlockerAccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("blocker_account_id");
+
+                    b.Property<Guid>("BlockedAccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("blocked_account_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.HasKey("BlockerAccountId", "BlockedAccountId");
+
+                    b.HasIndex("BlockedAccountId");
+
+                    b.ToTable("member_blocks", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_member_blocks_not_self", "blocker_account_id <> blocked_account_id");
+                        });
+                });
+
+            modelBuilder.Entity("Domain.Entities.MemberReport", b =>
+                {
+                    b.Property<Guid>("ReportId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("report_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Details")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("details");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("reason");
+
+                    b.Property<Guid>("ReporterAccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("reporter_account_id");
+
+                    b.Property<DateTimeOffset?>("ResolvedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("resolved_at");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("status");
+
+                    b.Property<Guid>("TargetId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("target_id");
+
+                    b.Property<string>("TargetType")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("target_type");
+
+                    b.HasKey("ReportId");
+
+                    b.HasIndex("ReporterAccountId", "CreatedAt");
+
+                    b.HasIndex("Status", "CreatedAt");
+
+                    b.HasIndex("ReporterAccountId", "TargetType", "TargetId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_member_reports_open_unique")
+                        .HasFilter("status = 'open'");
+
+                    b.ToTable("member_reports", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_member_reports_details_length", "details IS NULL OR char_length(details) <= 500");
+
+                            t.HasCheckConstraint("ck_member_reports_reason", "reason IN ('harassment', 'spam', 'impersonation', 'inappropriate-content', 'safety-concern', 'other')");
+
+                            t.HasCheckConstraint("ck_member_reports_status", "status IN ('open', 'resolved')");
+
+                            t.HasCheckConstraint("ck_member_reports_target_type", "target_type IN ('member', 'post', 'comment')");
                         });
                 });
 
@@ -690,6 +880,189 @@ namespace AITravelPlanner.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("ck_planning_sessions_daily_window", "daily_end > daily_start");
 
                             t.HasCheckConstraint("ck_planning_sessions_total_budget_vnd", "total_budget_vnd IS NULL OR total_budget_vnd BETWEEN 0 AND 1000000000");
+                        });
+                });
+
+            modelBuilder.Entity("Domain.Entities.Post", b =>
+                {
+                    b.Property<Guid>("PostId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("post_id");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("kind");
+
+                    b.Property<string>("ModerationStatus")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("moderation_status");
+
+                    b.Property<Guid?>("PlaceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("place_id");
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("text");
+
+                    b.Property<string>("Title")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("title");
+
+                    b.Property<DateTimeOffset?>("WithdrawnAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("withdrawn_at");
+
+                    b.HasKey("PostId");
+
+                    b.HasIndex("PlaceId");
+
+                    b.HasIndex("AccountId", "CreatedAt");
+
+                    b.HasIndex("CreatedAt", "PostId");
+
+                    b.HasIndex("Kind", "ModerationStatus", "WithdrawnAt", "CreatedAt");
+
+                    b.ToTable("posts", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_posts_kind", "kind IN ('moment', 'promotion')");
+
+                            t.HasCheckConstraint("ck_posts_kind_fields", "(kind = 'moment' AND title IS NULL AND moderation_status IS NULL AND withdrawn_at IS NULL) OR (kind = 'promotion' AND title IS NOT NULL AND char_length(title) BETWEEN 1 AND 120 AND moderation_status IN ('pending', 'approved', 'rejected'))");
+
+                            t.HasCheckConstraint("ck_posts_text_length", "char_length(text) BETWEEN 1 AND 2000");
+                        });
+                });
+
+            modelBuilder.Entity("Domain.Entities.PostComment", b =>
+                {
+                    b.Property<Guid>("CommentId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("comment_id");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<Guid>("PostId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("post_id");
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("text");
+
+                    b.HasKey("CommentId");
+
+                    b.HasIndex("AccountId", "CreatedAt");
+
+                    b.HasIndex("PostId", "CreatedAt", "CommentId");
+
+                    b.ToTable("post_comments", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_post_comments_text_length", "char_length(text) BETWEEN 1 AND 1000");
+                        });
+                });
+
+            modelBuilder.Entity("Domain.Entities.PromotionDecision", b =>
+                {
+                    b.Property<Guid>("PostId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("post_id");
+
+                    b.Property<Guid>("AdminAccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("admin_account_id");
+
+                    b.Property<DateTimeOffset>("DecidedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("decided_at");
+
+                    b.Property<string>("Decision")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("decision");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("reason");
+
+                    b.HasKey("PostId");
+
+                    b.HasIndex("AdminAccountId");
+
+                    b.ToTable("promotion_decisions", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_promotion_decisions_decision", "decision IN ('approved', 'rejected')");
+                        });
+                });
+
+            modelBuilder.Entity("Domain.Entities.ReportResolution", b =>
+                {
+                    b.Property<Guid>("ReportId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("report_id");
+
+                    b.Property<Guid>("AdminAccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("admin_account_id");
+
+                    b.Property<string>("Decision")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)")
+                        .HasColumnName("decision");
+
+                    b.Property<string>("InternalNote")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("internal_note");
+
+                    b.Property<DateTimeOffset>("ResolvedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("resolved_at");
+
+                    b.HasKey("ReportId");
+
+                    b.HasIndex("AdminAccountId");
+
+                    b.ToTable("report_resolutions", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_report_resolutions_decision", "decision IN ('no-action', 'remove-content', 'suspend-account')");
+
+                            t.HasCheckConstraint("ck_report_resolutions_note_length", "char_length(internal_note) BETWEEN 1 AND 500");
                         });
                 });
 
@@ -1302,6 +1675,63 @@ namespace AITravelPlanner.Infrastructure.Persistence.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("Domain.Entities.CompanionDiscoverySetting", b =>
+                {
+                    b.HasOne("Domain.Entities.User", "Account")
+                        .WithOne()
+                        .HasForeignKey("Domain.Entities.CompanionDiscoverySetting", "AccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Account");
+                });
+
+            modelBuilder.Entity("Domain.Entities.CompanionGroupInvitation", b =>
+                {
+                    b.HasOne("Domain.Entities.TravelGroup", "Group")
+                        .WithMany()
+                        .HasForeignKey("GroupId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Domain.Entities.User", "Sender")
+                        .WithMany()
+                        .HasForeignKey("SenderAccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Domain.Entities.User", "Target")
+                        .WithMany()
+                        .HasForeignKey("TargetAccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Group");
+
+                    b.Navigation("Sender");
+
+                    b.Navigation("Target");
+                });
+
+            modelBuilder.Entity("Domain.Entities.CompanionInterest", b =>
+                {
+                    b.HasOne("Domain.Entities.User", "Sender")
+                        .WithMany()
+                        .HasForeignKey("SenderAccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Domain.Entities.User", "Target")
+                        .WithMany()
+                        .HasForeignKey("TargetAccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Sender");
+
+                    b.Navigation("Target");
+                });
+
             modelBuilder.Entity("Domain.Entities.Graph1DispatchIntent", b =>
                 {
                     b.HasOne("Domain.Entities.AgentRun", "Run")
@@ -1365,6 +1795,36 @@ namespace AITravelPlanner.Infrastructure.Persistence.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("Domain.Entities.MemberBlock", b =>
+                {
+                    b.HasOne("Domain.Entities.User", "Blocked")
+                        .WithMany()
+                        .HasForeignKey("BlockedAccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Domain.Entities.User", "Blocker")
+                        .WithMany()
+                        .HasForeignKey("BlockerAccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Blocked");
+
+                    b.Navigation("Blocker");
+                });
+
+            modelBuilder.Entity("Domain.Entities.MemberReport", b =>
+                {
+                    b.HasOne("Domain.Entities.User", "Reporter")
+                        .WithMany()
+                        .HasForeignKey("ReporterAccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Reporter");
+                });
+
             modelBuilder.Entity("Domain.Entities.MenuItem", b =>
                 {
                     b.HasOne("Domain.Entities.Place", "Place")
@@ -1423,6 +1883,77 @@ namespace AITravelPlanner.Infrastructure.Persistence.Migrations
                     b.Navigation("Group");
 
                     b.Navigation("Owner");
+                });
+
+            modelBuilder.Entity("Domain.Entities.Post", b =>
+                {
+                    b.HasOne("Domain.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Domain.Entities.Place", "Place")
+                        .WithMany()
+                        .HasForeignKey("PlaceId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Place");
+                });
+
+            modelBuilder.Entity("Domain.Entities.PostComment", b =>
+                {
+                    b.HasOne("Domain.Entities.User", "Author")
+                        .WithMany()
+                        .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Domain.Entities.Post", "Post")
+                        .WithMany("Comments")
+                        .HasForeignKey("PostId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Author");
+
+                    b.Navigation("Post");
+                });
+
+            modelBuilder.Entity("Domain.Entities.PromotionDecision", b =>
+                {
+                    b.HasOne("Domain.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("AdminAccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Domain.Entities.Post", "Post")
+                        .WithMany("PromotionDecisions")
+                        .HasForeignKey("PostId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Post");
+                });
+
+            modelBuilder.Entity("Domain.Entities.ReportResolution", b =>
+                {
+                    b.HasOne("Domain.Entities.User", "Admin")
+                        .WithMany()
+                        .HasForeignKey("AdminAccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Domain.Entities.MemberReport", "Report")
+                        .WithOne("Resolution")
+                        .HasForeignKey("Domain.Entities.ReportResolution", "ReportId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Admin");
+
+                    b.Navigation("Report");
                 });
 
             modelBuilder.Entity("Domain.Entities.Review", b =>
@@ -1570,6 +2101,11 @@ namespace AITravelPlanner.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Domain.Entities.MemberReport", b =>
+                {
+                    b.Navigation("Resolution");
+                });
+
             modelBuilder.Entity("Domain.Entities.Place", b =>
                 {
                     b.Navigation("MenuItems");
@@ -1582,6 +2118,13 @@ namespace AITravelPlanner.Infrastructure.Persistence.Migrations
                     b.Navigation("AgentRun");
 
                     b.Navigation("Members");
+                });
+
+            modelBuilder.Entity("Domain.Entities.Post", b =>
+                {
+                    b.Navigation("Comments");
+
+                    b.Navigation("PromotionDecisions");
                 });
 
             modelBuilder.Entity("Domain.Entities.TravelGroup", b =>

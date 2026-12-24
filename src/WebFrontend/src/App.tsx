@@ -15,6 +15,9 @@ import { AIPlanningPage } from './pages/AIPlanningPage'
 import { ManualPlanningPage } from './pages/ManualPlanningPage'
 import { PlanEntryPage } from './pages/PlanEntryPage'
 import { ReviewPlanPage } from './pages/ReviewPlanPage'
+import { FeedPage } from './pages/FeedPage'
+import { PromotionsPage } from './pages/PromotionsPage'
+import { CompanionsPage } from './pages/CompanionsPage'
 import './App.css'
 import './pages/groups.css'
 
@@ -35,6 +38,9 @@ function App() {
             <Route element={<ProtectedRoutes />}>
               <Route path="/profile" element={<ProfilePage />} />
               <Route path="/my-places" element={<MyPlacesPage />} />
+              <Route path="/feed" element={<FeedPage />} />
+              <Route path="/companions" element={<CompanionsPage />} />
+              <Route path="/promotions" element={<PromotionsPage />} />
               <Route path="/groups" element={<GroupsPage />} />
               <Route path="/groups/:groupId" element={<GroupDetailPage />} />
               <Route path="/plan" element={<PlanEntryPage />} />
