@@ -466,3 +466,54 @@ supplied for that entry; it is not evidence of an action that occurred.
   - Identified that `Graph1InternalController.AuthenticateWorker()` requires `Request.IsHttps`, and provided the matching `https` launch profile + `API_PROXY_TARGET=https://localhost:7204` + `GRAPH1_CORE_URL=https://localhost:7204` startup commands.
 - **Validation:** `WebFrontend` `npm.cmd run lint` (0 errors) and `npm.cmd run build` succeeded; `PlannerAgent` `import app.main` succeeded.
 - **Evidence:** [launchSettings.json](../../src/WebApi/Properties/launchSettings.json), [PlannerAgent/.env.example](../../src/PlannerAgent/.env.example), [logging.py](../../src/PlannerAgent/app/observability/logging.py), [apiClient.ts](../../src/WebFrontend/src/apis/apiClient.ts), [AuthForm.tsx](../../src/WebFrontend/src/components/AuthForm.tsx).
+
+## 2026-12-24 - Wire planning W3C context and execution spans across services (Codex)
+
+- **Tool / model:** Codex agent.
+- **Part of the work:** PA5 distributed tracing from Core request/outbox through PlannerAgent, MCP, and Core completion processing.
+- **Task given:** Implement one connected distributed trace across Core API, durable Outbox, RabbitMQ, PlannerAgent graph execution, actual model/tool/repair/validation operations, MCP HTTP calls, and completion-event processing. Preserve existing telemetry configuration and unrelated worktree changes; add boundary tests; do not claim PA5 acceptance without a real Tempo inspection.
+- **What the assistant produced:**
+  - Updated [observability.md](../contract/feature-9/observability.md) with the selected parent-child propagation model across the durable outbox and RabbitMQ boundaries.
+  - Added nullable `TraceParent` and `TraceState` to Outbox messages. Graph 1 stores the incoming ASP.NET W3C context, and the dispatcher restores it as the parent of `outbox.dispatch` before publishing. Added migration `AddOutboxTraceContext`; it was generated but not applied to any database.
+  - Added a Core RabbitMQ consumer span that extracts valid `traceparent`/`tracestate` before dispatching inbound completion events. Existing `backend.final_validator` instrumentation remains on the actual F6 Save validation path.
+  - Added PlannerAgent RabbitMQ extraction and `planning.consume`; wrapped Graph 1/Graph 2 execution in `planning.run`; connected model, MCP tool, actual repair, and agent schema-validation spans to execution. Added W3C injection to MCP HTTPX requests and RabbitMQ completion publishes.
+  - Added bounded graceful span flush before Python tracer-provider shutdown.
+  - Added [test_distributed_tracing.py](../../src/PlannerAgent/tests/test_distributed_tracing.py) for consumer parent extraction and W3C injection on RabbitMQ/MCP, plus [test_planning_tracing.py](../../src/PlannerAgent/tests/test_planning_tracing.py) for actual planning/model/tool/repair spans.
+- **Validation:** PlannerAgent tests: **139 passed, 1 skipped** (broker integration disabled). Ruff lint and format checks passed. Core WebApi and contract test projects built with **0 warnings / 0 errors**. Targeted Core contract tests for planning instrumentation, OTLP configuration, and schedule validation passed **27 / 27**; the Graph 1 outbox trace-context persistence test passed **1 / 1**. The full contract suite did not complete in this environment and was stopped after it remained running without producing a summary.
+- **Limitations:** No new real planning run was executed and no generated trace was searched in Tempo. The example run ID supplied earlier, `69b929db-5da7-42a3-a449-0df2d333a956`, was not used for a new live run. The database migration must be applied by the deployment owner before outbox trace fields can be persisted. F6 Save can occur in a later HTTP trace; this work does not persist a trace link from the completed agent run into that later validator trace. Therefore the full one-trace/linked-trace PA5 acceptance remains **pending**. Example Tempo query after a real run: `{ span.runId = "69b929db-5da7-42a3-a449-0df2d333a956" }`.
+- **Evidence:** [OutboxMessage.cs](../../src/Infrastructure/Outbox/OutboxMessage.cs), [OutboxProcessingBackgroundService.cs](../../src/Infrastructure/BackgroundJobs/OutboxProcessingBackgroundService.cs), [RabbitMqIntegrationEventConsumer.cs](../../src/Infrastructure/EventBus/RabbitMqIntegrationEventConsumer.cs), [consumer.py](../../src/PlannerAgent/app/messaging/consumer.py), [planning.py](../../src/PlannerAgent/app/observability/planning.py), [test_distributed_tracing.py](../../src/PlannerAgent/tests/test_distributed_tracing.py), [test_planning_tracing.py](../../src/PlannerAgent/tests/test_planning_tracing.py).
+
+## 2026-12-24 - Audit and complete PA5 dashboard instrumentation (Codex)
+
+- **Part of the work:** PA5 metric instrumentation, Grafana dashboard, SLO and alert rule.
+- **Task given:** Audit existing Core and PlannerAgent instrumentation against the PA5 dashboard rubric; implement missing metrics/tests/dashboard/rules and verify emitted metrics with real planning runs before claiming completion.
+- **What the assistant produced:**
+  - Updated [planning.py](../../src/PlannerAgent/app/observability/planning.py) with terminal run outcomes, usable-plan counts, terminal active-duration and repair-round histograms, model request outcome counters, and actual token/cost recording only when provider usage/cost is supplied. Added optional configured USD spend-cap gauge in [metrics.py](../../src/PlannerAgent/app/observability/metrics.py) and [config.py](../../src/PlannerAgent/app/config.py).
+  - Added Core terminal counters and Graph 1 failure/limit duration observations in [PlanningTelemetry.cs](../../src/Infrastructure/Observability/PlanningTelemetry.cs) and [Graph1FailureRecorder.cs](../../src/Infrastructure/Graph1/Graph1FailureRecorder.cs). Accumulated Graph 1 candidate worker active time into the existing handoff duration used by Graph 2.
+  - Updated the [planning dashboard](../../ops/observability/grafana/provisioning/dashboards/planning-observability.json) for the 10 requested rubric metrics, outcome-separated production p50/p90 duration, no-data behavior, environment variable, units and descriptions. Updated [alerts.yml](../../ops/observability/alerts.yml) to match `planning-usable-within-60s-v1`; configured 30-day local Prometheus retention in [compose.observability.yaml](../../compose.observability.yaml).
+  - Added/updated Python and C# tests for emitted model metrics, spend cap, terminal labels, and exact 60-second histogram boundary.
+- **Validation:** PlannerAgent `pytest`: **142 passed, 1 skipped**; Ruff lint and format checks passed. Targeted C# instrumentation/OTLP/schedule tests passed **29 / 29** using a temporary build output because the running WebApi process held the normal Infrastructure output DLL open. Prometheus `promtool check rules` passed with **4 rules**. Dashboard JSON parsed successfully.
+- **Limitations:** No real planning run was executed in this audit, so metric emission through the deployed scrape path, Grafana rendering, actual configured model spend cap/cost coverage, and SLO alert state/history are **not verified**. No production deployment or real run is claimed. The local alert rule/history panel is configured, but deployed history still requires runtime verification.
+- **Evidence:** [PA5.md](../../PA5.md), [planning.py](../../src/PlannerAgent/app/observability/planning.py), [PlanningTelemetry.cs](../../src/Infrastructure/Observability/PlanningTelemetry.cs), [alerts.yml](../../ops/observability/alerts.yml), [planning-observability.json](../../ops/observability/grafana/provisioning/dashboards/planning-observability.json), [PlanningInstrumentationTests.cs](../../tests/AITravelPlanner.ContractTests/PlanningInstrumentationTests.cs), [test_planning_tracing.py](../../src/PlannerAgent/tests/test_planning_tracing.py).
+
+## 2026-12-24 - Apply approved outbox trace-context migration (Codex)
+
+- **Task given:** Apply the pending `AddOutboxTraceContext` database migration to fix the planning request failure.
+- **What the assistant did:** Applied migration `20261224101539_AddOutboxTraceContext`, which adds nullable `TraceParent` and `TraceState` columns to `OutboxMessages`. No existing planning runs were deleted or modified by the migration.
+- **Validation:** `dotnet ef migrations list --no-build --context AppDbContext` reports the migration as applied. The running API health endpoint returned HTTP 200 (`Healthy`).
+- **Limitation:** Did not submit another real planning request; user data and model usage were left untouched. Request recovery remains to be confirmed by retrying from the existing planning page.
+
+## 2026-12-24 - Align PA5 dashboard with supplied PlannerAgent logs (Codex)
+
+- **Task given:** Update `planning-observability.json` to match the supplied Graph 2 run and PlannerAgent log fields.
+- **What the assistant produced:** Corrected Prometheus queries to match the emitted planning counters/histograms and provisioning datasource name; added two Loki log panels, one filtered by the supplied `runId` and `traceId`, and one for `command-not-claimable`, Graph 2 invocation exceptions, retries and dead-letter messages. Kept log correlation identifiers in Loki queries rather than Prometheus labels.
+- **Validation:** Parsed dashboard JSON and confirmed 14 panels, including both Loki panels pointing at the provisioned `Loki` datasource. `git diff --check` passed.
+- **Limitation:** Grafana/Loki is not running in the local compose session, so the LogQL queries were not exercised against a live datasource.
+- **Evidence:** [planning-observability.json](../../ops/observability/grafana/provisioning/dashboards/planning-observability.json), supplied log attachment `907ce18f-6948-4553-b767-1a03466ae595`.
+
+## 2026-12-24 - Correct PA5 dashboard datasource references for Grafana Cloud (Codex)
+
+- **Task given:** Make the planning dashboard JSON fit the user's Grafana Cloud datasources after the imported dashboard showed No data.
+- **What the assistant produced:** Restored the existing Cloud Prometheus datasource name `grafanacloud-prom` on all 12 metric panels and set both Loki panels to the known Cloud logs datasource `grafanacloud-glowingmantis777-logs`. Replaced the corrupted SLO panel title with an ASCII-safe title.
+- **Validation:** JSON parsed successfully; verified 12 Prometheus queries target `grafanacloud-prom` and both Loki queries target `grafanacloud-glowingmantis777-logs`; `git diff --check` passed.
+- **Limitation:** The Cloud dashboard was not updated through Grafana's API, and live query results were not checked. Re-import/reload this corrected JSON in Grafana Cloud to apply it.
