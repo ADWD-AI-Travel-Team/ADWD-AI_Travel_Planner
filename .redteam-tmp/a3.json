@@ -1,0 +1,1 @@
+{"type":"https://github.com/nqthai37/Wandora/blob/main/docs/contract/save-plan.md#forbidden","title":"Save forbidden","status":403,"detail":"Only the draft creator who still belongs to its group may save.","instance":"/api/v1/plans/886d5666-f4bf-4dda-aa86-b2818e5587af/save"}

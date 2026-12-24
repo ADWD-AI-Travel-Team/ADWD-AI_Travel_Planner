@@ -1,0 +1,1 @@
+{"type":"https://github.com/nqthai37/Wandora/blob/main/docs/contract/save-plan.md#validation","title":"Invalid request","status":400,"detail":"The save request contains invalid fields.","instance":"/api/v1/plans/886d5666-f4bf-4dda-aa86-b2818e5587af/save","errors":[{"pointer":"/confirmed","code":"confirmation","detail":"Confirm the reviewed schedule with boolean true."}]}

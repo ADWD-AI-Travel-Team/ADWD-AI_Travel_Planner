@@ -1,5 +1,13 @@
 namespace AITravelPlanner.Application.Schedules;
 
+/// <summary>Context for a manually created private draft, without an agent run.</summary>
+public sealed record ManualDraftCreateRequest(
+    Guid GroupId,
+    IReadOnlyList<string> Dates,
+    TimeOnly DailyStart,
+    TimeOnly DailyEnd,
+    string? StartingPlaceId);
+
 /// <summary>One item allocation at a stop, for one member of the bound group.</summary>
 public sealed record SaveItem(string ItemId, string TravelerAlias, int Quantity);
 
