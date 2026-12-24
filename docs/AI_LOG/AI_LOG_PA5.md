@@ -383,6 +383,58 @@ supplied for that entry; it is not evidence of an action that occurred.
 - **Validation:** Frontend `npm.cmd run lint` (0 errors) and `npm.cmd run build` succeeded.
 - **Evidence:** [apiClient.ts](../../src/WebFrontend/src/apis/apiClient.ts), [Program.cs](../../src/WebApi/Program.cs).
 
+---
+
+## 2026-12-24 - F8 branch and HTTP contract proposal
+
+- **Tool / model:** Cursor / Claude Opus 4.6 (Agent mode).
+- **Part of the work:** PA5 criterion 2 (remaining scope) and the AI log (criterion 6).
+- **Branch:** `feature/f8-collaborative-schedule-editing`, created from `main` at `be03ef2` (PR #80 that merged F7). Working tree was clean before this entry.
+- **Task given:** Create a new branch for Feature 8, then write the contract files for F8 and record the work in the PA5 AI log with a suggested commit name.
+- **Sources read:** `docs/Specs/feature-8-collaborative-schedule-editing.md`, `docs/Specs/feature-6-backend-validator.md`, `docs/Specs/feature-5-human-confirmations-and-private-drafts.md`, `docs/contract/feature-7/` (`README.md`, `get-schedule-draft.md`, `put-schedule-draft.md`, `post-schedule-save.md`), `src/WebApi/Controllers/SchedulesController.cs`, `ScheduleDraftsController.cs`, `src/Application/Schedules/ScheduleSaveContracts.cs`, `src/Infrastructure/Schedules/ScheduleDraftStore.cs`, `ScheduleSave.cs`, `src/Domain/Entities/Schedule.cs`.
+- **What the assistant produced:** `docs/contract/feature-8/` (English canonical, matching the F7 layout):
+  - `README.md`: operation table, shared conventions, shared error codes, and invariants (saved-group-only access, one monotonic `currentRevision` with separate `savedRevision`, full-copy replacement, durable retry receipts, atomic transaction, F6 sole publication gate, immutable pin evidence, bounded 5-second polling).
+  - `get-schedule-working-copy.md`: `GET /schedules/{scheduleId}/working-copy` — side-effect-free read starting from the saved revision; `404` for never-saved/individual schedules, `403` for nonmembers.
+  - `put-schedule-working-copy.md`: `PUT /schedules/{scheduleId}/working-copy` — `expectedRevision`, canonical UUID `Idempotency-Key`, complete F6 structural shape, `409 working-copy-conflict` carrying `currentRevision` and the latest authorized snapshot, receipt replay semantics, owner pin-removal acknowledgment, 256 KiB / 7-day / 12-stop / 60-attempts-per-minute limits.
+  - `post-schedule-save.md`: F8 coordination on the existing `POST /schedules/{scheduleId}/save` — owner-only publication, exact persisted working revision, unchanged V1–V5 gate, `savedRevision` advancing without resetting the content revision, failure isolation.
+- **Changed through human review:** None in this entry. The F8 spec explicitly deferred wire payloads, headers and Problem types for team review, so every proposed field/code is marked as a proposal and existing codes are labeled as such.
+- **Rejected:** Changing V1–V5 or F6 Save authority; adding a realtime dependency; inventing automatic merges or silent rescheduling; committing or pushing automatically; adding Vietnamese copies before the English proposal is reviewed.
+- **How we checked it:** Each field, status and limit was derived from the F8/F6/F5 specs and the existing F5/F6/F7 controllers, stores and DTOs. Docs only, so no build or test command was run.
+- **Limitations:** The working-copy endpoints are not implemented; payloads, headers and codes remain proposals for team review. One explicit review item is recorded in `post-schedule-save.md`: whether Save conflicts should keep F6's `revision-conflict`/`draft-changed` or adopt `working-copy-conflict`. Owner departure/transfer, personal post-Save editing and receipt retention remain open product/database decisions in the F8 spec.
+- **Evidence:** `docs/contract/feature-8/` (4 files), branch `feature/f8-collaborative-schedule-editing`.
+- **Suggested commit:** `docs(contract): add the F8 collaborative editing HTTP contract proposal`.
+
+---
+
+## 2026-12-24 - F7/F8 entry flow and saved schedule read-only tab
+
+- **Tool / model:** Antigravity / Gemini Helium (Low).
+- **Part of the work:** PA5 criterion 2 (remaining scope: F7 manual planning entry & F8 collaborative schedule viewing/editing) and criterion 6 (AI log).
+- **Branch:** `feature/f8-collaborative-schedule-editing`.
+- **Task given:** Review and improve the F7/F8 UI flow, add a read-only view for the group's saved/accepted schedule so members can distinguish published state from collaborative working edits, and log the changes in `AI_LOG_PA5.md`.
+- **What changed:**
+  - `src/WebFrontend/src/pages/PlanEntryPage.tsx`: Section `3. Open an existing plan or start a new one` is now always visible regardless of whether `Manual` or `Agent` mode is selected, so saved group plans are never hidden when switching modes. The action button at the bottom switches between `Start a new manual plan →` and `Continue with the agent →`.
+  - `src/WebFrontend/src/pages/SharedScheduleEditor.tsx`: Added two tabs — `Saved schedule (Read-only)` (default) and `Working copy (Edit together)`. The read-only tab shows the group schedule without editable controls, warns when `hasUnsavedChanges` is true (clearly distinguishing `savedRevision` from `currentRevision`), and provides an `Edit together` button to switch to the collaborative editor.
+- **Rejected:** Creating a separate duplicate backend endpoint or new database migration just for the read-only view.
+- **Limitations:** When `hasUnsavedChanges` is true, the read-only tab still displays `copy.days` from `GET /working-copy` with a warning banner noting that working edits exist ahead of `savedRevision`; fetching a dedicated immutable `savedRevision` snapshot payload remains a follow-up if strict separation is needed during concurrent editing. Frontend lint/type-check should be run before committing.
+- **Evidence:** `src/WebFrontend/src/pages/PlanEntryPage.tsx`, `src/WebFrontend/src/pages/SharedScheduleEditor.tsx`, `docs/AI_LOG/AI_LOG_PA5.md`.
+
+### Follow-up (2026-12-24) - Split Plan a trip and My plans; remove spurious Review plan topbar tab
+
+- **What changed:**
+  - `src/WebFrontend/src/components/PlacesHeader.tsx`: Added `My plans` (`/plans`) to the topbar and removed the dynamic `Review plan` tab whose regex (`/plan/(?!agent$|manual$)([^/]+)`) erroneously matched `/plan/shared/:scheduleId` and showed a `Review plan` tab during manual/shared editing.
+  - `src/WebFrontend/src/pages/MyPlansPage.tsx`: New page at `/plans` listing `Saved group plans` (opening `/plan/shared/:scheduleId`) separately from `My private drafts` (opening `/plan/manual/:scheduleId`).
+  - `src/WebFrontend/src/pages/PlanEntryPage.tsx`: Simplified `/plan` to focus on creating a new trip (mode + group + start CTA), with a `View My plans` link.
+  - `src/WebFrontend/src/App.tsx`: Added protected route `/plans` → `MyPlansPage`. The existing `/plan/:runId/review` route for Agent Confirmation 2 remains intact.
+
+### Follow-up (2026-12-24) - Unify topbar header, scrollbar gutter and hero banners
+
+- **What changed:**
+  - `src/WebFrontend/src/components/GroupsHeader.tsx`: Delegated directly to `<PlacesHeader />` instead of maintaining a separate nav bar missing `My plans`.
+  - `src/WebFrontend/src/pages/MyPlacesPage.tsx` and `src/WebFrontend/src/pages/ProfilePage.tsx`: Replaced copy-pasted `<header className="profile-header">` blocks (which used `✦` instead of the `explore` icon and omitted `My plans`) with `<PlacesHeader />`.
+  - `src/WebFrontend/src/index.css`: Added `scrollbar-gutter: stable;` on `html` to eliminate horizontal topbar shift when navigating between tall and short pages.
+  - `src/WebFrontend/src/pages/ProfilePage.tsx`, `MyPlacesPage.tsx`, `GroupsPage.tsx`, `PlanEntryPage.tsx`, `MyPlansPage.tsx`: Added `.catalog-hero` section directly below the header to match the visual hierarchy and description banner of `PlacesPage.tsx`.
+- **Evidence:** The six modified frontend files listed above and `docs/AI_LOG/AI_LOG_PA5.md`.
 ## 2026-12-24 - Specify PA5 run observability and stop-report contracts
 
 - **Tool / model:** Codex agent / GPT-6.1.

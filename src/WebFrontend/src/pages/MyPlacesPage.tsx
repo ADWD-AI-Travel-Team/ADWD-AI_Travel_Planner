@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
-import { SignOutButton } from '../components/SignOutButton'
+import { PlacesHeader } from '../components/PlacesHeader'
 import { useVisitedPlaces } from '../hooks/useVisitedPlaces'
 import { useWantToGo } from '../hooks/useWantToGo'
 
@@ -90,30 +89,18 @@ export function MyPlacesPage() {
 
   return (
     <div className="profile-shell">
-      <header className="profile-header">
-        <div className="profile-header-inner">
-          <div className="profile-header-top">
-            <Link className="profile-brand" to="/my-places" aria-label="AI Travel Planner My places">
-              <span className="profile-brand-mark" aria-hidden="true">✦</span>
-              <span className="profile-brand-name">AI Travel Planner</span>
-            </Link>
-            <div className="profile-header-tools">
-              <span className="profile-locale">VND · HCMC (UTC+7)</span>
-              <SignOutButton />
-            </div>
-          </div>
-          <nav className="profile-navigation" aria-label="Signed-in navigation">
-            <Link className="profile-nav-item" to="/places">Places</Link>
-            <Link className="profile-nav-item" to="/profile">Profile</Link>
-            <Link className="profile-nav-item profile-nav-item-active" to="/my-places" aria-current="page">My places</Link>
-            <Link className="profile-nav-item" to="/feed">Moments</Link>
-            <Link className="profile-nav-item" to="/companions">Companions</Link>
-            <Link className="profile-nav-item" to="/promotions">Promotions</Link>
-            <Link className="profile-nav-item" to="/groups">Groups</Link>
-            <Link className="profile-nav-item" to="/plan">Plan a trip</Link>
-          </nav>
+      <PlacesHeader />
+
+      <section className="catalog-hero" aria-labelledby="my-places-hero-title">
+        <div className="catalog-hero-inner">
+          <p className="catalog-hero-eyebrow">Ho Chi Minh City · Personal collection</p>
+          <h1 id="my-places-hero-title">My places</h1>
+          <p>
+            Keep track of your saved wishlist and visited check-ins in Ho Chi Minh City.
+            Reviews are available after you check in at a place.
+          </p>
         </div>
-      </header>
+      </section>
 
       <main className="places-workspace">
         <header className="places-page-heading">

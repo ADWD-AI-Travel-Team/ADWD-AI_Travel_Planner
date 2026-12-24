@@ -113,7 +113,7 @@ public sealed class ScheduleDraftStore(AppDbContext dbContext) : IScheduleDraftS
                     on plan.GroupId equals travelGroup.GroupId
                 where dbContext.GroupMemberships.Any(membership =>
                         membership.GroupId == plan.GroupId && membership.AccountId == accountId)
-                    && (schedule.SavedRevision == schedule.CurrentRevision
+                    && (schedule.SavedRevision != null
                         || plan.OwnerAccountId == accountId)
                 orderby plan.OpenedAt descending
                 select new
@@ -129,7 +129,7 @@ public sealed class ScheduleDraftStore(AppDbContext dbContext) : IScheduleDraftS
                     plan.Dates,
                     Days = dbContext.ScheduleRevisions
                         .Where(revision => revision.ScheduleId == schedule.ScheduleId
-                            && revision.Revision == schedule.CurrentRevision)
+                            && revision.Revision == (schedule.SavedRevision ?? schedule.CurrentRevision))
                         .Select(revision => revision.Days)
                         .FirstOrDefault()
                 })
@@ -144,10 +144,11 @@ public sealed class ScheduleDraftStore(AppDbContext dbContext) : IScheduleDraftS
                 row.CreationMode,
                 row.GroupId,
                 row.Name,
-                row.CurrentRevision,
+                row.SavedRevision ?? row.CurrentRevision,
                 row.SavedRevision,
-                row.SavedRevision == row.CurrentRevision,
+                row.SavedRevision != null,
                 row.OwnerAccountId == accountId,
+                row.SavedRevision != null && row.SavedRevision != row.CurrentRevision,
                 row.OpenedAt,
                 row.Dates.EnumerateArray().Select(item => item.GetString() ?? string.Empty).ToArray(),
                 dayCount,
