@@ -42,6 +42,17 @@ export function MyPlansPage() {
   return (
     <div className="f7-shell">
       <PlacesHeader />
+
+      <section className="catalog-hero" aria-labelledby="my-plans-hero-title">
+        <div className="catalog-hero-inner">
+          <p className="catalog-hero-eyebrow">Ho Chi Minh City · Itineraries</p>
+          <h1 id="my-plans-hero-title">My plans</h1>
+          <p>
+            Open saved group schedules, collaborate on working copies without overwriting each
+            other, or continue your private drafts.
+          </p>
+        </div>
+      </section>
       <main className="f7-workspace">
         <div className="f7-heading">
           <div className="f7-heading-copy">

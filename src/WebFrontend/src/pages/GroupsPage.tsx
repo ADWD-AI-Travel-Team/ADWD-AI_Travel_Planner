@@ -137,6 +137,17 @@ export function GroupsPage() {
   return (
     <div className="profile-shell">
       <GroupsHeader />
+
+      <section className="catalog-hero" aria-labelledby="groups-hero-title">
+        <div className="catalog-hero-inner">
+          <p className="catalog-hero-eyebrow">Ho Chi Minh City · Travel groups</p>
+          <h1 id="groups-hero-title">Groups</h1>
+          <p>
+            Create a group, invite friends with a link, set a shared group budget, and let each
+            member manage their own spending cap.
+          </p>
+        </div>
+      </section>
       <main className="places-workspace f3-workspace">
         <header className="f3-page-heading">
           <div>

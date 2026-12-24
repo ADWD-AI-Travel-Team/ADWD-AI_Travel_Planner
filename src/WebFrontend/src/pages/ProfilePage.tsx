@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
-import { SignOutButton } from '../components/SignOutButton'
+import { PlacesHeader } from '../components/PlacesHeader'
 import { useAuth } from '../contexts/useAuth'
 import { useProfile } from '../hooks/useProfile'
 
@@ -128,30 +128,18 @@ export function ProfilePage() {
 
   return (
     <div className="profile-shell">
-      <header className="profile-header">
-        <div className="profile-header-inner">
-          <div className="profile-header-top">
-            <Link className="profile-brand" to="/profile" aria-label="AI Travel Planner profile">
-              <span className="profile-brand-mark" aria-hidden="true">✦</span>
-              <span className="profile-brand-name">AI Travel Planner</span>
-            </Link>
-            <div className="profile-header-tools">
-              <span className="profile-locale">VND · HCMC (UTC+7)</span>
-              <SignOutButton />
-            </div>
-          </div>
-          <nav className="profile-navigation" aria-label="Signed-in navigation">
-            <Link className="profile-nav-item" to="/places">Places</Link>
-            <Link className="profile-nav-item profile-nav-item-active" to="/profile" aria-current="page">Profile</Link>
-            <Link className="profile-nav-item" to="/my-places">My places</Link>
-            <Link className="profile-nav-item" to="/feed">Moments</Link>
-            <Link className="profile-nav-item" to="/companions">Companions</Link>
-            <Link className="profile-nav-item" to="/promotions">Promotions</Link>
-            <Link className="profile-nav-item" to="/groups">Groups</Link>
-            <Link className="profile-nav-item" to="/plan">Plan a trip</Link>
-          </nav>
+      <PlacesHeader />
+
+      <section className="catalog-hero" aria-labelledby="profile-hero-title">
+        <div className="catalog-hero-inner">
+          <p className="catalog-hero-eyebrow">Ho Chi Minh City · Account</p>
+          <h1 id="profile-hero-title">My profile</h1>
+          <p>
+            Manage your display name and saved personal travel interests used to personalize
+            recommendations during trip planning.
+          </p>
         </div>
-      </header>
+      </section>
 
       <main className="profile-workspace">
         <div className="profile-content">

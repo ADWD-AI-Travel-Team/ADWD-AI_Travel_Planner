@@ -426,3 +426,12 @@ supplied for that entry; it is not evidence of an action that occurred.
   - `src/WebFrontend/src/pages/MyPlansPage.tsx`: New page at `/plans` listing `Saved group plans` (opening `/plan/shared/:scheduleId`) separately from `My private drafts` (opening `/plan/manual/:scheduleId`).
   - `src/WebFrontend/src/pages/PlanEntryPage.tsx`: Simplified `/plan` to focus on creating a new trip (mode + group + start CTA), with a `View My plans` link.
   - `src/WebFrontend/src/App.tsx`: Added protected route `/plans` → `MyPlansPage`. The existing `/plan/:runId/review` route for Agent Confirmation 2 remains intact.
+
+### Follow-up (2026-12-24) - Unify topbar header, scrollbar gutter and hero banners
+
+- **What changed:**
+  - `src/WebFrontend/src/components/GroupsHeader.tsx`: Delegated directly to `<PlacesHeader />` instead of maintaining a separate nav bar missing `My plans`.
+  - `src/WebFrontend/src/pages/MyPlacesPage.tsx` and `src/WebFrontend/src/pages/ProfilePage.tsx`: Replaced copy-pasted `<header className="profile-header">` blocks (which used `✦` instead of the `explore` icon and omitted `My plans`) with `<PlacesHeader />`.
+  - `src/WebFrontend/src/index.css`: Added `scrollbar-gutter: stable;` on `html` to eliminate horizontal topbar shift when navigating between tall and short pages.
+  - `src/WebFrontend/src/pages/ProfilePage.tsx`, `MyPlacesPage.tsx`, `GroupsPage.tsx`, `PlanEntryPage.tsx`, `MyPlansPage.tsx`: Added `.catalog-hero` section directly below the header to match the visual hierarchy and description banner of `PlacesPage.tsx`.
+- **Evidence:** The six modified frontend files listed above and `docs/AI_LOG/AI_LOG_PA5.md`.

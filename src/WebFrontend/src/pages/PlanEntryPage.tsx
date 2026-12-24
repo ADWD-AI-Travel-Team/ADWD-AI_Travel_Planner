@@ -59,6 +59,17 @@ export function PlanEntryPage() {
   return (
     <div className="f7-shell">
       <PlacesHeader />
+
+      <section className="catalog-hero" aria-labelledby="plan-entry-hero-title">
+        <div className="catalog-hero-inner">
+          <p className="catalog-hero-eyebrow">Ho Chi Minh City · Trip planning</p>
+          <h1 id="plan-entry-hero-title">Plan a trip</h1>
+          <p>
+            Start a new itinerary manually or with the AI agent using verified places, opening
+            hours, travel times, and group budget caps.
+          </p>
+        </div>
+      </section>
       <main className="f7-workspace">
         <div className="f7-heading">
           <div className="f7-heading-copy">
