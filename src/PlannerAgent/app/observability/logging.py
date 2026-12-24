@@ -1,9 +1,8 @@
 import json
 import logging
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from opentelemetry import trace
-from opentelemetry.exporter.otlp.proto.grpc._log_exporter import OTLPLogExporter
 from opentelemetry.sdk._logs import LoggerProvider
 from opentelemetry.sdk._logs.export import BatchLogRecordProcessor
 from opentelemetry.sdk.resources import Resource
@@ -14,6 +13,7 @@ except ImportError:
     LoggingHandler = None  # type: ignore[assignment,misc]
 
 from app.config import Settings
+from app.observability.otlp import create_log_exporter
 from app.observability.planning import run_id_context
 
 
@@ -26,7 +26,7 @@ class StructuredJsonFormatter(logging.Formatter):
 
     def format(self, record: logging.LogRecord) -> str:
         payload: dict[str, object] = {
-            "time": datetime.fromtimestamp(record.created, tz=timezone.utc).isoformat(),
+            "time": datetime.fromtimestamp(record.created, tz=UTC).isoformat(),
             "level": record.levelname,
             "service": self._service_name,
             "logger": record.name,
@@ -76,14 +76,11 @@ def configure_logging(settings: Settings) -> None:
     stream_handler.addFilter(context_filter)
     root.addHandler(stream_handler)
 
-    if settings.otel_exporter_otlp_endpoint and LoggingHandler is not None:
+    exporter = create_log_exporter(settings)
+    if exporter is not None and LoggingHandler is not None:
         resource = Resource.create({"service.name": settings.otel_service_name})
         logger_provider = LoggerProvider(resource=resource)
-        logger_provider.add_log_record_processor(
-            BatchLogRecordProcessor(
-                OTLPLogExporter(endpoint=settings.otel_exporter_otlp_endpoint),
-            )
-        )
+        logger_provider.add_log_record_processor(BatchLogRecordProcessor(exporter))
         otlp_handler = LoggingHandler(level=logging.INFO, logger_provider=logger_provider)
         otlp_handler.addFilter(context_filter)
         root.addHandler(otlp_handler)

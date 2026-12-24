@@ -9,8 +9,7 @@
       "environmentVariables": {
         "ASPNETCORE_ENVIRONMENT": "Development",
         "Auth__FrontendOrigin": "http://localhost:5173",
-        "Auth__AdminOrigin": "http://localhost:5174",
-        "OTEL_EXPORTER_OTLP_ENDPOINT": "http://localhost:4317"
+        "Auth__AdminOrigin": "http://localhost:5174"
       }
     },
     "https": {
@@ -21,8 +20,7 @@
       "environmentVariables": {
         "ASPNETCORE_ENVIRONMENT": "Development",
         "Auth__FrontendOrigin": "http://localhost:5173",
-        "Auth__AdminOrigin": "http://localhost:5174",
-        "OTEL_EXPORTER_OTLP_ENDPOINT": "http://localhost:4317"
+        "Auth__AdminOrigin": "http://localhost:5174"
       }
     }
   }

@@ -9,9 +9,18 @@ namespace AITravelPlanner.WebApi.Observability;
 
 public static class PlanningObservability
 {
+    internal const string DefaultServiceName = "core-api";
+
+    internal static string ResolveServiceName(IConfiguration configuration)
+    {
+        var configured = configuration["OTEL_SERVICE_NAME"];
+        return string.IsNullOrWhiteSpace(configured) ? DefaultServiceName : configured;
+    }
+
     public static void AddPlanningObservability(this WebApplicationBuilder builder)
     {
-        var resource = ResourceBuilder.CreateDefault().AddService("core-api")
+        var serviceName = ResolveServiceName(builder.Configuration);
+        var resource = ResourceBuilder.CreateDefault().AddService(serviceName)
             .AddAttributes(new Dictionary<string, object>
             {
                 ["deployment.environment.name"] = PlanningTelemetry.EnvironmentName
@@ -56,9 +65,12 @@ public static class PlanningObservability
 }
 
 /// <summary>Exports an explicit allowlist, never exception bodies or arbitrary span payloads.</summary>
-internal sealed class PlanningActivityLogger(ILoggerFactory factory) : IHostedService, IDisposable
+internal sealed class PlanningActivityLogger(
+    ILoggerFactory factory,
+    IConfiguration configuration) : IHostedService, IDisposable
 {
     private readonly ILogger _logger = factory.CreateLogger(PlanningTelemetry.LogCategory);
+    private readonly string _serviceName = PlanningObservability.ResolveServiceName(configuration);
     private ActivityListener? _listener;
 
     public Task StartAsync(CancellationToken cancellationToken)
@@ -79,7 +91,7 @@ internal sealed class PlanningActivityLogger(ILoggerFactory factory) : IHostedSe
         using var scope = _logger.BeginScope(new Dictionary<string, object?>
         {
             ["eventId"] = Guid.NewGuid().ToString("D"),
-            ["service"] = "core-api",
+            ["service"] = _serviceName,
             ["environment"] = PlanningTelemetry.EnvironmentName,
             ["runId"] = activity.GetTagItem("runId"),
             ["planningSessionId"] = activity.GetTagItem("planningSessionId"),
@@ -89,7 +101,8 @@ internal sealed class PlanningActivityLogger(ILoggerFactory factory) : IHostedSe
             ["outcome"] = activity.GetTagItem("outcome"),
             ["structureStatus"] = activity.GetTagItem("structureStatus")
         });
-        _logger.LogInformation("{eventName}", $"{activity.OperationName}.{stage}");
+        if (_logger.IsEnabled(LogLevel.Information))
+            _logger.LogInformation("{eventName}", $"{activity.OperationName}.{stage}");
     }
 
     public Task StopAsync(CancellationToken cancellationToken) { Dispose(); return Task.CompletedTask; }

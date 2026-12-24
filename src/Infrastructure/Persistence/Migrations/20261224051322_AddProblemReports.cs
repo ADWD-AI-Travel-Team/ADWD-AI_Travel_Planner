@@ -8,6 +8,9 @@ namespace AITravelPlanner.Infrastructure.Persistence.Migrations
     /// <inheritdoc />
     public partial class AddProblemReports : Migration
     {
+        private static readonly string[] AccountCreatedColumns = ["account_id", "created_at"];
+        private static readonly string[] RunCreatedColumns = ["run_id", "created_at"];
+
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
@@ -40,12 +43,12 @@ namespace AITravelPlanner.Infrastructure.Persistence.Migrations
             migrationBuilder.CreateIndex(
                 name: "IX_problem_reports_account_id_created_at",
                 table: "problem_reports",
-                columns: new[] { "account_id", "created_at" });
+                columns: AccountCreatedColumns);
 
             migrationBuilder.CreateIndex(
                 name: "IX_problem_reports_run_id_created_at",
                 table: "problem_reports",
-                columns: new[] { "run_id", "created_at" });
+                columns: RunCreatedColumns);
         }
 
         /// <inheritdoc />

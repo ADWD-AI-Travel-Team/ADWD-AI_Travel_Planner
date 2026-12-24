@@ -189,8 +189,12 @@ Copy-Item .env.example .env
 The Compose file supplies RabbitMQ's container DNS name (`rabbitmq`) to the
 Agent. Gemini credentials are used by `GeminiItineraryModel`; Cloudinary
 credentials are used by the private JSON storage adapters. Cloudinary assets
-are downloaded as authenticated raw JSON resources. The OTLP exporter is
-disabled unless `OTEL_EXPORTER_OTLP_ENDPOINT` is set.
+are downloaded as authenticated raw JSON resources. The OTLP exporters are
+disabled unless `OTEL_EXPORTER_OTLP_ENDPOINT` is set. Traces, metrics, and logs
+honor `OTEL_SERVICE_NAME`, `OTEL_EXPORTER_OTLP_PROTOCOL` (`grpc` default or
+`http/protobuf`), and `OTEL_EXPORTER_OTLP_HEADERS` (for example
+`Authorization=Basic <base64-credentials>`). Supply real credentials at runtime
+through environment variables or local `.env`; never commit them.
 
 | Variable | Purpose |
 | --- | --- |
@@ -205,7 +209,7 @@ disabled unless `OTEL_EXPORTER_OTLP_ENDPOINT` is set.
 | `MCP_TIMEOUT_SECONDS` | HTTP timeout for MCP requests; defaults to 10 seconds |
 | `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | Authenticated Cloudinary access |
 | `CLOUDINARY_DELIVERY_TYPE` | Cloudinary raw asset delivery type; defaults to `authenticated` |
-| `OTEL_SERVICE_NAME`, `OTEL_EXPORTER_OTLP_ENDPOINT` | OpenTelemetry resource and optional OTLP endpoint |
+| `OTEL_SERVICE_NAME`, `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_PROTOCOL`, `OTEL_EXPORTER_OTLP_HEADERS` | OpenTelemetry resource name, optional base OTLP endpoint, transport protocol, and optional auth/headers |
 
 The `ai-travel-events` direct exchange matches the Core API publisher.
 The durable `planner-agent.events` queue binds to the

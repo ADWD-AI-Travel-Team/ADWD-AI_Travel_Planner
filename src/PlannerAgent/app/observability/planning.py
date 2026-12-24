@@ -86,8 +86,15 @@ def planning_run(run_id, graph, environment):
         metrics.get_meter("planner.planning").create_histogram(
             "planning_run_active_seconds", unit="s"
         ).record(max(0, seconds), attributes())
-        logger.info("planning.run.finished", extra={"safe_event": "planning.run.finished",
-                    "outcome": run.outcome, "runId": run_id_context.get(), "graph": graph})
+        logger.info(
+            "planning.run.finished",
+            extra={
+                "safe_event": "planning.run.finished",
+                "outcome": run.outcome,
+                "runId": run_id_context.get(),
+                "graph": graph,
+            },
+        )
         for variable, token in reversed(tokens):
             variable.reset(token)
 
@@ -104,8 +111,11 @@ def finish_graph2(result):
     run = run_context.get()
     if run is not None:
         failure = result.get("failure") or {}
-        run.outcome = ("success" if result.get("status") == "draft_ready"
-                       else failure_outcome(failure.get("code")))
+        run.outcome = (
+            "success"
+            if result.get("status") == "draft_ready"
+            else failure_outcome(failure.get("code"))
+        )
         run.active_seconds = result.get("active_execution_ms", 0) / 1000
 
 
@@ -132,7 +142,11 @@ async def model_request(call, model, **kwargs):
                 ("output", "candidates_token_count", "completion_tokens"),
                 ("total", "total_token_count", "total_tokens"),
             ):
-                value = usage.get(compatible) if isinstance(usage, dict) else getattr(usage, gemini, None)
+                value = (
+                    usage.get(compatible)
+                    if isinstance(usage, dict)
+                    else getattr(usage, gemini, None)
+                )
                 known = isinstance(value, int) and not isinstance(value, bool) and value >= 0
                 if known:
                     span.set_attribute(f"gen_ai.usage.{label}_tokens", value)
@@ -140,12 +154,18 @@ async def model_request(call, model, **kwargs):
                     increment("planning_model_usage_unknown_total", model=model, reason=label)
             # No trusted price schedule exists here. Missing cost is never recorded as zero.
             spend = response.get("cost_usd") if isinstance(response, dict) else None
-            if (isinstance(spend, (float, int)) and not isinstance(spend, bool)
-                    and math.isfinite(spend) and spend >= 0):
+            if (
+                isinstance(spend, (float, int))
+                and not isinstance(spend, bool)
+                and math.isfinite(spend)
+                and spend >= 0
+            ):
                 instrument, labels = counter("planning_model_spend_usd_total", model=model)
                 instrument.add(spend, labels)
             else:
-                metrics.get_meter("planner.planning").create_counter("planning_model_spend_usd_total")
+                metrics.get_meter("planner.planning").create_counter(
+                    "planning_model_spend_usd_total"
+                )
                 increment("planning_model_usage_unknown_total", model=model, reason="cost")
                 span.set_attribute("gen_ai.usage.cost_unknown", True)
 
@@ -165,10 +185,18 @@ def observed_tool(function):
     @wraps(function)
     async def wrapped(self, *args, **kwargs):
         tool = kwargs.get("tool_name") or (args[1] if function.__name__ == "call" else args[0])
-        allowed = {"get_profile", "search_places", "get_menu", "get_weather",
-                   "get_travel_time", "compute_cost", "validate_plan"}
+        allowed = {
+            "get_profile",
+            "search_places",
+            "get_menu",
+            "get_weather",
+            "get_travel_time",
+            "compute_cost",
+            "validate_plan",
+        }
         with tool_attempt(tool if tool in allowed else "unsupported"):
             return await function(self, *args, **kwargs)
+
     return wrapped
 
 

@@ -53,8 +53,8 @@ public sealed class PlanningInstrumentationTests
         if (scenario == "transport-failure")
             await Assert.ThrowsAsync<IOException>(() => controller.Invoke(CancellationToken.None));
         else
-            Assert.Equal(status, Assert.IsAssignableFrom<ObjectResult>(
-                await controller.Invoke(CancellationToken.None)).StatusCode);
+            Assert.Equal(status, Assert.IsType<ObjectResult>(
+                await controller.Invoke(CancellationToken.None), exactMatch: false).StatusCode);
 
         var activity = Assert.Single(activities);
         Assert.Equal("backend.tool", activity.OperationName);
@@ -89,7 +89,7 @@ public sealed class PlanningInstrumentationTests
         if (missingSecret)
             controller.Request.Headers.Remove("X-MCP-Secret-Key");
 
-        var response = Assert.IsAssignableFrom<ObjectResult>(await controller.Invoke(CancellationToken.None));
+        var response = Assert.IsType<ObjectResult>(await controller.Invoke(CancellationToken.None), exactMatch: false);
 
         Assert.Equal(missingSecret ? 401 : 403, response.StatusCode);
         Assert.Empty(activities);
