@@ -1268,6 +1268,12 @@ namespace AITravelPlanner.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("edited_by_account_id");
 
+                    b.Property<bool>("PinRemovalAcknowledged")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("pin_removal_acknowledged");
+
                     b.Property<string>("Preview")
                         .HasColumnType("jsonb")
                         .HasColumnName("preview");
@@ -1290,6 +1296,29 @@ namespace AITravelPlanner.Infrastructure.Persistence.Migrations
                     b.HasIndex("ScheduleId", "ContentHash");
 
                     b.ToTable("schedule_revisions", (string)null);
+                });
+
+            modelBuilder.Entity("Domain.Entities.ScheduleUpdateAttempt", b =>
+                {
+                    b.Property<Guid>("ScheduleId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("schedule_id");
+
+                    b.Property<Guid>("ActorAccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_account_id");
+
+                    b.Property<DateTimeOffset>("WindowStart")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("window_start");
+
+                    b.Property<int>("AttemptCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("attempt_count");
+
+                    b.HasKey("ScheduleId", "ActorAccountId", "WindowStart");
+
+                    b.ToTable("schedule_update_attempts", (string)null);
                 });
 
             modelBuilder.Entity("Domain.Entities.Session", b =>
@@ -2069,6 +2098,15 @@ namespace AITravelPlanner.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("Schedule");
+                });
+
+            modelBuilder.Entity("Domain.Entities.ScheduleUpdateAttempt", b =>
+                {
+                    b.HasOne("Domain.Entities.Schedule", null)
+                        .WithMany()
+                        .HasForeignKey("ScheduleId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Domain.Entities.Session", b =>

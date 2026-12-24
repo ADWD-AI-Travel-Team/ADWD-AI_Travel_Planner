@@ -2,16 +2,15 @@ import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { PlacesHeader } from '../components/PlacesHeader'
 import { getGroups, setActiveGroup, newIdempotencyKey, type GroupSummary } from '../apis/groups'
-import { getPlannerList, type PlannerListItem } from '../apis/itinerary'
 import { getApiErrorMessage } from '../apis/errors'
 import './manual-planning.css'
 
 type Mode = 'agent' | 'manual'
 
 /**
- * Entry screen of "Plan a trip": choose the mode (Agent or Manual), then the
- * group. Manual also lists the group's saved plans and the caller's own drafts
- * so an existing one can be reopened instead of creating a new plan.
+ * Entry screen of "Plan a trip": focused strictly on starting a new plan
+ * (choose mode, then choose group). Existing saved schedules and private drafts
+ * live on /plans (MyPlansPage).
  */
 export function PlanEntryPage() {
   const navigate = useNavigate()
@@ -19,15 +18,11 @@ export function PlanEntryPage() {
   const [groups, setGroups] = useState<GroupSummary[]>([])
   const [groupsLoading, setGroupsLoading] = useState(true)
   const [groupsError, setGroupsError] = useState('')
-  const [planList, setPlanList] = useState<PlannerListItem[]>([])
-  const [listLoading, setListLoading] = useState(true)
-  const [listError, setListError] = useState('')
   const [retry, setRetry] = useState(0)
   const [groupPending, setGroupPending] = useState(false)
   const [groupError, setGroupError] = useState('')
 
   const activeGroup = groups.find((item) => item.isActive) ?? null
-  const visiblePlans = planList.filter((item) => activeGroup === null || item.groupId === activeGroup.groupId)
 
   async function chooseGroup(groupId: string) {
     if (!groupId || groupId === activeGroup?.groupId) return
@@ -61,28 +56,30 @@ export function PlanEntryPage() {
     return () => { active = false }
   }, [retry])
 
-  useEffect(() => {
-    let active = true
-    getPlannerList().then((result) => {
-      if (!active) return
-      setPlanList(result.items)
-      setListError('')
-    }).catch((cause: unknown) => {
-      if (active) setListError(getApiErrorMessage(cause, 'Could not load your plans.'))
-    }).finally(() => {
-      if (active) setListLoading(false)
-    })
-    return () => { active = false }
-  }, [retry])
-
   return (
     <div className="f7-shell">
       <PlacesHeader />
+
+      <section className="catalog-hero" aria-labelledby="plan-entry-hero-title">
+        <div className="catalog-hero-inner">
+          <p className="catalog-hero-eyebrow">Ho Chi Minh City · Trip planning</p>
+          <h1 id="plan-entry-hero-title">Plan a trip</h1>
+          <p>
+            Start a new itinerary manually or with the AI agent using verified places, opening
+            hours, travel times, and group budget caps.
+          </p>
+        </div>
+      </section>
       <main className="f7-workspace">
         <div className="f7-heading">
           <div className="f7-heading-copy">
             <h1>Plan a trip</h1>
-            <p>Pick how you want to build the plan, then pick the group it belongs to.</p>
+            <p>Pick how you want to build a new plan, then pick the group it belongs to.</p>
+          </div>
+          <div className="f7-heading-actions">
+            <Link className="f7-button f7-button-secondary f7-button-small" to="/plans">
+              View My plans
+            </Link>
           </div>
         </div>
 
@@ -155,8 +152,8 @@ export function PlanEntryPage() {
             </p>
           )}
 
-          {mode === 'agent' ? (
-            <div className="f7-form-actions">
+          <div className="f7-form-actions">
+            {mode === 'agent' ? (
               <button
                 className="f7-button f7-button-primary"
                 type="button"
@@ -165,50 +162,17 @@ export function PlanEntryPage() {
               >
                 Continue with the agent →
               </button>
-            </div>
-          ) : (
-            <>
-              <div className="f7-setup-heading">
-                <h2>3. Open an existing plan or start a new one</h2>
-              </div>
-              {listLoading
-                ? <p className="f7-help">Loading plans…</p>
-                : listError
-                  ? <p className="f7-inline-error" role="alert">{listError} <button className="f7-text-link" type="button" onClick={() => setRetry((n) => n + 1)}>Retry</button></p>
-                  : visiblePlans.length === 0
-                    ? <p className="f7-help">No saved plans or drafts for this group yet.</p>
-                    : <ul className="f7-plan-list">
-                        {visiblePlans.map((item) => (
-                          <li key={item.scheduleId} className="f7-plan-row">
-                            <div>
-                              <strong>{item.groupName}</strong>
-                              <p>
-                                {item.dates.length} {item.dates.length === 1 ? 'day' : 'days'} · {item.stopCount} stops · rev-{item.revision}
-                              </p>
-                            </div>
-                            <div className="f7-plan-row-side">
-                              <span className={item.isSaved ? 'f7-badge f7-badge-success' : 'f7-badge f7-badge-warning'}>
-                                {item.isSaved ? 'Saved to group' : 'Private draft'}
-                              </span>
-                              <Link className="f7-button f7-button-secondary f7-button-small" to={`/plan/manual/${item.scheduleId}`}>
-                                {item.isOwner && !item.isSaved ? 'Continue editing' : 'Open'}
-                              </Link>
-                            </div>
-                          </li>
-                        ))}
-                      </ul>}
-              <div className="f7-form-actions">
-                <button
-                  className="f7-button f7-button-primary"
-                  type="button"
-                  disabled={!activeGroup?.budgetReady}
-                  onClick={() => navigate('/plan/manual')}
-                >
-                  Start a new manual plan →
-                </button>
-              </div>
-            </>
-          )}
+            ) : (
+              <button
+                className="f7-button f7-button-primary"
+                type="button"
+                disabled={!activeGroup?.budgetReady}
+                onClick={() => navigate('/plan/manual')}
+              >
+                Start a new manual plan →
+              </button>
+            )}
+          </div>
         </section>
       </main>
     </div>

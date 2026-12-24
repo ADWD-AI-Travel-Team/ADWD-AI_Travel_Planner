@@ -49,6 +49,8 @@ public sealed class ScheduleRevisionConfiguration : IEntityTypeConfiguration<Sch
             .HasColumnName("saved_at").HasColumnType("timestamp with time zone");
         builder.Property(revision => revision.SavedEvidence)
             .HasColumnName("saved_evidence").HasColumnType("jsonb");
+        builder.Property(revision => revision.PinRemovalAcknowledged)
+            .HasColumnName("pin_removal_acknowledged").HasDefaultValue(false);
         builder.HasIndex(revision => new { revision.ScheduleId, revision.ContentHash });
         builder.HasOne(revision => revision.Schedule)
             .WithMany()
@@ -75,6 +77,29 @@ public sealed class ScheduleMutationConfiguration : IEntityTypeConfiguration<Sch
         builder.HasOne<Schedule>()
             .WithMany()
             .HasForeignKey(mutation => mutation.ScheduleId)
+            .OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+public sealed class ScheduleUpdateAttemptConfiguration : IEntityTypeConfiguration<ScheduleUpdateAttempt>
+{
+    public void Configure(EntityTypeBuilder<ScheduleUpdateAttempt> builder)
+    {
+        builder.ToTable("schedule_update_attempts");
+        builder.HasKey(attempt => new
+        {
+            attempt.ScheduleId,
+            attempt.ActorAccountId,
+            attempt.WindowStart
+        });
+        builder.Property(attempt => attempt.ScheduleId).HasColumnName("schedule_id");
+        builder.Property(attempt => attempt.ActorAccountId).HasColumnName("actor_account_id");
+        builder.Property(attempt => attempt.WindowStart)
+            .HasColumnName("window_start").HasColumnType("timestamp with time zone");
+        builder.Property(attempt => attempt.AttemptCount).HasColumnName("attempt_count");
+        builder.HasOne<Schedule>()
+            .WithMany()
+            .HasForeignKey(attempt => attempt.ScheduleId)
             .OnDelete(DeleteBehavior.Restrict);
     }
 }

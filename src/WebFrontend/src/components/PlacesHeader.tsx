@@ -20,16 +20,14 @@ const NAV_ITEMS: NavItem[] = [
   { to: '/companions', label: 'Companions', match: (pathname) => pathname === '/companions' },
   { to: '/promotions', label: 'Promotions', match: (pathname) => pathname === '/promotions' },
   { to: '/groups', label: 'Groups', match: (pathname) => pathname.startsWith('/groups') },
-  { to: '/plan', label: 'Plan a trip', match: (pathname) => pathname.startsWith('/plan') },
+  { to: '/plan', label: 'Plan a trip', match: (pathname) => pathname === '/plan' || pathname.startsWith('/plan/agent') || pathname.startsWith('/plan/manual') },
+  { to: '/plans', label: 'My plans', match: (pathname) => pathname.startsWith('/plans') || pathname.startsWith('/plan/shared') },
 ]
 
 export function PlacesHeader({ isDetail = false }: PlacesHeaderProps) {
   const { pathname } = useLocation()
   const { status } = useAuth()
-  const planRunId = /^\/plan\/(?!agent$|manual$)([^/]+)/.exec(pathname)?.[1]
-  const navItems = planRunId
-    ? [...NAV_ITEMS, { to: `/plan/${planRunId}/review`, label: 'Review plan', match: (path: string) => path === `/plan/${planRunId}/review` }]
-    : NAV_ITEMS
+  const navItems = NAV_ITEMS
 
   return (
     <header className="profile-header">

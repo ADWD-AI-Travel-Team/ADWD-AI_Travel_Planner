@@ -10,6 +10,7 @@ public sealed record PlannerListItem(
     long? SavedRevision,
     bool IsSaved,
     bool IsOwner,
+    bool HasUnsavedChanges,
     DateTimeOffset OpenedAt,
     IReadOnlyList<string> Dates,
     int DayCount,

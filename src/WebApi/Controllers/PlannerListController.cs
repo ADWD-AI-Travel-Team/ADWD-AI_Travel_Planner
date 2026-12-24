@@ -44,6 +44,7 @@ public sealed class PlannerListController(
                 savedRevision = item.SavedRevision,
                 isSaved = item.IsSaved,
                 isOwner = item.IsOwner,
+                hasUnsavedChanges = item.HasUnsavedChanges,
                 openedAt = item.OpenedAt,
                 dates = item.Dates,
                 dayCount = item.DayCount,
