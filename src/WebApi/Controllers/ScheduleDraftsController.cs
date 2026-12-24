@@ -47,6 +47,46 @@ public sealed class ScheduleDraftsController(
             });
     }
 
+    [HttpGet("/schedules/{scheduleId:guid}/context")]
+    [EndpointSummary("Read the owner's planning context for a draft")]
+    [Produces("application/json", "application/problem+json")]
+    public async Task<IActionResult> Context(Guid scheduleId, CancellationToken cancellationToken)
+    {
+        SetNoStore();
+        var caller = await GetCallerAsync(cancellationToken);
+        if (caller is null)
+            return Failure(401, "unauthenticated", "A valid enabled session is required.");
+        if (RejectUnknownQuery() is { } queryError)
+            return queryError;
+        var context = await drafts.ReadContextAsync(
+            caller.Value.AccountId, caller.Value.SessionId, scheduleId, cancellationToken);
+        return context is null
+            ? Failure(404, "draft-not-found", "The draft is unavailable.")
+            : Ok(new
+            {
+                scheduleId = context.ScheduleId,
+                creationMode = context.CreationMode,
+                groupId = context.GroupId,
+                groupName = context.GroupName,
+                groupTotalVnd = context.GroupTotalVnd,
+                dates = context.Dates,
+                hours = new
+                {
+                    from = context.DailyStart.ToString("HH:mm"),
+                    to = context.DailyEnd.ToString("HH:mm")
+                },
+                startingPointId = context.StartingPlaceId,
+                members = context.Members.Select(member => new
+                {
+                    travelerAlias = member.TravelerAlias,
+                    accountId = member.AccountId,
+                    displayName = member.DisplayName,
+                    capVnd = member.CapVnd,
+                    isCurrentMember = member.IsCurrentMember
+                })
+            });
+    }
+
     [HttpPut]
     [EndpointSummary("Persist the owner's edits as a new private revision")]
     [Produces("application/json", "application/problem+json")]

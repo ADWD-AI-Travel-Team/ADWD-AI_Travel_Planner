@@ -8,6 +8,12 @@ public interface IScheduleDraftStore
     Task<ScheduleDraftRead?> ReadAsync(
         Guid accountId, Guid sessionId, Guid scheduleId, CancellationToken cancellationToken);
 
+    Task<ScheduleContextRead?> ReadContextAsync(
+        Guid accountId, Guid sessionId, Guid scheduleId, CancellationToken cancellationToken);
+
+    Task<PlannerListRead?> ListAsync(
+        Guid accountId, Guid sessionId, CancellationToken cancellationToken);
+
     Task<ScheduleDraftWrite> CreateAsync(
         Guid accountId,
         Guid sessionId,

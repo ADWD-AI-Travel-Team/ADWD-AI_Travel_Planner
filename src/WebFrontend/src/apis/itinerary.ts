@@ -107,6 +107,58 @@ export type ManualDraftRequest = {
   startingPoint?: string;
 };
 
+export type PlannerListItem = {
+  scheduleId: string;
+  creationMode: "manual" | "agent";
+  groupId: string;
+  groupName: string;
+  revision: number;
+  savedRevision: number | null;
+  isSaved: boolean;
+  isOwner: boolean;
+  openedAt: string;
+  dates: string[];
+  dayCount: number;
+  stopCount: number;
+};
+
+export type PlannerList = {
+  items: PlannerListItem[];
+  activeGroupId: string | null;
+};
+
+export type ScheduleContextMember = {
+  travelerAlias: string;
+  accountId: string;
+  displayName: string;
+  capVnd: number | null;
+  isCurrentMember: boolean;
+};
+
+export type ScheduleContext = {
+  scheduleId: string;
+  creationMode: "manual" | "agent";
+  groupId: string;
+  groupName: string;
+  groupTotalVnd: number | null;
+  dates: string[];
+  hours: { from: string; to: string };
+  startingPointId: string;
+  members: ScheduleContextMember[];
+};
+
+/** Lists the group's saved plans and the caller's own drafts (F7 GET /planner). */
+export async function getPlannerList(): Promise<PlannerList> {
+  const { data } = await apiClient.get<PlannerList>("/planner");
+  return data;
+}
+
+/** Reads the planning context of a draft: dates, hours, group and members (F7 GET /schedules/{id}/context). */
+export async function getScheduleContext(scheduleId: string): Promise<ScheduleContext> {
+  const { data } = await apiClient.get<ScheduleContext>(`/schedules/${encodeURIComponent(scheduleId)}/context`);
+  return data;
+}
+
 /** Creates an owner-only empty draft for manual planning (F7 POST /schedules/manual-drafts). */
 export async function createManualDraft(request: ManualDraftRequest): Promise<ManualDraft> {
   const { data } = await apiClient.post<ManualDraft>("/schedules/manual-drafts", request);

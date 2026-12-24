@@ -17,6 +17,9 @@ namespace AITravelPlanner.Infrastructure.Schedules;
 /// </summary>
 public sealed class ScheduleDraftStore(AppDbContext dbContext) : IScheduleDraftStore
 {
+    // ScheduleSave reads persisted revisions with camelCase-only options.
+    private static readonly JsonSerializerOptions DaysJsonOptions = new(JsonSerializerDefaults.Web);
+
     public async Task<ScheduleDraftRead?> ReadAsync(
         Guid accountId,
         Guid sessionId,
@@ -46,6 +49,136 @@ public sealed class ScheduleDraftStore(AppDbContext dbContext) : IScheduleDraftS
             schedule.SavedRevision,
             revision.Days,
             revision.RemovedPinnedPlaceIds);
+    }
+
+    public async Task<ScheduleContextRead?> ReadContextAsync(
+        Guid accountId,
+        Guid sessionId,
+        Guid scheduleId,
+        CancellationToken cancellationToken)
+    {
+        if (!await IsOwnerAsync(accountId, sessionId, cancellationToken))
+            return null;
+
+        var schedule = await dbContext.Schedules.AsNoTracking()
+            .SingleOrDefaultAsync(item => item.ScheduleId == scheduleId, cancellationToken);
+        if (schedule is null)
+            return null;
+        var plan = await dbContext.PlanningSessions.AsNoTracking()
+            .Include(item => item.Group)
+            .Include(item => item.Members).ThenInclude(member => member.User)
+            .SingleOrDefaultAsync(item => item.PlanningSessionId == schedule.PlanningSessionId, cancellationToken);
+        if (plan is null || plan.OwnerAccountId != accountId)
+            return null;
+
+        return new ScheduleContextRead(
+            scheduleId,
+            plan.CreationMode,
+            plan.GroupId,
+            plan.Group.Name,
+            plan.TotalBudgetVnd,
+            plan.Dates.EnumerateArray().Select(item => item.GetString() ?? string.Empty).ToArray(),
+            plan.DailyStart,
+            plan.DailyEnd,
+            plan.StartingPlaceId,
+            plan.Members
+                .OrderBy(member => member.AccountId)
+                .Select(member => new ScheduleContextMember(
+                    member.TravelerAlias,
+                    member.AccountId,
+                    member.User.DisplayName ?? string.Empty,
+                    member.CapVnd,
+                    member.AccountId == accountId))
+                .ToArray());
+    }
+
+    public async Task<PlannerListRead?> ListAsync(
+        Guid accountId,
+        Guid sessionId,
+        CancellationToken cancellationToken)
+    {
+        if (!await IsOwnerAsync(accountId, sessionId, cancellationToken))
+            return null;
+
+        var activeGroupId = await dbContext.Sessions.AsNoTracking()
+            .Where(item => item.Id == sessionId)
+            .Select(item => item.ActiveGroupId)
+            .SingleAsync(cancellationToken);
+
+        var rows = await (
+                from schedule in dbContext.Schedules.AsNoTracking()
+                join plan in dbContext.PlanningSessions.AsNoTracking()
+                    on schedule.PlanningSessionId equals plan.PlanningSessionId
+                join travelGroup in dbContext.Groups.AsNoTracking()
+                    on plan.GroupId equals travelGroup.GroupId
+                where dbContext.GroupMemberships.Any(membership =>
+                        membership.GroupId == plan.GroupId && membership.AccountId == accountId)
+                    && (schedule.SavedRevision == schedule.CurrentRevision
+                        || plan.OwnerAccountId == accountId)
+                orderby plan.OpenedAt descending
+                select new
+                {
+                    schedule.ScheduleId,
+                    plan.CreationMode,
+                    plan.GroupId,
+                    travelGroup.Name,
+                    schedule.CurrentRevision,
+                    schedule.SavedRevision,
+                    plan.OwnerAccountId,
+                    plan.OpenedAt,
+                    plan.Dates,
+                    Days = dbContext.ScheduleRevisions
+                        .Where(revision => revision.ScheduleId == schedule.ScheduleId
+                            && revision.Revision == schedule.CurrentRevision)
+                        .Select(revision => revision.Days)
+                        .FirstOrDefault()
+                })
+            .Take(100)
+            .ToArrayAsync(cancellationToken);
+
+        var items = rows.Select(row =>
+        {
+            var (dayCount, stopCount) = SummarizeDays(row.Days);
+            return new PlannerListItem(
+                row.ScheduleId,
+                row.CreationMode,
+                row.GroupId,
+                row.Name,
+                row.CurrentRevision,
+                row.SavedRevision,
+                row.SavedRevision == row.CurrentRevision,
+                row.OwnerAccountId == accountId,
+                row.OpenedAt,
+                row.Dates.EnumerateArray().Select(item => item.GetString() ?? string.Empty).ToArray(),
+                dayCount,
+                stopCount);
+        }).ToArray();
+
+        return new PlannerListRead(items, activeGroupId);
+    }
+
+    private static (int DayCount, int StopCount) SummarizeDays(string? daysJson)
+    {
+        if (string.IsNullOrWhiteSpace(daysJson))
+            return (0, 0);
+        try
+        {
+            using var document = JsonDocument.Parse(daysJson);
+            if (document.RootElement.ValueKind != JsonValueKind.Array)
+                return (0, 0);
+            var days = document.RootElement.GetArrayLength();
+            var stops = document.RootElement.EnumerateArray()
+                .Sum(day => day.ValueKind == JsonValueKind.Object
+                    && day.TryGetProperty("stops", out var list)
+                    && list.ValueKind == JsonValueKind.Array
+                        ? list.GetArrayLength()
+                        : 0);
+            return (days, stops);
+        }
+        catch (JsonException)
+        {
+            return (0, 0);
+        }
     }
 
     public async Task<ScheduleDraftWrite> CreateAsync(
@@ -85,7 +218,7 @@ public sealed class ScheduleDraftStore(AppDbContext dbContext) : IScheduleDraftS
                 200, null, null, revision.Revision);
         }
 
-        var daysJson = JsonSerializer.Serialize(days);
+        var daysJson = JsonSerializer.Serialize(days, DaysJsonOptions);
         var schedule = new Schedule { PlanningSessionId = planning.PlanningSessionId };
         dbContext.Schedules.Add(schedule);
         dbContext.ScheduleRevisions.Add(new ScheduleRevision
@@ -221,7 +354,7 @@ public sealed class ScheduleDraftStore(AppDbContext dbContext) : IScheduleDraftS
         var previous = await dbContext.ScheduleRevisions.AsNoTracking()
             .SingleAsync(item => item.ScheduleId == scheduleId && item.Revision == expectedRevision,
                 cancellationToken);
-        var daysJson = JsonSerializer.Serialize(days);
+        var daysJson = JsonSerializer.Serialize(days, DaysJsonOptions);
         var next = expectedRevision + 1;
         dbContext.ScheduleRevisions.Add(new ScheduleRevision
         {

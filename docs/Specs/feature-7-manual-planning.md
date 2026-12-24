@@ -35,9 +35,10 @@ Operations:
 
 - POST /schedules/manual-drafts
 - GET /schedules/{scheduleId}/draft
+- GET /schedules/{scheduleId}/context
 - PUT /schedules/{scheduleId}/draft
 - POST /schedules/{scheduleId}/save
-- GET /planner (list) - planned for the entry screen that shows saved plans and the member's own drafts before creating a new plan; not in the contract yet.
+- GET /planner (list) - the manual entry screen that shows saved plans and the member's own drafts before creating a new plan.
 
 ## Data
 

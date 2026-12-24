@@ -14,8 +14,10 @@ adding places; members and caps come from the selected group.
 
 This contract set has one file per endpoint:
 
+- [`GET /planner`](get-planner.md) - list the group's saved plans and the caller's own private drafts for the manual entry screen.
 - [`POST /schedules/manual-drafts`](post-schedules-manual-drafts.md) - create a planning session and an empty private draft for manual mode.
 - [`GET /schedules/{scheduleId}/draft`](get-schedule-draft.md) - read the owner's private draft.
+- [`GET /schedules/{scheduleId}/context`](get-schedule-context.md) - read the owner's planning context (dates, hours, group, members).
 - [`PUT /schedules/{scheduleId}/draft`](put-schedule-draft.md) - persist edits as a new private revision.
 - [`POST /schedules/{scheduleId}/save`](post-schedule-save.md) - validate and publish the schedule to its group.
 

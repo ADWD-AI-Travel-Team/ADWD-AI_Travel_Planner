@@ -224,6 +224,45 @@ public sealed class Feature7ManualPlanningHttpContractTests(Graph1PostgresFixtur
     }
 
     [Fact]
+    public async Task Updated_private_revision_can_be_saved_without_serialization_failure()
+    {
+        var (scheduleId, _) = await SeedManualScheduleAsync(fixture.GroupId, fixture.AccountId, 1_000_000, 500_000);
+        var days = ValidDays();
+        using var client = fixture.CreateClient();
+        var (csrf, csrfCookie) = await GetCsrfAsync(client);
+
+        using var updateRequest = WriteRequest(
+            HttpMethod.Put,
+            $"/schedules/{scheduleId:D}/draft",
+            UpdateBody(1, days),
+            fixture.SessionId,
+            csrf,
+            csrfCookie);
+        using var updateResponse = await client.SendAsync(updateRequest);
+        var updateText = await updateResponse.Content.ReadAsStringAsync();
+        Assert.True(updateResponse.StatusCode == HttpStatusCode.OK, updateText);
+        using var updated = JsonDocument.Parse(updateText);
+        Assert.Equal(2, updated.RootElement.GetProperty("revision").GetInt64());
+
+        using var saveRequest = WriteRequest(
+            HttpMethod.Post,
+            $"/schedules/{scheduleId:D}/save",
+            JsonSerializer.Serialize(new
+            {
+                revision = 2L,
+                days,
+                removedPinnedPlaceIds = Array.Empty<string>()
+            }, JsonSerializerOptions.Web),
+            fixture.SessionId,
+            csrf,
+            csrfCookie,
+            Guid.NewGuid());
+        using var saveResponse = await client.SendAsync(saveRequest);
+        var saveText = await saveResponse.Content.ReadAsStringAsync();
+        Assert.True(saveResponse.StatusCode == HttpStatusCode.Created, saveText);
+    }
+
+    [Fact]
     public async Task Save_replays_an_identical_manual_request_without_a_second_schedule()
     {
         var (scheduleId, _) = await SeedManualScheduleAsync(fixture.GroupId, fixture.AccountId, 1_000_000, 500_000);
@@ -293,7 +332,8 @@ public sealed class Feature7ManualPlanningHttpContractTests(Graph1PostgresFixtur
             }, JsonSerializerOptions.Web),
             fixture.SessionId,
             csrf,
-            csrfCookie);
+            csrfCookie,
+            Guid.NewGuid());
         using var response = await client.SendAsync(request);
         var text = await response.Content.ReadAsStringAsync();
         Assert.True(response.StatusCode == HttpStatusCode.UnprocessableEntity, text);
@@ -334,6 +374,91 @@ public sealed class Feature7ManualPlanningHttpContractTests(Graph1PostgresFixtur
 
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
         await AssertProblemCodeAsync(response, "draft-already-saved");
+    }
+
+    [Fact]
+    public async Task Planner_list_shows_saved_plans_to_members_and_drafts_only_to_owners()
+    {
+        var (groupId, secondSessionId) = await SeedGroupWithSecondMemberAsync();
+        var (ownerScheduleId, _) = await SeedManualScheduleAsync(groupId, fixture.AccountId, 1_000_000, 500_000);
+
+        using var client = fixture.CreateClient();
+        using var ownerRequest = ReadRequest("/planner", fixture.SessionId);
+        using var ownerResponse = await client.SendAsync(ownerRequest);
+        Assert.Equal(HttpStatusCode.OK, ownerResponse.StatusCode);
+        using var ownerBody = JsonDocument.Parse(await ownerResponse.Content.ReadAsStringAsync());
+        var ownerItem = ownerBody.RootElement.GetProperty("items").EnumerateArray()
+            .Single(item => item.GetProperty("scheduleId").GetGuid() == ownerScheduleId);
+        Assert.True(ownerItem.GetProperty("isOwner").GetBoolean());
+        Assert.False(ownerItem.GetProperty("isSaved").GetBoolean());
+        Assert.Equal("manual", ownerItem.GetProperty("creationMode").GetString());
+
+        using var otherRequest = ReadRequest("/planner", secondSessionId);
+        using var otherResponse = await client.SendAsync(otherRequest);
+        Assert.Equal(HttpStatusCode.OK, otherResponse.StatusCode);
+        using var otherBody = JsonDocument.Parse(await otherResponse.Content.ReadAsStringAsync());
+        Assert.DoesNotContain(
+            otherBody.RootElement.GetProperty("items").EnumerateArray(),
+            item => item.GetProperty("scheduleId").GetGuid() == ownerScheduleId);
+    }
+
+    [Fact]
+    public async Task Planner_list_publishes_a_saved_plan_to_the_group()
+    {
+        var (groupId, secondSessionId) = await SeedGroupWithSecondMemberAsync();
+        var (scheduleId, _) = await SeedManualScheduleAsync(groupId, fixture.AccountId, 1_000_000, 500_000);
+        await using (var db = fixture.CreateDbContext())
+        {
+            var schedule = await db.Schedules.SingleAsync(item => item.ScheduleId == scheduleId);
+            schedule.SavedRevision = schedule.CurrentRevision;
+            await db.SaveChangesAsync();
+        }
+
+        using var client = fixture.CreateClient();
+        using var request = ReadRequest("/planner", secondSessionId);
+        using var response = await client.SendAsync(request);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var item = body.RootElement.GetProperty("items").EnumerateArray()
+            .Single(entry => entry.GetProperty("scheduleId").GetGuid() == scheduleId);
+        Assert.True(item.GetProperty("isSaved").GetBoolean());
+        Assert.False(item.GetProperty("isOwner").GetBoolean());
+    }
+
+    [Fact]
+    public async Task Planner_list_requires_a_session()
+    {
+        using var client = fixture.CreateClient();
+        using var response = await client.GetAsync("/planner");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Schedule_context_is_owner_only_and_lists_group_members()
+    {
+        var (groupId, secondSessionId) = await SeedGroupWithSecondMemberAsync();
+        var (scheduleId, _) = await SeedManualScheduleAsync(groupId, fixture.AccountId, 1_000_000, 500_000);
+
+        using var client = fixture.CreateClient();
+        using var ownerRequest = ReadRequest($"/schedules/{scheduleId:D}/context", fixture.SessionId);
+        using var ownerResponse = await client.SendAsync(ownerRequest);
+        var ownerText = await ownerResponse.Content.ReadAsStringAsync();
+        Assert.True(ownerResponse.StatusCode == HttpStatusCode.OK, ownerText);
+        using var ownerBody = JsonDocument.Parse(ownerText);
+        Assert.Equal("manual", ownerBody.RootElement.GetProperty("creationMode").GetString());
+        Assert.Equal(groupId, ownerBody.RootElement.GetProperty("groupId").GetGuid());
+        Assert.Equal("08:00", ownerBody.RootElement.GetProperty("hours").GetProperty("from").GetString());
+        Assert.Equal("20:00", ownerBody.RootElement.GetProperty("hours").GetProperty("to").GetString());
+        var members = ownerBody.RootElement.GetProperty("members").EnumerateArray().ToArray();
+        Assert.Equal(2, members.Length);
+        Assert.Contains(members, member => member.GetProperty("isCurrentMember").GetBoolean());
+        Assert.All(members, member => Assert.NotEqual(JsonValueKind.Null, member.GetProperty("capVnd").ValueKind));
+
+        using var otherRequest = ReadRequest($"/schedules/{scheduleId:D}/context", secondSessionId);
+        using var otherResponse = await client.SendAsync(otherRequest);
+        Assert.Equal(HttpStatusCode.NotFound, otherResponse.StatusCode);
+        await AssertProblemCodeAsync(otherResponse, "draft-not-found");
     }
 
     // -- helpers ---------------------------------------------------------
