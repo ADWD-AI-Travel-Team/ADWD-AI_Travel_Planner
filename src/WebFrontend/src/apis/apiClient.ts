@@ -46,7 +46,7 @@ const apiClient = axios.create({
 let csrfToken: string | undefined
 let csrfTokenRequest: Promise<string> | undefined
 
-function getCsrfToken() {
+export function getCsrfToken() {
   if (!csrfTokenRequest) {
     csrfTokenRequest = apiClient
       .get<CsrfTokenResponse>('/auth/csrf')
@@ -64,6 +64,11 @@ function getCsrfToken() {
   }
 
   return csrfTokenRequest
+}
+
+export function prefetchCsrfToken() {
+  csrfToken = undefined
+  return getCsrfToken().catch(() => undefined)
 }
 
 apiClient.interceptors.request.use(async (config) => {

@@ -1,6 +1,7 @@
 using System.Data;
 using System.Text.Json;
 using AITravelPlanner.Application.Graph1;
+using AITravelPlanner.Infrastructure.Observability;
 using Domain.Entities;
 using Domain.Shared;
 using Infrastructure.Outbox;
@@ -76,6 +77,11 @@ public sealed class Graph1RunCreator(
                 try
                 {
                     await transaction.CommitAsync(cancellationToken);
+                    if (isCreated)
+                    {
+                        using var telemetry = PlanningTelemetry.Start("run.accepted", result.Value.RunId);
+                        telemetry.Complete("success");
+                    }
                     if (isCreated && commitClock is not null)
                         return Result.Success(result.Value with { CommittedTimestamp = commitClock.TakeTimestamp() });
                 }

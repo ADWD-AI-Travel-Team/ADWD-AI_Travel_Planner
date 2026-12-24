@@ -1,5 +1,6 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
+import { prefetchCsrfToken } from '../apis/apiClient'
 import { getApiErrorMessage } from '../apis/errors'
 import { useAuth } from '../contexts/useAuth'
 import { usePasswordVisibility } from '../hooks/usePasswordVisibility'
@@ -20,6 +21,10 @@ export function AuthForm({ mode }: AuthFormProps) {
   const [fieldErrors, setFieldErrors] = useState<FormErrors>({})
   const [isSubmitting, setIsSubmitting] = useState(false)
   const isCreatingAccount = mode === 'sign-up'
+
+  useEffect(() => {
+    void prefetchCsrfToken()
+  }, [mode])
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()

@@ -50,6 +50,7 @@ public class AppDbContext : IdentityDbContext<User, IdentityRole<Guid>, Guid>
     public DbSet<CompanionDiscoverySetting> CompanionDiscoverySettings { get; set; } = null!;
     public DbSet<CompanionInterest> CompanionInterests { get; set; } = null!;
     public DbSet<CompanionGroupInvitation> CompanionGroupInvitations { get; set; } = null!;
+    public DbSet<ProblemReport> ProblemReports { get; set; } = null!;
 
     protected override void OnModelCreating(ModelBuilder builder)
     {

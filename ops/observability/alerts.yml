@@ -1,0 +1,28 @@
+groups:
+  - name: planning_slo_v1
+    interval: 1m
+    rules:
+      - record: planning:terminal_runs:1h
+        expr: sum(increase(planning_runs_total{environment="production"}[1h]))
+
+      - record: planning:good_runs_within_60s:1h
+        expr: sum(increase(planning_run_active_seconds_bucket{environment="production",le="60"}[1h]))
+
+      - record: planning:slo_compliance_ratio:1h
+        expr: |
+          planning:good_runs_within_60s:1h
+          /
+          clamp_min(planning:terminal_runs:1h, 1)
+
+      - alert: PlanningSloBreach
+        expr: |
+          planning:terminal_runs:1h >= 10
+          and
+          planning:slo_compliance_ratio:1h < 0.90
+        for: 0m
+        labels:
+          severity: critical
+          slo_id: planning-usable-within-60s-v1
+        annotations:
+          summary: "Planning SLO breach: < 90% of production runs completed within 60s"
+          description: "Over the previous rolling hour with >= 10 terminal production runs, SLO compliance dropped to {{ $value | humanizePercentage }}."

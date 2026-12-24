@@ -993,6 +993,60 @@ namespace AITravelPlanner.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Domain.Entities.ProblemReport", b =>
+                {
+                    b.Property<Guid>("ProblemReportId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("problem_report_id");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("note");
+
+                    b.Property<string>("PlaceId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("place_id");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("reason");
+
+                    b.Property<Guid>("RunId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("run_id");
+
+                    b.Property<Guid?>("ScheduleId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("schedule_id");
+
+                    b.HasKey("ProblemReportId");
+
+                    b.HasIndex("AccountId", "CreatedAt");
+
+                    b.HasIndex("RunId", "CreatedAt");
+
+                    b.ToTable("problem_reports", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_problem_reports_note_length", "note IS NULL OR char_length(note) <= 500");
+
+                            t.HasCheckConstraint("ck_problem_reports_reason", "reason IN ('closed', 'wrong-price', 'too-far', 'not-suitable')");
+                        });
+                });
+
             modelBuilder.Entity("Domain.Entities.PromotionDecision", b =>
                 {
                     b.Property<Guid>("PostId")
@@ -1918,6 +1972,17 @@ namespace AITravelPlanner.Infrastructure.Persistence.Migrations
                     b.Navigation("Author");
 
                     b.Navigation("Post");
+                });
+
+            modelBuilder.Entity("Domain.Entities.ProblemReport", b =>
+                {
+                    b.HasOne("Domain.Entities.User", "Reporter")
+                        .WithMany()
+                        .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Reporter");
                 });
 
             modelBuilder.Entity("Domain.Entities.PromotionDecision", b =>
