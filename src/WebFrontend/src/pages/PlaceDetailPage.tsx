@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
 import { getPlaceDetail, PlaceApiError, type PlaceDetail, type PlacePhoto } from '../apis/places'
+import { addWantToGo } from '../apis/member'
+import { getApiErrorMessage } from '../apis/errors'
+import { useAuth } from '../contexts/useAuth'
 import { PlacesHeader } from '../components/PlacesHeader'
 import './places.css'
 
@@ -31,6 +34,12 @@ export function PlaceDetailPage() {
     error: DetailFailure | null
   } | null>(null)
   const [retry, setRetry] = useState(0)
+  const { status: authStatus } = useAuth()
+  const [wishlistState, setWishlistState] = useState<{
+    placeId: string
+    status: 'idle' | 'saving' | 'saved' | 'error'
+    message: string
+  }>({ placeId: '', status: 'idle', message: '' })
   const requestKey = JSON.stringify([placeId, retry])
   const currentResult = result?.key === requestKey ? result : null
   const place = currentResult?.place ?? null
@@ -111,6 +120,46 @@ export function PlaceDetailPage() {
                     <h2>Overview</h2>
                   </div>
                   <p className="detail-description">{place.description}</p>
+                  <div className="detail-quick-facts" style={{ marginBottom: '12px' }}>
+                    {authStatus === 'authenticated' ? (
+                      <button
+                        className="state-primary-button"
+                        type="button"
+                        disabled={wishlistState.placeId === place.id && (wishlistState.status === 'saving' || wishlistState.status === 'saved')}
+                        onClick={() => {
+                          setWishlistState({ placeId: place.id, status: 'saving', message: '' })
+                          void addWantToGo(place.id)
+                            .then(() => setWishlistState({ placeId: place.id, status: 'saved', message: 'Saved to My places (Want to go).' }))
+                            .catch((cause: unknown) => setWishlistState({ placeId: place.id, status: 'error', message: getApiErrorMessage(cause, 'Could not save this place.') }))
+                        }}
+                      >
+                        <span className="material-symbols-outlined" aria-hidden="true">
+                          {wishlistState.placeId === place.id && wishlistState.status === 'saved' ? 'bookmark_added' : 'bookmark_add'}
+                        </span>
+                        {wishlistState.placeId === place.id && wishlistState.status === 'saving'
+                          ? 'Saving…'
+                          : wishlistState.placeId === place.id && wishlistState.status === 'saved'
+                            ? 'Saved to My places'
+                            : 'Save to My places'}
+                      </button>
+                    ) : (
+                      <Link className="state-primary-button" to="/sign-in" state={{ from: location }}>
+                        <span className="material-symbols-outlined" aria-hidden="true">bookmark_add</span>
+                        Sign in to save place
+                      </Link>
+                    )}
+                    {wishlistState.placeId === place.id && wishlistState.message && (
+                      <span
+                        role={wishlistState.status === 'error' ? 'alert' : 'status'}
+                        style={{ alignSelf: 'center', fontSize: '0.9rem' }}
+                      >
+                        {wishlistState.message}{' '}
+                        {wishlistState.status === 'saved' && (
+                          <Link to="/my-places">View My places</Link>
+                        )}
+                      </span>
+                    )}
+                  </div>
                   <div className="detail-quick-facts">
                     <QuickFact icon="category" label="Category" value={place.categoryLabel} />
                     <QuickFact icon="schedule" label="Typical visit" value={formatDuration(place.typicalDurationMin)} />

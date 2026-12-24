@@ -72,10 +72,6 @@ export function PlanEntryPage() {
       </section>
       <main className="f7-workspace">
         <div className="f7-heading">
-          <div className="f7-heading-copy">
-            <h1>Plan a trip</h1>
-            <p>Pick how you want to build a new plan, then pick the group it belongs to.</p>
-          </div>
           <div className="f7-heading-actions">
             <Link className="f7-button f7-button-secondary f7-button-small" to="/plans">
               View My plans
