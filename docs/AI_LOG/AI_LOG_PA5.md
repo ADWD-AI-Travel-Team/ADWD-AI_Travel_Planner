@@ -435,3 +435,86 @@ supplied for that entry; it is not evidence of an action that occurred.
   - `src/WebFrontend/src/index.css`: Added `scrollbar-gutter: stable;` on `html` to eliminate horizontal topbar shift when navigating between tall and short pages.
   - `src/WebFrontend/src/pages/ProfilePage.tsx`, `MyPlacesPage.tsx`, `GroupsPage.tsx`, `PlanEntryPage.tsx`, `MyPlansPage.tsx`: Added `.catalog-hero` section directly below the header to match the visual hierarchy and description banner of `PlacesPage.tsx`.
 - **Evidence:** The six modified frontend files listed above and `docs/AI_LOG/AI_LOG_PA5.md`.
+## 2026-12-24 - Specify PA5 run observability and stop-report contracts
+
+- **Tool / model:** Codex agent / GPT-6.1.
+- **Part of the work:** PA5 logs, metrics and traces (20-point rubric), F9 stop reports.
+- **Task given:** Update the spec and create contracts covering one-ID run logs,
+  traces of every tool/model/repair and final backend validator, production
+  dashboard panels, model spend versus cap, PA5 SLO, fired-alert evidence, and
+  read-only ACCESS.md. The user asked to continue after interrupting the turn.
+- **Sources read:** F9 spec, F4 limits/workflow, F6 validator semantics,
+  F5 contract, database observability/report proposals, and existing PA5 AI log.
+- **What the assistant produced:** Updated the F9 spec; added a shared F9
+  contract index, stop-report contract and vendor-neutral observability contract.
+  Added PA5.md with the selected active-time SLO and pending evidence register,
+  and ACCESS.md with explicit pending read-only provisioning requirements.
+  Defined UTC windows, retry/delivery deduplication, unknown usage, quantiles,
+  report-to-run access boundaries, linked F6 traces, and falsifiable acceptance.
+- **Changed through human review:** User supplied the grading rubric and
+  explicitly requested documentation; no telemetry vendor was selected.
+- **Rejected through human review:** None explicitly recorded.
+- **Validation:** Documentation whitespace and relative-link checks; editor
+  diagnostics checked for touched documents. No application tests were needed
+  for this documentation-only change and no live walkthrough was performed.
+- **Limitations:** Contracts/endpoints/instrumentation remain proposed, not
+  implemented by this change. Hosted URLs, viewer provisioning, spend cap,
+  actual SLO evaluation and fired-alert evidence are not fabricated and remain
+  pending. No packages, application configuration, migrations, deployment,
+  notification exercise, commit or push was performed in this task.
+- **Evidence:** [F9 spec](../Specs/feature-9-problem-reports-and-observability.md),
+  [F9 contracts](../contract/feature-9/README.md),
+  [PA5.md](../../PA5.md), [ACCESS.md](../../ACCESS.md).
+
+
+## 2026-12-24 - Complete Python structured logging, Grafana observability stack, SLO alerts, and Problem Reports (F9 / PA5)
+
+- **Tool / model:** Antigravity coding agent (Gemini Hydrogen).
+- **Part of the work:** PA5 F9 observability, SLO/alerting, and stop problem reports.
+- **Task given:** Continue and complete the remaining F9 / PA5 work: Python OpenTelemetry structured/OTLP logging, Grafana + Loki + Tempo + Prometheus stack with SLO/alert rules and dashboard, and stop problem reports linked to originating `runId`.
+- **Sources read:** `PA5.md`, `ACCESS.md`, `compose.yaml`, `src/PlannerAgent/pyproject.toml`, `src/PlannerAgent/app/observability/{planning.py,tracing.py,metrics.py,logging.py}`, and `src/Infrastructure/DependencyInjection.cs`.
+- **What the assistant produced:**
+  - Upgraded [logging.py](../../src/PlannerAgent/app/observability/logging.py) with `StructuredJsonFormatter` (`time`, `level`, `service`, `logger`, `message`, `runId`, `traceId`, `spanId`, `safe_event`, `outcome`, `graph`), `RunContextFilter`, and OTLP `LoggerProvider` export.
+  - Added [compose.observability.yaml](../../compose.observability.yaml) and `ops/observability/` configs: [otel-collector-config.yaml](../../ops/observability/otel-collector-config.yaml), [prometheus.yml](../../ops/observability/prometheus.yml), [alerts.yml](../../ops/observability/alerts.yml) (`planning-usable-within-60s-v1` + `PlanningSloBreach`), [tempo.yaml](../../ops/observability/tempo.yaml), [loki-config.yaml](../../ops/observability/loki-config.yaml), [datasources.yml](../../ops/observability/grafana/provisioning/datasources/datasources.yml), and [planning-observability.json](../../ops/observability/grafana/provisioning/dashboards/planning-observability.json).
+  - Implemented F9 Problem Reports: [ProblemReport.cs](../../src/Domain/Entities/ProblemReport.cs), [ProblemReportConfiguration.cs](../../src/Infrastructure/Persistence/Configurations/ProblemReportConfiguration.cs), `AppDbContext.ProblemReports`, [ProblemReportContracts.cs](../../src/Application/Me/ProblemReportContracts.cs), [ProblemReportService.cs](../../src/Infrastructure/Observability/ProblemReportService.cs), [ProblemReportsController.cs](../../src/WebApi/Controllers/ProblemReportsController.cs), migration `AddProblemReports`, and [ProblemReportsHttpContractTests.cs](../../tests/AITravelPlanner.ContractTests/ProblemReportsHttpContractTests.cs).
+- **Changed through human review:** None explicitly recorded.
+- **Rejected through human review:** None explicitly recorded.
+- **Validation:** `dotnet build` and `dotnet test -c Release` (`ProblemReportsHttpContractTests`, `PlanningTelemetrySafetyTests`, `PlanningInstrumentationTests`) passed **15 / 15** with 0 warnings/errors.
+- **Limitations:** Migration `AddProblemReports` was generated and not applied automatically. Live `docker compose -f compose.observability.yaml up -d`, OTLP end-to-end walkthrough, and `PA5.md` / `ACCESS.md` live evidence remain pending live execution.
+- **Evidence:** [logging.py](../../src/PlannerAgent/app/observability/logging.py), [compose.observability.yaml](../../compose.observability.yaml), [alerts.yml](../../ops/observability/alerts.yml), [ProblemReportsController.cs](../../src/WebApi/Controllers/ProblemReportsController.cs), [ProblemReportsHttpContractTests.cs](../../tests/AITravelPlanner.ContractTests/ProblemReportsHttpContractTests.cs).
+
+
+## 2026-12-24 - Implement .NET/Python OpenTelemetry foundation, OTLP correlation, and F9 docs (Codex)
+
+- **Tool / model:** Codex agent.
+- **Part of the work:** PA5 F9 OpenTelemetry instrumentation, `runId` correlation, SLO definition, and telemetry safety tests.
+- **Task given:** Implement OpenTelemetry logs/traces/metrics export via OTLP for .NET and Python, `runId` correlation across services and RabbitMQ, `PA5.md` SLO and `ACCESS.md` placeholders, and telemetry safety tests without fabricating Cloud credentials or live alert evidence.
+- **What the assistant produced:**
+  - Added .NET observability helpers ([PlanningTelemetry.cs](../../src/Infrastructure/Observability/PlanningTelemetry.cs), [PlanningObservability.cs](../../src/WebApi/Observability/PlanningObservability.cs)) with safe metadata-only log categories, `runId` correlation on runs and RabbitMQ dispatch, and trace-context propagation.
+  - Separated Core tool/validator metrics from Python model/repair/run metrics to prevent double-counting, with a 60-second histogram bucket and denominator including failed/timeout/limited runs.
+  - Added initial Python planning telemetry helper ([planning.py](../../src/PlannerAgent/app/observability/planning.py)).
+  - Added [PA5.md](../../PA5.md), [ACCESS.md](../../ACCESS.md), [observability.md](../contract/feature-9/observability.md), and updated [feature-9-problem-reports-and-observability.md](../Specs/feature-9-problem-reports-and-observability.md).
+  - Added 13 .NET telemetry tests ([PlanningTelemetrySafetyTests.cs](../../tests/AITravelPlanner.ContractTests/PlanningTelemetrySafetyTests.cs), [PlanningInstrumentationTests.cs](../../tests/AITravelPlanner.ContractTests/PlanningInstrumentationTests.cs)) verifying verdict schema, violation counts, and absence of user/run IDs in metric labels.
+- **Changed through human review:** User chose local/self-hosted stack first over Grafana Cloud.
+- **Rejected through human review:** None explicitly recorded.
+- **Validation:** Type check passed; 427 contract tests and 4 architecture tests passed (2 opt-in integration tests skipped); 13 new telemetry tests passed. Session ended on Codex usage limit before `check-format.sh` / `check-lint.sh` and live container/Python runs completed.
+- **Limitations:** No Grafana Cloud credentials/URLs or live alert history were provisioned; local stack provisioning and Python structured logging were completed in the follow-up session.
+- **Evidence:** [PlanningTelemetry.cs](../../src/Infrastructure/Observability/PlanningTelemetry.cs), [PlanningObservability.cs](../../src/WebApi/Observability/PlanningObservability.cs), [planning.py](../../src/PlannerAgent/app/observability/planning.py), [PA5.md](../../PA5.md), [ACCESS.md](../../ACCESS.md), [PlanningTelemetrySafetyTests.cs](../../tests/AITravelPlanner.ContractTests/PlanningTelemetrySafetyTests.cs).
+
+
+## 2026-12-24 - Configure local OTLP dev defaults, CSRF prefetch, and HTTPS worker troubleshooting
+
+- **Tool / model:** Antigravity coding agent (Gemini Hydrogen).
+- **Part of the work:** Local observability & planning-agent end-to-end startup.
+- **Task given:**
+  1. Add `OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4317` to local dev configs (`launchSettings.json` and `PlannerAgent/.env.example`) without modifying production `appsettings.json`.
+  2. Fix `LoggingHandler` import in `PlannerAgent/app/observability/logging.py` for the installed `opentelemetry-sdk` version.
+  3. Prefetch `/auth/csrf` immediately on entering `/sign-in` and `/sign-up`.
+  4. Diagnose `CORE_CA_FILE` missing error, CMD env var syntax, and `401 service-unauthenticated` on `/internal/agent/runs/{runId}/claims`.
+- **What the assistant produced:**
+  - Updated [launchSettings.json](../../src/WebApi/Properties/launchSettings.json) and [PlannerAgent/.env.example](../../src/PlannerAgent/.env.example) with `OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4317`.
+  - Updated [logging.py](../../src/PlannerAgent/app/observability/logging.py) with a safe `LoggingHandler` import fallback and verified `app.main` imports cleanly.
+  - Added `prefetchCsrfToken()` in [apiClient.ts](../../src/WebFrontend/src/apis/apiClient.ts) and called it on mount in [AuthForm.tsx](../../src/WebFrontend/src/components/AuthForm.tsx).
+  - Identified that `Graph1InternalController.AuthenticateWorker()` requires `Request.IsHttps`, and provided the matching `https` launch profile + `API_PROXY_TARGET=https://localhost:7204` + `GRAPH1_CORE_URL=https://localhost:7204` startup commands.
+- **Validation:** `WebFrontend` `npm.cmd run lint` (0 errors) and `npm.cmd run build` succeeded; `PlannerAgent` `import app.main` succeeded.
+- **Evidence:** [launchSettings.json](../../src/WebApi/Properties/launchSettings.json), [PlannerAgent/.env.example](../../src/PlannerAgent/.env.example), [logging.py](../../src/PlannerAgent/app/observability/logging.py), [apiClient.ts](../../src/WebFrontend/src/apis/apiClient.ts), [AuthForm.tsx](../../src/WebFrontend/src/components/AuthForm.tsx).

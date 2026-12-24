@@ -5,6 +5,7 @@ using System.Text.Json;
 using AITravelPlanner.WebApi.Abstractions;
 using AITravelPlanner.Application.Mcp;
 using AITravelPlanner.Application.Graph1;
+using AITravelPlanner.Infrastructure.Observability;
 using Domain.Shared;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -88,38 +89,75 @@ public sealed class McpToolsController(
             if (!attempt.IsSuccess)
                 return HandleMcpFailure(attempt);
 
-            if (!HasOnlyProperties(body, ["runId", "toolName", "arguments"]))
-                return InvalidToolRequest("The request envelope contains an unknown or duplicate property.");
-            if (!body.TryGetProperty("toolName", out var toolNameElement)
-                || toolNameElement.ValueKind != JsonValueKind.String)
-            {
-                return InvalidToolRequest("A toolName is required.");
-            }
-            if (!body.TryGetProperty("arguments", out var arguments)
-                || arguments.ValueKind != JsonValueKind.Object)
-            {
-                return InvalidToolRequest("A JSON arguments object is required.");
-            }
-
-            var toolName = toolNameElement.GetString();
-            var authorization = await guard.BeginOperationAsync(
-                credentials, cancellationToken, lockCatalog: toolName == "get_menu");
-            if (authorization.IsFailure)
-                return HandleMcpFailure(authorization);
-            IActionResult response;
+            // Only reserved, authorized attempts enter the Core tool denominator.
+            var tool = body.TryGetProperty("toolName", out var name) && name.ValueKind == JsonValueKind.String
+                ? AllowlistedTool(name.GetString()) : "unknown";
+            using var operation = PlanningTelemetry.Start("backend.tool", runId);
+            operation.Set("tool.name", tool);
+            var structure = "not-evaluated";
+            var outcome = "failed";
             try
             {
-                response = await DispatchToolAsync(runId, toolName, arguments, cancellationToken);
+                var response = await InvokeReservedAsync(body, credentials, cancellationToken);
+                if (response is OkObjectResult { Value: ToolResponse output })
+                {
+                    var valid = HasRequiredOutput(output.Result);
+                    structure = valid ? "valid" : "invalid";
+                    outcome = valid ? "success" : "invalid-output";
+                }
+                else if (response is ObjectResult { Value: ProblemDetails { Title: "invalid-tool-request" } })
+                {
+                    structure = "invalid";
+                    outcome = "invalid-input";
+                }
+                return response;
             }
-            catch
+            finally
             {
-                await guard.CompleteOperationAsync(false, CancellationToken.None);
-                throw;
+                operation.Complete(outcome, structure);
+                PlanningTelemetry.RecordTool(tool, structure, outcome);
             }
-
-            var completion = await guard.CompleteOperationAsync(response is OkObjectResult, cancellationToken);
-            return completion.IsSuccess ? response : HandleMcpFailure(completion);
         }
+    }
+
+    private static string AllowlistedTool(string? tool)
+        => tool is "get_travel_time" or "get_weather" or "compute_cost" or "validate_plan"
+            or "get_profile" or "search_places" or "get_menu" ? tool : "unknown";
+
+    private async Task<IActionResult> InvokeReservedAsync(
+        JsonElement body, Graph1McpCredentials credentials, CancellationToken cancellationToken)
+    {
+        if (!HasOnlyProperties(body, ["runId", "toolName", "arguments"]))
+            return InvalidToolRequest("The request envelope contains an unknown or duplicate property.");
+        if (!body.TryGetProperty("toolName", out var toolNameElement)
+            || toolNameElement.ValueKind != JsonValueKind.String)
+        {
+            return InvalidToolRequest("A toolName is required.");
+        }
+        if (!body.TryGetProperty("arguments", out var arguments)
+            || arguments.ValueKind != JsonValueKind.Object)
+        {
+            return InvalidToolRequest("A JSON arguments object is required.");
+        }
+
+        var toolName = toolNameElement.GetString();
+        var authorization = await guard.BeginOperationAsync(
+            credentials, cancellationToken, lockCatalog: toolName == "get_menu");
+        if (authorization.IsFailure)
+            return HandleMcpFailure(authorization);
+        IActionResult response;
+        try
+        {
+            response = await DispatchToolAsync(credentials.RunId, toolName, arguments, cancellationToken);
+        }
+        catch
+        {
+            await guard.CompleteOperationAsync(false, CancellationToken.None);
+            throw;
+        }
+
+        var completion = await guard.CompleteOperationAsync(response is OkObjectResult, cancellationToken);
+        return completion.IsSuccess ? response : HandleMcpFailure(completion);
     }
 
     private async Task<IActionResult> DispatchToolAsync(
@@ -197,8 +235,46 @@ public sealed class McpToolsController(
                 return InvalidToolRequest("Unsupported toolName.");
         }
 
-        return Ok(new { toolName, result });
+        return Ok(new ToolResponse(toolName, result));
     }
+
+    private sealed record ToolResponse(string? ToolName, object Result);
+
+    // A service/data failure is not a schema failure. Only successful DTOs are
+    // evaluated here, including required nested fields that nullable annotations
+    // alone cannot enforce at runtime.
+    private static bool HasRequiredOutput(object? result)
+        => result switch
+        {
+            McpTravelResult value => value.Durations is not null && value.Durations.All(item =>
+                item is not null && item.FromPlaceId is not null && item.ToPlaceId is not null),
+            McpWeatherResult value => value.Days is not null && value.PublicHolidays is not null
+                && value.Days.All(item => item is not null && item.Date is not null
+                    && item.RainProbabilityPercent is not null)
+                && value.PublicHolidays.All(item => item is not null && item.Date is not null && item.Name is not null),
+            McpCostResult value => value.Members is not null && value.Members.All(item =>
+                item is not null && item.TravelerAlias is not null),
+            McpValidationResult value => value.Violations is not null && value.Violations.All(item =>
+                item is not null && item.Rule is not null && item.Code is not null && item.Message is not null),
+            McpProfileResult value => value.Members is not null && value.Members.All(item =>
+                item is not null && item.TravelerAlias is not null && item.Interests is not null
+                && item.VisitedPlaceIds is not null && item.Interests.All(text => text is not null)
+                && item.VisitedPlaceIds.All(text => text is not null)),
+            McpPlaceSearchResult value => value.Items is not null && value.Items.All(item =>
+                item is not null && item.PlaceId is not null && item.Name is not null && item.Category is not null
+                && item.CategoryLabel is not null && item.District is not null && item.Address is not null
+                && item.Description is not null && item.Interests is not null
+                && item.Interests.All(text => text is not null)
+                && item.PlanningEligibility is { Reasons: not null } eligibility
+                && eligibility.Reasons.All(text => text is not null)
+                && (item.OpeningHours is null || item.OpeningHours.Values.All(periods => periods is not null
+                    && periods.All(period => period is not null && period.OpensAt is not null && period.ClosesAt is not null)))),
+            McpMenuResult value => value.Places is not null && value.Places.All(place =>
+                place is not null && place.PlaceId is not null && place.Items is not null
+                && place.Items.All(item => item is not null && item.ItemId is not null
+                    && item.Name is not null && item.Kind is not null)),
+            _ => false
+        };
 
     private static bool FixedTimeEquals(string left, string right)
     {

@@ -2,7 +2,10 @@
 
 Status: draft for continued review · Owner: Nhan · Feature of: AI Travel Planner
 
-This revision carries the reviewed Vietnamese structure and concise acceptance wording into English. It does not claim implementation or completed tests; wire/integration proposals remain identified in Decisions / Open Questions.
+Revision 2026-12-24: specifies the PA5 logs, metrics and traces walkthrough and
+the associated stop-report contract. This is a documentation baseline for
+implementation/review, not a claim of deployed telemetry or executed acceptance
+tests. Deployment access and alert evidence remain explicitly outstanding.
 
 ## Goal
 
@@ -10,7 +13,10 @@ Let authorized members report stop problems and let owners/operators trace real 
 
 ## Out of scope
 
-Automatic catalog correction/moderation/refunds/replanning, public reviews, automatic diagnostic privileges, choosing/installing a telemetry vendor, or fabricated experiment/incident/live-alert evidence.
+Automatic catalog correction/moderation/refunds/replanning, public reviews,
+automatic diagnostic privileges, installing a telemetry vendor in this revision,
+or fabricated experiment/incident/live-alert evidence. Hosted free tier,
+self-hosted tooling, and first-party diagnostic pages are all acceptable.
 
 ## Flow
 
@@ -25,18 +31,37 @@ Happy path:
 
 ## Contract
 
-Detailed contracts are deferred until database and feature review is complete.
-The former draft contract files were removed during documentation cleanup; this
-does not waive existing feature behavior or modify the approved PA2 contract.
+See [F9 contract](../contract/feature-9/README.md),
+[stop problem reports](../contract/feature-9/problem-reports.md), and
+[logs, traces, metrics and SLO](../contract/feature-9/observability.md).
+These define proposed application read endpoints and vendor-neutral telemetry
+semantics. They do not replace existing F4 run creation, F5 persistence, F6 Save,
+or F7 manual session creation routes. No telemetry-only planning-session creation
+endpoint is introduced.
 
-Planned operations to specify later:
+### PA5 walkthrough requirements
 
-- POST /schedules/{scheduleId}/problem-reports
-- GET /problem-reports/{reportId}
-- GET /schedules/{scheduleId}/problem-reports
-- GET /planning-sessions/{id}/events
-- GET /agent/runs/{runId}/events
-- POST /planning-sessions
+1. Start a real group plan on the running build and note its server-issued
+   `runId` and UTC start time. A single exact `runId` filter retrieves all its
+   available structured log lines across Core, PlannerAgent, tool execution,
+   asynchronous dispatch and subsequent F6 Save. Missing coverage is visible.
+2. Open its trace: every actual tool attempt has its own named, timed step and
+   argument/result structure verdict; each model call, repair round, and final
+   backend validator execution is independently visible. Model spans show
+   provider/model and actual tokens or attributable cost. Retries remain distinct.
+3. Open the production dashboard with plans/hour, p50/p90 plan active time,
+   structured-tool-call share, repairs, blocked validator violations, 12-call and
+   90-second stops, model errors/timeouts, and model spend versus configured cap.
+4. Read the SLO in [PA5.md](../../PA5.md) and open its actual alert rule/history.
+   At least one fired alert must have a timestamp/window that can be matched to
+   correlated logs. Configuring a rule or running a fake alert test is not proof
+   of a real firing.
+5. Follow [ACCESS.md](../../ACCESS.md) for provisioned read-only access to logs,
+   traces, dashboard, report list, and alert history. No write/admin credentials
+   or production secrets are committed there.
+
+For full 18–20-point evidence, every listed surface and correlation must be
+demonstrable; this document alone does not establish a score.
 
 ## Data
 
@@ -48,7 +73,7 @@ observations, not verified venue corrections. Collector failure remains visible
 and recoverable rather than discarding committed events or rolling back valid
 Save solely for an external collector. Proposed telemetry/alert retention is at
 least 30 days with evidence export before expiry; this does not authorize deletion.
-Use observability rules (detailed contract deferred) for complete
+Use the [observability contract](../contract/feature-9/observability.md) for complete
 span/metric/SLO definitions, separate active time from wall time and unknown costs
 from measured zero. Sensitive references stay in access storage, not metric labels.
 
@@ -66,7 +91,8 @@ These describe storage responsibility/invariants, not proof that the current sch
 | Application store failure before commit | Safe failure | No report/event orphan or fake success |
 | SLO missed with enough samples | Firing alert/history | Actual delivery evidence, not just configured rule |
 
-Detailed request/response contracts and final error mappings are deferred. Existing behavioral requirements in this specification remain in force; do not invent conflicting semantics.
+Request/response shapes and error mappings are defined in the linked contracts;
+existing F4/F6 authorization and validation semantics remain unchanged.
 
 ## Acceptance
 
@@ -104,6 +130,25 @@ Opening at 10:00, failed Save at 10:02 and first commit at 10:05 gives elapsed 3
 
 A committed report remains readable during collector outage and its event can recover without loss/double counting. Application-store failure before commit leaves no orphan report/event or fake success. Fake alert tests are not live alert evidence.
 
+### AC9 - One-ID running-build walkthrough
+
+Given a newly started group run and its noted UTC time, a provisioned read-only
+reviewer filters by that exact `runId` and retrieves its cross-service logs and
+trace, including model/tool retries, actual repairs, and the final F6 validator
+after Save is attempted. Its stop report links to the same run diagnostics for
+authorized viewers. Pending validator steps are labeled not-yet-executed, not
+invented. Manual plans link their planning session without a fake run ID.
+
+### AC10 - Complete dashboard and real alert evidence
+
+Given the deployed production dashboard, every panel in the observability
+contract is available with environment, UTC range, unit and freshness. SLO rule,
+denominator, objective and window agree with PA5.md. At least one real firing
+history/notification links to its evaluation window and matching logs. An
+authorized controlled exercise is labeled separately and never counted as
+production performance. Missing access, cap, costs, data or evidence is shown
+as unavailable and remains an acceptance gap.
+
 ## Constraints
 
 Follow current stack/layers/checks; vendor/exporter/dashboard/deployment dependencies need later approval. Access checks precede private reads; no frontend-only hiding or diagnostic bearer links. Use controlled clocks/stores/providers in tests, not live notifications/models. A live alert exercise is separate future evidence.
@@ -117,15 +162,16 @@ Do not assert compatibility with the current database without checking it. Do no
 | F2/F3/F5 | Session/current resource access, fixed private/shared report scope, no diagnostic authority through group membership. |
 | F4/F6 | Actual model/tool/repair/final-validator execution and honest counters; owner/operator raw diagnostics only. |
 | F7 | Request-open-to-first-Save wall time including wait/failure, persisted edit counts and resume identity. |
-| Operations | Read-only provisioned access, collector/outbox/retention and actual alert delivery need deployment work; see shared observability rules. |
+| Operations | Provision read-only ACCESS.md surfaces, durable delivery, dashboard, configured spend cap, SLO rule and genuine alert evidence under the observability contract. |
 
 ## Decisions / Open Questions
 
 | State | Decision or unresolved item |
 | --- | --- |
 | Selected | Reports do not change data; private/shared scopes, owner/operator diagnostics, 90% ended-run success within 60 active seconds over a rolling hour with at least 10 samples. |
-| Review proposals | F4 24-hour abandonment, exact sample/alert recovery/retention policy and diagnosticsUrl/event schemas. |
-| Open deployment | Vendor/dependencies, operations provisioning, notification channel and authorized live exercise. |
-| Integration | F4/F7 session linkage, payload catalog, span/cost schemas and normalized persisted edit counts need final review. |
+| Contract baseline | See F9 contracts for JSON shapes, sample/window/quantile/recovery definitions, retry identity and diagnostic links. These remain documentation until implemented and tested. |
+| Selected stack (2026-12-24) | OpenTelemetry (.NET/Python), OTLP collector, Loki, Tempo, Prometheus and Grafana. Self-hosted first, Grafana Cloud-compatible environment configuration; no secrets in source. |
+| Open deployment | Production endpoints/credentials, operations Viewer provisioning, notification channel and authorized live exercise. |
+| Integration | Instrument F4/F6/F7 lifecycle and propagate trusted run/session/trace IDs through workers and Save; do not change validator rules or planning limits. |
 
 Proposals are not completed implementation or automatically approved changes to another feature. Resolve pending items before relying on them in executable contracts.
