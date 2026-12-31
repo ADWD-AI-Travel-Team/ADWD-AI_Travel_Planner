@@ -9,6 +9,7 @@ public sealed class Schedule
     public long? SavedRevision { get; set; }
     public DateTimeOffset CreatedAt { get; init; } = DateTimeOffset.UtcNow;
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset? ArchivedAt { get; set; }
 
     public PlanningSession PlanningSession { get; set; } = null!;
 }

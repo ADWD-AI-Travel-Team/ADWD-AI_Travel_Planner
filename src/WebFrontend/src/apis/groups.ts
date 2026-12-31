@@ -60,6 +60,54 @@ export async function getGroup(groupId: string): Promise<GroupDetail> {
   return data
 }
 
+export type GroupSavedPlan = {
+  scheduleId: string
+  ownerAccountId: string
+  ownerAlias: string
+  groupName: string
+  creationMode: string
+  dates: string[]
+  dayCount: number
+  stopCount: number
+  savedRevision: number
+  savedAt: string | null
+  hasUnsavedWorkingChanges: boolean
+  isPinned: boolean
+}
+
+export type GroupSavedPlans = {
+  groupId: string
+  groupRevision: number
+  pinnedScheduleId: string | null
+  items: GroupSavedPlan[]
+}
+
+export type GroupPinnedPlan = {
+  groupId: string
+  groupRevision: number
+  pinnedScheduleId: string | null
+  alreadyPinned?: boolean
+}
+
+export async function getGroupSavedPlans(groupId: string): Promise<GroupSavedPlans> {
+  const { data } = await apiClient.get<GroupSavedPlans>(
+    `/groups/${encodeURIComponent(groupId)}/saved-plans`,
+  )
+  return data
+}
+
+export async function pinGroupPlan(
+  groupId: string,
+  scheduleId: string | null,
+  expectedGroupRevision: number,
+): Promise<GroupPinnedPlan> {
+  const { data } = await apiClient.put<GroupPinnedPlan>(
+    `/groups/${encodeURIComponent(groupId)}/pinned-plan`,
+    { scheduleId, expectedGroupRevision },
+  )
+  return data
+}
+
 export async function createGroup(
   request: { name: string; totalBudgetVnd: number },
   idempotencyKey: string,

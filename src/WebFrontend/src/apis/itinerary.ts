@@ -196,6 +196,11 @@ export async function updatePrivateDraft(
   return data;
 }
 
+/** Discards the owner's never-saved private draft (soft archive). */
+export async function discardPrivateDraft(scheduleId: string): Promise<void> {
+  await apiClient.delete(`/schedules/${encodeURIComponent(scheduleId)}/draft`);
+}
+
 /** Validates and publishes the exact revision (F6 POST /schedules/{id}/save). */
 export async function saveSchedule(
   scheduleId: string,

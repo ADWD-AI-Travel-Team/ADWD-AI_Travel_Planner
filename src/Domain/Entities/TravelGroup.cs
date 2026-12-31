@@ -9,6 +9,9 @@ public sealed class TravelGroup
     public long Revision { get; set; } = 1;
     public long Graph1MembershipRevision { get; private set; }
     public DateTimeOffset CreatedAt { get; init; } = DateTimeOffset.UtcNow;
+    public Guid? PinnedScheduleId { get; set; }
+    public Guid? PinnedByAccountId { get; set; }
+    public DateTimeOffset? PinnedAt { get; set; }
 
     public ICollection<GroupMembership> Memberships { get; set; } = [];
     public ICollection<GroupInvitation> Invitations { get; set; } = [];

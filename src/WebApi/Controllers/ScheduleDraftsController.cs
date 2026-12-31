@@ -11,6 +11,7 @@ namespace AITravelPlanner.WebApi.Controllers;
 [Route("schedules/{scheduleId:guid}/draft")]
 public sealed class ScheduleDraftsController(
     IScheduleDraftStore drafts,
+    IGroupPlanStore groupPlans,
     IAuthService authService,
     IAntiforgery antiforgery,
     IConfiguration configuration)
@@ -150,6 +151,34 @@ public sealed class ScheduleDraftsController(
                 days = JsonDocument.Parse(result.Draft.Days).RootElement
             });
         }
+    }
+
+    [HttpDelete]
+    [EndpointSummary("Discard the owner's never-saved private draft (soft archive)")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [Produces("application/problem+json")]
+    public async Task<IActionResult> Archive(
+        Guid scheduleId,
+        [FromHeader(Name = "X-CSRF-TOKEN")] string? csrfToken,
+        CancellationToken cancellationToken)
+    {
+        SetNoStore();
+        var caller = await GetCallerAsync(cancellationToken);
+        if (caller is null)
+            return Failure(401, "unauthenticated", "A valid enabled session is required.");
+        var securityError = await ValidateMutationSecurityAsync(csrfToken);
+        if (securityError is not null)
+            return securityError;
+        if (RejectUnknownQuery() is { } queryError)
+            return queryError;
+        if (RejectUnexpectedBody() is { } bodyError)
+            return bodyError;
+
+        var outcome = await groupPlans.ArchivePrivateDraftAsync(
+            caller.Value.AccountId, caller.Value.SessionId, scheduleId, cancellationToken);
+        if (!outcome.IsSuccess)
+            return Failure(outcome.StatusCode, outcome.Code!, outcome.Detail!);
+        return NoContent();
     }
 
     private sealed record UpdateDraftRequest(long Revision, IReadOnlyList<SaveDay> Days);

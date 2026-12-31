@@ -1171,6 +1171,9 @@ namespace AITravelPlanner.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("schedule_id");
 
+                    b.Property<DateTimeOffset?>("ArchivedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
@@ -1398,6 +1401,15 @@ namespace AITravelPlanner.Infrastructure.Persistence.Migrations
                         .HasMaxLength(80)
                         .HasColumnType("character varying(80)")
                         .HasColumnName("name");
+
+                    b.Property<DateTimeOffset?>("PinnedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("PinnedByAccountId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("PinnedScheduleId")
+                        .HasColumnType("uuid");
 
                     b.Property<long>("Revision")
                         .ValueGeneratedOnAdd()
