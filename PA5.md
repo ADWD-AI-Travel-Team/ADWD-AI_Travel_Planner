@@ -1,6 +1,6 @@
 # PA5 — Observability SLO and walkthrough evidence
 
-Status: observability implementation in progress, 2026-12-24; production deployment evidence pending.
+Status: 2026-12-24 submission. Public `pa5` deployment and two assessment member accounts are verified; observability viewer access and a fired alert remain pending and are disclosed in `ACCESS.md` and `SELF_ASSESSMENT_REPORT.md`.
 This file covers the PA5 logs, metrics and traces section, not the entire
 assignment. No URL, result or incident below is claimed to exist without evidence.
 
@@ -43,9 +43,9 @@ the SLO rule, and a genuinely fired alert whose UTC window matches logs.
 
 | Evidence | State |
 | --- | --- |
-| Production build and read-only access | Pending provisioning in ACCESS.md |
-| Walkthrough group run ID and UTC start/end | Pending live walkthrough |
-| Exact run log search + trace including final validator | Pending instrumentation/evidence |
+| Production build and read-only access | Verified public HTTPS URL: https://ai-travel-planner-web-lkul.onrender.com (tag `pa5`, commit `bb73c3b`); two verified member accounts in `ACCESS.md`; read-only dashboard link in `ACCESS.md` |
+| Walkthrough group run ID and UTC start/end | Group `64e59aac-8608-45fd-88cb-ac8c5be91e72`; 10 paired manual-vs-agent attempts recorded in [docs/manual-vs-agent.md](docs/manual-vs-agent.md). Agent dispatch stalled (`candidate-dispatch-timeout`, e.g. `0da2d36a`, `883c4fac`) during the 22:11–23:00 UTC+7 window; production walkthrough pending |
+| Exact run log search + trace including final validator | Pending read-only Loki/Tempo viewer (see `ACCESS.md`); raw server-derived `planning_sessions` / `agent_runs` / `schedule_revisions` event lines for 20 runs are in `docs/manual-vs-agent.md` |
 | Report snapshot/list linked to originating run | Pending implementation/evidence |
 | Production dashboard, sample count, UTC range and freshness | Public Grafana Cloud dashboard: https://glowingmantis777.grafana.net/public-dashboards/04a110896fea4d11ad4f6f2cb88d17ae (sample count / freshness inspected during walkthrough) |
 | Model spend cap amount/currency/period and usage coverage | Pending configuration/evidence |
@@ -59,7 +59,10 @@ metrics into production or describe it as an organic production incident.
 
 ## Deploy and rollback
 
-- **Services:** `WebFrontend` (React + Vite), `WebApi` (ASP.NET Core + PostgreSQL), and `PlannerAgent` (Python LangGraph worker), hosted with HTTPS.
+- **Services:**
+  - `WebFrontend`: https://ai-travel-planner-web-lkul.onrender.com (React + Vite on Render)
+  - `WebApi`: https://ai-travel-planner-api-bc2w.onrender.com (ASP.NET Core + PostgreSQL on Render)
+  - `PlannerAgent`: https://ai-travel-planner-agent-l0o4.onrender.com (Python LangGraph worker on Render)
 - **Environment config:** Managed in the hosting platform environment variables (database connection string, Gemini API key, worker auth token, OTLP exporter endpoint/headers). No secrets are committed to Git.
 - **Deploy:** Push/merge to `main` and trigger deployment on the hosting platform; apply pending EF Core migrations only with explicit approval.
 - **Rollback:** In the hosting dashboard (e.g. Render → Deploys), select the previous healthy deployment commit and trigger **Rollback / Redeploy**.

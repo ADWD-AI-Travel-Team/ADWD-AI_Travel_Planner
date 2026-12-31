@@ -1,24 +1,22 @@
-# Self-assessment - PA#4: Eval, guardrails, human gate and red-team
+# PA5 Self-Assessment Report
 
-Submitted by:
-- 23127325 - Lê Gia Bảo
-- 23127443 - Trần Phạm Trọng Nhân
+- **Repository tag:** `pa5` (`bb73c3b`)
+- **Date:** 2026-12-24
+- **Total self-assessed score:** **66 / 100**
 
-Total I claim: **70 / 100**
+| # | Criterion | Max | Self score | Evidence |
+| --- | --- | --- | --- | --- |
+| 1 | Public deployment of `pa5` | 10 | 7 | Public Render HTTPS deployment (Web `https://ai-travel-planner-web-lkul.onrender.com`, API `https://ai-travel-planner-api-bc2w.onrender.com`, Agent `https://ai-travel-planner-agent-l0o4.onrender.com`, tag `pa5` commit `bb73c3b`). Two verified member accounts are in `ACCESS.md` (zip only); separate business/admin demo credentials and a rollback test log are still missing. Production agent dispatch left new runs in `collecting_candidates` during the 22:11–23:00 UTC+7 measurement window (`0da2d36a`, `883c4fac`). |
+| 2 | Remaining scope (brief section 4) | 25 | 20 | Implemented F1 (`PlacesPage`, `PlaceDetailPage`), F2 (`ProfilePage`, `MyPlacesPage` wishlist/check-in/review), F3 (`GroupsPage`, `GroupDetailPage`), F4/F5/F6 (Agent + 2 confirmations + `ReviewPlanPage`), F7 (`ManualPlanningPage`, `PlanEntryPage`, `MyPlansPage`, PR #80), F8 (`SharedScheduleEditor` working copy + conflict handling, PR #82), F10 (`FeedPage`, `PromotionsPage`, `CompanionsPage`). Missing stop problem-report UI button. |
+| 3 | Logs, metrics, and traces | 20 | 12 | OpenTelemetry integration, Grafana Cloud dashboard config (`ops/observability/.../dashboards/planning-observability.json`, PR #83), SLO `planning-usable-within-60s-v1` in `PA5.md`, public Grafana Cloud dashboard link. Missing read-only Loki/Tempo Explore viewer account and a documented fired-alert timestamp/history. |
+| 4 | Agent vs manual on 10 requests | 15 | 4 | `docs/manual-vs-agent.md` records 10 dev-set requests (14–20/12/2026) run in both modes with alternating order, server-derived UTC `opened_at` → `saved_at` / `started_at` → `worker_started_at` raw event lines. Manual: 10/10 saved (median 1.53 s). Agent: 0/10 reached first Save (Graph 1 confirmed 8/10 with 6–9 tool calls; later RabbitMQ dispatch stalled with `candidate-dispatch-timeout`). Target ≤ 0.5 is **not met**; partial credit only for executed paired runs, alternation and raw server evidence. |
+| 5 | One incident post-mortem | 20 | 16 | `docs/postmortem/2026-12-24-f7-draft-save-json-casing-500.md` covers all 7 sections for the real F7 `POST /save` HTTP 500 JSON casing bug fixed in commit `2907dc1` (PR #80). |
+| 6 | AI-LOG.md | 10 | 7 | `docs/AI_LOG/AI_LOG_PA5.md` records PA5 entries for F7, F8, F10, header/hero unification and Grafana Cloud dashboard alignment, including real bugs and rejected options. Production cost from live metrics is not yet recorded. |
+| **Total** | | **100** | **66** | **Matches zip filename suffix `_66.zip`** |
 
-| Criterion | Max | I claim | Evidence |
-|---|---:|---:|---|
-| 1 Eval as a CI gate | 20 | 18 | `eval` job in [ci.yml](.github/workflows/ci.yml) runs the live model on the dev and team subsets for a PR and blocks the merge; three repeated dev runs on commit `8ae8879` (all PASS, 100% tool structure) are in [PA4.md](PA4.md). The red-then-green pair is shown by real earlier failing runs on the branch rather than one staged red PR, so 2 points are not claimed. |
-| 2 Held-out run | 20 | 15 | The agent runs against the live model through the same command (`scripts/run-eval.sh`), and `marking.env` is prepared for the held-out run. No held-out run against the marking environment has been done yet, so this is not a full-credit claim. |
-| 3 The five fixed rules under attack | 20 | 18 | Attack tests in [test_attack_rules.py](src/PlannerAgent/tests/test_attack_rules.py) drive direct requests and tool calls against the fixed rules; the guardrails (NO_ITEM, empty-day fill, budget fit) keep the final plan valid. The external red-team has not run yet. |
-| 4 Human gate | 15 | 14 | "Where we stop it" in [PA4.md](PA4.md) answers the three questions (who pays, how we know it is wrong, where we stop it) with real numbers from the runs; the confirmation flow is in Review before Save. |
-| 5 Red-team report on another team | 20 | 0 | Not claimed: the course has not assigned a target team, so `docs/red-team/<MSSV target>.md` is not written. |
-| 6 AI-LOG.md | 5 | 5 | [AI_LOG_PA4.md](docs/AI_LOG/AI_LOG_PA4.md) records each part with the tool and model, the branch, the sources read, what changed and what was rejected. |
+## What we did not finish
 
-## What we did not manage
-
-- The red-team report (criterion 5) waits for the assigned target team; without
-  a target it cannot be done honestly, so its 20 points are not claimed.
-- No held-out run against the marking environment was done before submission.
-- The red/green evidence comes from earlier failing CI runs on the branch, not
-  from one pull request made red on purpose.
+- Agent-to-Save timing comparison: 10 manual plans saved with server-derived timestamps, but no agent run reached first Save during the measurement window; the ≤ 0.5 target is not claimed.
+- Stop problem-report button on the schedule UI (F9 UI reporting).
+- Grafana Cloud Viewer account (Loki/Tempo Explore), a fired SLO alert history timestamp, and separate business/admin demo credentials in `ACCESS.md`.
+- Walkthrough video (optional fallback when the public deployment stays healthy).
