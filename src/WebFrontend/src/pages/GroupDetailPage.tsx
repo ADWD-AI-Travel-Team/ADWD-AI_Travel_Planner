@@ -5,12 +5,15 @@ import {
   createOrRotateInvitation,
   getActiveGroup,
   getGroup,
+  getGroupSavedPlans,
   newIdempotencyKey,
+  pinGroupPlan,
   revokeInvitation,
   setActiveGroup,
   updateGroupTotal,
   updateOwnCap,
   type GroupDetail,
+  type GroupSavedPlans,
 } from '../apis/groups'
 import { getApiErrorMessage } from '../apis/errors'
 import { GroupsHeader } from '../components/GroupsHeader'
@@ -32,6 +35,8 @@ export function GroupDetailPage() {
   const [draftTotal, setDraftTotal] = useState('')
   const [draftCap, setDraftCap] = useState('')
   const [isLoading, setIsLoading] = useState(true)
+  const [savedPlans, setSavedPlans] = useState<GroupSavedPlans | null>(null)
+  const [isPinning, setIsPinning] = useState<string | null>(null)
   const [isSavingTotal, setIsSavingTotal] = useState(false)
   const [isSavingCap, setIsSavingCap] = useState(false)
   const [isChangingInvitation, setIsChangingInvitation] = useState(false)
@@ -46,6 +51,14 @@ export function GroupDetailPage() {
   const invitationMutation = useRef<{ operation: 'create' | 'revoke'; key: string } | null>(null)
   const activeMutation = useRef<string | null>(null)
 
+  const loadSavedPlans = useCallback(async (targetGroupId: string) => {
+    try {
+      setSavedPlans(await getGroupSavedPlans(targetGroupId))
+    } catch {
+      setSavedPlans(null)
+    }
+  }, [])
+
   const loadGroup = useCallback(async (resetDrafts: boolean) => {
     if (!groupId) return
     try {
@@ -59,22 +72,24 @@ export function GroupDetailPage() {
         setDraftTotal(currentGroup.totalBudgetVnd?.toString() ?? '')
         setDraftCap(currentGroup.currentMemberCapVnd?.toString() ?? '')
       }
+      await loadSavedPlans(groupId)
     } catch (requestError) {
       setPageError(getApiErrorMessage(requestError, 'Could not load this group.'))
     } finally {
       setIsLoading(false)
     }
-  }, [groupId])
+  }, [groupId, loadSavedPlans])
 
   useEffect(() => {
     document.title = 'Group details — AI Travel Planner'
     if (!groupId) return
     let active = true
-    Promise.all([getGroup(groupId), getActiveGroup()])
-      .then(([currentGroup, currentActiveGroupId]) => {
+    Promise.all([getGroup(groupId), getActiveGroup(), getGroupSavedPlans(groupId)])
+      .then(([currentGroup, currentActiveGroupId, currentPlans]) => {
         if (!active) return
         setGroup(currentGroup)
         setActiveGroupId(currentActiveGroupId)
+        setSavedPlans(currentPlans)
         setDraftTotal(currentGroup.totalBudgetVnd?.toString() ?? '')
         setDraftCap(currentGroup.currentMemberCapVnd?.toString() ?? '')
       })
@@ -210,6 +225,31 @@ export function GroupDetailPage() {
     }
   }
 
+  async function pinPlan(scheduleId: string | null) {
+    if (!groupId || !savedPlans) return
+    setIsPinning(scheduleId ?? '__unpin__')
+    setBanner(null)
+    try {
+      await pinGroupPlan(groupId, scheduleId, savedPlans.groupRevision)
+      await loadGroup(false)
+      setBanner({
+        type: 'success',
+        text: scheduleId
+          ? 'This plan is now pinned for the group. Every member can open and edit its working copy.'
+          : 'No plan is pinned for the group.',
+      })
+    } catch (requestError) {
+      if (errorCode(requestError) === 'stale-revision') {
+        setBanner({ type: 'warning', text: 'The group changed while you were choosing a plan. Reloading the latest plans.' })
+        await loadGroup(false)
+      } else {
+        setBanner({ type: 'error', text: getApiErrorMessage(requestError, 'Could not update the pinned plan.') })
+      }
+    } finally {
+      setIsPinning(null)
+    }
+  }
+
   const isCreator = group?.role === 'creator'
   const unconfiguredCount = group?.members.filter((member) => member.capVnd === null).length ?? 0
 
@@ -312,6 +352,54 @@ export function GroupDetailPage() {
                       <button className="f3-button f3-button-secondary" type="button" onClick={() => setDraftCap('')}>Clear</button>
                     </div>
                   </form>
+                </section>
+
+                <section className="f3-card f3-panel" aria-label="Saved group plans">
+                  <div className="f3-panel-heading">
+                    <div>
+                      <h2>Saved plans</h2>
+                      <p>Published plans visible to every member. Pin one plan so the group knows which schedule to open and edit.</p>
+                    </div>
+                    <span className={`f3-pill ${savedPlans?.pinnedScheduleId ? 'f3-pill-ready' : 'f3-pill-pending'}`}>
+                      {savedPlans?.pinnedScheduleId ? '★ Plan pinned' : 'No pinned plan'}
+                    </span>
+                  </div>
+                  {!savedPlans || savedPlans.items.length === 0 ? (
+                    <p className="f3-muted">No saved plans yet. Finish a private draft with “Save to group” to publish one.</p>
+                  ) : (
+                    <>
+                      <div>
+                        {savedPlans.items.map((plan) => (
+                          <div key={plan.scheduleId} className="f3-copy-row" style={{ marginBottom: '0.75rem' }}>
+                            <div>
+                              <strong>{plan.ownerAlias}</strong>
+                              {' · '}
+                              <span>{plan.dayCount} {plan.dayCount === 1 ? 'day' : 'days'} · {plan.stopCount} stops · saved rev-{plan.savedRevision}</span>
+                              {plan.isPinned && <span className="f3-pill f3-pill-ready"> ★ Pinned</span>}
+                              {plan.hasUnsavedWorkingChanges && <span className="f3-pill f3-pill-pending"> Unsaved working changes</span>}
+                            </div>
+                            <div className="f3-invite-actions">
+                              <Link className="f3-button f3-button-secondary" to={`/plan/shared/${plan.scheduleId}`}>Open &amp; edit</Link>
+                              {plan.isPinned ? (
+                                <button className="f3-button f3-button-secondary" type="button"
+                                  disabled={isPinning !== null}
+                                  onClick={() => void pinPlan(null)}>
+                                  {isPinning === '__unpin__' ? 'Unpinning…' : 'Unpin'}
+                                </button>
+                              ) : (
+                                <button className="f3-button f3-button-primary" type="button"
+                                  disabled={isPinning !== null}
+                                  onClick={() => void pinPlan(plan.scheduleId)}>
+                                  {isPinning === plan.scheduleId ? 'Pinning…' : 'Pin this plan'}
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                      <p className="f3-muted">Any current member can pin or unpin a saved plan. Only the plan owner can publish working-copy edits to the group.</p>
+                    </>
+                  )}
                 </section>
               </div>
 

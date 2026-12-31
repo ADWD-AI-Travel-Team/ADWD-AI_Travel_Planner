@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { PlacesHeader } from '../components/PlacesHeader'
-import { getPlannerList, type PlannerListItem } from '../apis/itinerary'
+import { getPlannerList, discardPrivateDraft, type PlannerListItem } from '../apis/itinerary'
+import { getGroupSavedPlans } from '../apis/groups'
 import { getApiErrorMessage } from '../apis/errors'
 import './manual-planning.css'
 
@@ -11,6 +12,9 @@ import './manual-planning.css'
  */
 export function MyPlansPage() {
   const [items, setItems] = useState<PlannerListItem[]>([])
+  const [pinnedIds, setPinnedIds] = useState<Set<string>>(new Set())
+  const [actionError, setActionError] = useState('')
+  const [busyDraftId, setBusyDraftId] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [retry, setRetry] = useState(0)
@@ -22,10 +26,17 @@ export function MyPlansPage() {
   useEffect(() => {
     let active = true
     getPlannerList()
-      .then((result) => {
+      .then(async (result) => {
         if (!active) return
         setItems(result.items)
         setError('')
+        const groupIds = [...new Set(result.items.filter((item) => item.isSaved).map((item) => item.groupId))]
+        const pinned = await Promise.all(groupIds.map((groupId) =>
+          getGroupSavedPlans(groupId)
+            .then((plans) => plans.pinnedScheduleId)
+            .catch(() => null),
+        ))
+        if (active) setPinnedIds(new Set(pinned.filter((id): id is string => id !== null)))
       })
       .catch((cause: unknown) => {
         if (active) setError(getApiErrorMessage(cause, 'Could not load your plans.'))
@@ -35,6 +46,19 @@ export function MyPlansPage() {
       })
     return () => { active = false }
   }, [retry])
+
+  async function discardDraft(scheduleId: string) {
+    setBusyDraftId(scheduleId)
+    setActionError('')
+    try {
+      await discardPrivateDraft(scheduleId)
+      setItems((current) => current.filter((item) => item.scheduleId !== scheduleId))
+    } catch (cause) {
+      setActionError(getApiErrorMessage(cause, 'Could not discard this draft.'))
+    } finally {
+      setBusyDraftId(null)
+    }
+  }
 
   const savedPlans = items.filter((item) => item.isSaved)
   const privateDrafts = items.filter((item) => !item.isSaved)
@@ -62,6 +86,7 @@ export function MyPlansPage() {
           </div>
         </div>
 
+        {actionError && <p className="f7-inline-error" role="alert">{actionError}</p>}
         {loading ? (
           <p className="f7-help">Loading plans…</p>
         ) : error ? (
@@ -92,6 +117,9 @@ export function MyPlansPage() {
                       </div>
                       <div className="f7-plan-row-side">
                         <span className="f7-badge f7-badge-success">Saved to group</span>
+                        {pinnedIds.has(item.scheduleId) && (
+                          <span className="f7-badge f7-badge-success">★ Pinned for group</span>
+                        )}
                         {item.hasUnsavedChanges && (
                           <span className="f7-badge f7-badge-warning">Unsaved working changes</span>
                         )}
@@ -133,6 +161,14 @@ export function MyPlansPage() {
                         >
                           Continue editing
                         </Link>
+                        <button
+                          className="f7-button f7-button-danger f7-button-small"
+                          type="button"
+                          disabled={busyDraftId === item.scheduleId}
+                          onClick={() => void discardDraft(item.scheduleId)}
+                        >
+                          {busyDraftId === item.scheduleId ? 'Discarding…' : 'Discard draft'}
+                        </button>
                       </div>
                     </li>
                   ))}

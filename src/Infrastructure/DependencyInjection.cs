@@ -8,6 +8,7 @@ using AITravelPlanner.Application.Places;
 using AITravelPlanner.Application.Groups;
 using AITravelPlanner.Infrastructure.Groups;
 using AITravelPlanner.Infrastructure.Places;
+using Infrastructure.Schedules;
 using AITravelPlanner.Infrastructure.EventBus;
 using eShop.EventBus.Abstractions;
 using Infrastructure.BackgroundJobs;
@@ -79,6 +80,7 @@ public static class DependencyInjection
         services.AddScoped<IJsonAssetReader>(provider => provider.GetRequiredService<CloudinaryJsonAssetStore>());
         services.AddScoped<IGraph1ItineraryDraftReader, Graph1ItineraryDraftReader>();
         services.AddScoped<IScheduleDraftStore, ScheduleDraftStore>();
+        services.AddScoped<IGroupPlanStore, GroupPlanStore>();
         services.AddScoped<IScheduleSave, ScheduleSave>();
         services.AddScoped<IScheduleWorkingCopyStore, ScheduleWorkingCopyStore>();
         services.AddScoped<IGraph2ScheduleReader, Graph2ScheduleReader>();

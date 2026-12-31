@@ -30,7 +30,8 @@ public sealed class ScheduleDraftStore(AppDbContext dbContext) : IScheduleDraftS
             return null;
 
         var schedule = await dbContext.Schedules.AsNoTracking()
-            .SingleOrDefaultAsync(item => item.ScheduleId == scheduleId, cancellationToken);
+            .SingleOrDefaultAsync(item => item.ScheduleId == scheduleId
+                && item.ArchivedAt == null, cancellationToken);
         if (schedule is null)
             return null;
         var owner = await dbContext.PlanningSessions.AsNoTracking()
@@ -61,7 +62,8 @@ public sealed class ScheduleDraftStore(AppDbContext dbContext) : IScheduleDraftS
             return null;
 
         var schedule = await dbContext.Schedules.AsNoTracking()
-            .SingleOrDefaultAsync(item => item.ScheduleId == scheduleId, cancellationToken);
+            .SingleOrDefaultAsync(item => item.ScheduleId == scheduleId
+                && item.ArchivedAt == null, cancellationToken);
         if (schedule is null)
             return null;
         var plan = await dbContext.PlanningSessions.AsNoTracking()
@@ -114,7 +116,7 @@ public sealed class ScheduleDraftStore(AppDbContext dbContext) : IScheduleDraftS
                 where dbContext.GroupMemberships.Any(membership =>
                         membership.GroupId == plan.GroupId && membership.AccountId == accountId)
                     && (schedule.SavedRevision != null
-                        || plan.OwnerAccountId == accountId)
+                        || (plan.OwnerAccountId == accountId && schedule.ArchivedAt == null))
                 orderby plan.OpenedAt descending
                 select new
                 {
@@ -338,7 +340,8 @@ public sealed class ScheduleDraftStore(AppDbContext dbContext) : IScheduleDraftS
             return new ScheduleDraftWrite(null, 403, "not-schedule-owner", "You cannot edit another member's draft.", null);
 
         var schedule = await dbContext.Schedules
-            .SingleOrDefaultAsync(item => item.ScheduleId == scheduleId, cancellationToken);
+            .SingleOrDefaultAsync(item => item.ScheduleId == scheduleId
+                && item.ArchivedAt == null, cancellationToken);
         if (schedule is null)
             return new ScheduleDraftWrite(null, 404, "schedule-not-found", "The schedule is unavailable.", null);
         var owner = await dbContext.PlanningSessions.AsNoTracking()
