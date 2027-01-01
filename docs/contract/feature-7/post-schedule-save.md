@@ -54,6 +54,7 @@ client retries.
 | `invalid-idempotency-key` | 400 | Missing/malformed `Idempotency-Key` |
 | `unauthenticated` | 401 | No valid session |
 | `security-validation-failed` | 403 | Wrong CSRF/origin |
+| `schedule-not-found` | 404 | Schedule is missing or its private draft has been discarded; a stale client cannot publish it |
 | `revision-conflict` | 409 | Stale revision |
 | `already-saved` | 409 | This revision was saved |
 | `planning-context-changed` | 409 | Group/budget changed since planning |

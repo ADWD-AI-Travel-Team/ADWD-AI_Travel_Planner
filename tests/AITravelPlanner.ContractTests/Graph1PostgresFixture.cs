@@ -128,7 +128,7 @@ public sealed class Graph1PostgresFixture : IAsyncLifetime
                 HandleCookies = false
             });
 
-    public WebApplicationFactory<Program> CreateHost(TimeProvider timeProvider, IInterceptor interceptor)
+    public WebApplicationFactory<Program> CreateHost(TimeProvider timeProvider, IInterceptor? interceptor = null)
         => new Graph1TestHost(postgres.GetConnectionString(), timeProvider, interceptor);
 
     public AppDbContext CreateDbContext()

@@ -172,8 +172,14 @@ public sealed class GroupPlanStore(AppDbContext dbContext) : IGroupPlanStore
 
         if (draft.schedule.ArchivedAt is null)
         {
-            draft.schedule.ArchivedAt = DateTimeOffset.UtcNow;
-            await dbContext.SaveChangesAsync(cancellationToken);
+            var now = DateTimeOffset.UtcNow;
+            var archived = await dbContext.Schedules
+                .Where(item => item.ScheduleId == scheduleId && item.SavedRevision == null && item.ArchivedAt == null)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(item => item.ArchivedAt, now), cancellationToken);
+            if (archived == 0 && await dbContext.Schedules.AnyAsync(
+                item => item.ScheduleId == scheduleId && item.SavedRevision != null, cancellationToken))
+                return new GroupPlanArchiveOutcome(409, "schedule-already-saved",
+                    "A saved group plan cannot be discarded; change the pinned plan instead.");
         }
 
         return new GroupPlanArchiveOutcome(204, null, null);

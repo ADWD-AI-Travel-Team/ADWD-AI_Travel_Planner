@@ -2,11 +2,9 @@
 
 import asyncio
 import os
-import ssl
 from contextlib import nullcontext
 from unittest.mock import patch
 
-import httpx
 from aio_pika.abc import AbstractIncomingMessage
 from aio_pika.exceptions import QueueEmpty
 from opentelemetry import metrics
@@ -54,20 +52,6 @@ class FixtureModel:
 
 
 async def main() -> None:
-    core_ca = os.environ.pop("SSL_CERT_FILE")
-    client_type = httpx.AsyncClient
-
-    def test_client(
-        *, base_url: str = "", timeout: float = 20.0, trust_env: bool = True
-    ) -> httpx.AsyncClient:
-        if base_url:
-            return client_type(
-                base_url=base_url,
-                timeout=timeout,
-                verify=ssl.create_default_context(cafile=core_ca),
-            )
-        return client_type(timeout=timeout, trust_env=trust_env)
-
     settings = get_settings()
     connection = RabbitMQConnection(settings)
     await connection.connect()
@@ -99,7 +83,7 @@ async def main() -> None:
             if os.environ.get("GRAPH1_E2E_MODEL") == "live"
             else patch("app.agent.graph1_runtime.GeminiCandidateModel", FixtureModel)
         )
-        with model, patch("app.agent.graph1_runtime.httpx.AsyncClient", test_client):
+        with model:
             consumer = RabbitMQConsumer(connection, settings, counters)
             async with asyncio.timeout(105):
                 while not handled:

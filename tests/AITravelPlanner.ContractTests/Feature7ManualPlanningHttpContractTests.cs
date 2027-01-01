@@ -263,9 +263,31 @@ public sealed class Feature7ManualPlanningHttpContractTests(Graph1PostgresFixtur
     }
 
     [Fact]
-    public async Task Save_replays_an_identical_manual_request_without_a_second_schedule()
+    public async Task Archived_draft_cannot_be_published_by_a_stale_client()
     {
         var (scheduleId, _) = await SeedManualScheduleAsync(fixture.GroupId, fixture.AccountId, 1_000_000, 500_000);
+        var body = await SaveBodyAsync(scheduleId);
+        using var client = fixture.CreateClient();
+        var (csrf, cookie) = await GetCsrfAsync(client);
+        using var discard = WriteRequest(HttpMethod.Delete, $"/schedules/{scheduleId:D}/draft",
+            string.Empty, fixture.SessionId, csrf, cookie);
+        using var archived = await client.SendAsync(discard);
+        Assert.Equal(HttpStatusCode.NoContent, archived.StatusCode);
+        using var save = WriteRequest(HttpMethod.Post, $"/schedules/{scheduleId:D}/save",
+            body, fixture.SessionId, csrf, cookie, Guid.NewGuid());
+        using var result = await client.SendAsync(save);
+        Assert.Equal(HttpStatusCode.NotFound, result.StatusCode);
+        await using var db = fixture.CreateDbContext();
+        var row = await db.Schedules.SingleAsync(item => item.ScheduleId == scheduleId);
+        Assert.NotNull(row.ArchivedAt);
+        Assert.Null(row.SavedRevision);
+        Assert.False(await db.ScheduleMutations.AnyAsync(item => item.ScheduleId == scheduleId));
+    }
+
+    [Fact]
+    public async Task Save_replays_an_identical_manual_request_without_a_second_schedule()
+    {
+        var (scheduleId, planningId) = await SeedManualScheduleAsync(fixture.GroupId, fixture.AccountId, 1_000_000, 500_000);
         var body = await SaveBodyAsync(scheduleId);
         var mutationId = Guid.NewGuid();
         using var client = fixture.CreateClient();
@@ -301,6 +323,10 @@ public sealed class Feature7ManualPlanningHttpContractTests(Graph1PostgresFixtur
 
         await using var db = fixture.CreateDbContext();
         Assert.Equal(1, await db.Schedules.CountAsync(item => item.ScheduleId == scheduleId));
+        var plan = await db.PlanningSessions.SingleAsync(item => item.PlanningSessionId == planningId);
+        var saved = await db.ScheduleRevisions.SingleAsync(item => item.ScheduleId == scheduleId && item.Revision == 1);
+        Assert.NotNull(plan.FirstSavedAt);
+        Assert.Equal(saved.SavedAt, plan.FirstSavedAt);
         Assert.Equal(1, await db.ScheduleMutations.CountAsync(item => item.ScheduleId == scheduleId));
         Assert.Equal(1, (await db.Schedules.SingleAsync(item => item.ScheduleId == scheduleId)).SavedRevision);
     }

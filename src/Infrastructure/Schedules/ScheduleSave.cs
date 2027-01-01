@@ -98,10 +98,10 @@ public sealed class ScheduleSave(
             .FromSqlInterpolated($"SELECT * FROM schedules WHERE schedule_id = {scheduleId} FOR UPDATE")
             .ToArrayAsync(cancellationToken);
         var schedule = schedules.SingleOrDefault();
-        if (schedule is null)
+        if (schedule is null || schedule.ArchivedAt is not null)
             return SaveOutcome.Failure(404, "schedule-not-found", "The schedule is unavailable.");
 
-        var planning = await dbContext.PlanningSessions.AsNoTracking()
+        var planning = await dbContext.PlanningSessions.AsTracking()
             .Include(item => item.Members)
             .SingleAsync(item => item.PlanningSessionId == schedule.PlanningSessionId, cancellationToken);
         if (planning.OwnerAccountId != accountId)

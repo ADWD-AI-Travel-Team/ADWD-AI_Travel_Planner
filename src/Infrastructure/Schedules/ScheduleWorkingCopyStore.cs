@@ -17,7 +17,7 @@ namespace AITravelPlanner.Infrastructure.Schedules;
 /// revision at an expected revision. One monotonic revision chain, durable
 /// per-member receipts, durable attempt limiting and atomic commit.
 /// </summary>
-public sealed class ScheduleWorkingCopyStore(AppDbContext dbContext) : IScheduleWorkingCopyStore
+public sealed class ScheduleWorkingCopyStore(AppDbContext dbContext, TimeProvider timeProvider) : IScheduleWorkingCopyStore
 {
     private const int MaxAttemptsPerMinute = 60;
     private static readonly JsonSerializerOptions DaysJsonOptions = new(JsonSerializerDefaults.Web);
@@ -294,7 +294,7 @@ public sealed class ScheduleWorkingCopyStore(AppDbContext dbContext) : ISchedule
     private async Task<GroupOperationResult<WorkingCopyUpdateResult>?> CheckAndIncrementAttemptAsync(
         Guid scheduleId, Guid accountId, CancellationToken cancellationToken)
     {
-        var now = DateTimeOffset.UtcNow;
+        var now = timeProvider.GetUtcNow();
         var window = new DateTimeOffset(
             now.UtcDateTime.Ticks - now.UtcDateTime.Ticks % TimeSpan.TicksPerMinute,
             TimeSpan.Zero);

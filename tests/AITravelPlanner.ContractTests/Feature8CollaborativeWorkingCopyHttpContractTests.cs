@@ -5,7 +5,9 @@ using System.Text.Json;
 using AITravelPlanner.Application.Schedules;
 using Domain.Entities;
 using Infrastructure.Persistence.Contexts;
+using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Time.Testing;
 
 namespace AITravelPlanner.ContractTests;
 
@@ -405,7 +407,14 @@ public sealed class Feature8CollaborativeWorkingCopyHttpContractTests(Graph1Post
     public async Task Update_attempts_are_bounded_per_member_and_schedule()
     {
         var (scheduleId, _) = await SeedSavedScheduleAsync(fixture.GroupId, fixture.AccountId, 1, ValidDays());
-        using var client = fixture.CreateClient();
+        var clock = new FakeTimeProvider(DateTimeOffset.UtcNow);
+        await using var host = fixture.CreateHost(clock);
+        using var client = host.CreateClient(new WebApplicationFactoryClientOptions
+        {
+            BaseAddress = new Uri("https://localhost"),
+            AllowAutoRedirect = false,
+            HandleCookies = false
+        });
         var (csrf, csrfCookie) = await GetCsrfAsync(client);
         var path = $"/schedules/{scheduleId:D}/working-copy";
 
@@ -424,6 +433,11 @@ public sealed class Feature8CollaborativeWorkingCopyHttpContractTests(Graph1Post
             client, fixture.SessionId, csrf, csrfCookie, path, UpdateBody(1), Guid.NewGuid());
         Assert.Equal(HttpStatusCode.TooManyRequests, limited.StatusCode);
         await AssertProblemCodeAsync(limited, "update-rate-limit-exceeded");
+
+        clock.Advance(TimeSpan.FromMinutes(1));
+        using var nextWindow = await SendUpdateAsync(
+            client, fixture.SessionId, csrf, csrfCookie, path, UpdateBody(1), Guid.NewGuid());
+        Assert.Equal(HttpStatusCode.Conflict, nextWindow.StatusCode);
 
         await using var db = fixture.CreateDbContext();
         Assert.Equal(2, await db.ScheduleRevisions.CountAsync(item => item.ScheduleId == scheduleId));

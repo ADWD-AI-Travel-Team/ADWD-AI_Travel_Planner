@@ -150,7 +150,10 @@ public sealed class Feature4Graph1FullIntegrationTests(Graph1PostgresFixture fix
             using var worker = StartWorker(python, broker, coreUrl, certificatePath, exchange, model);
             try
             {
+                // Drain both redirected pipes while the worker runs: a full pipe can block process exit.
+                var errors = worker.StandardError.ReadToEndAsync();
                 var ready = await worker.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(15));
+                var output = worker.StandardOutput.BaseStream.CopyToAsync(Stream.Null);
                 Assert.Equal("READY", ready);
                 using var csrfRequest = new HttpRequestMessage(HttpMethod.Get, "/auth/csrf");
                 csrfRequest.Headers.Add("Cookie", fixture.SessionCookie);
@@ -196,7 +199,8 @@ public sealed class Feature4Graph1FullIntegrationTests(Graph1PostgresFixture fix
                         await outbox.Execute(null!, deadline.Token);
                     }
                     await worker.WaitForExitAsync(deadline.Token);
-                    var workerErrors = await worker.StandardError.ReadToEndAsync(deadline.Token);
+                    await output.WaitAsync(deadline.Token);
+                    var workerErrors = await errors.WaitAsync(deadline.Token);
                     Assert.True(worker.ExitCode == 0, $"Synthetic worker failed: {workerErrors}");
                     using var created = await createTask;
                     Assert.True(created.StatusCode == HttpStatusCode.Created
@@ -278,7 +282,7 @@ public sealed class Feature4Graph1FullIntegrationTests(Graph1PostgresFixture fix
         start.Environment["GEMINI_API_KEY"] = "synthetic-gemini-key";
         start.Environment["GEMINI_MODEL_NAME"] = "gemini-test";
         start.Environment["GRAPH1_E2E_MODEL"] = model;
-        start.Environment["SSL_CERT_FILE"] = certificatePath;
+        start.Environment["CORE_CA_FILE"] = certificatePath;
         return Process.Start(start) ?? throw new InvalidOperationException("The Graph 1 worker could not start.");
     }
 

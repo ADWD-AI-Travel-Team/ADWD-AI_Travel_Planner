@@ -18,3 +18,24 @@
 - **Validation:** `bash scripts/check-format.sh` passed; `bash scripts/check-lint.sh` passed (one pre-existing React fast-refresh warning in `PrototypeStateContext.tsx`); `bash scripts/check-types.sh` passed (0 warnings/errors); `bash scripts/check-tests.sh`: **467 passed, 0 failed, 2 skipped** (was 460 + 7 new tests).
 - **Limitations:** Migration `AddGroupPinnedPlanAndDraftArchive` was generated but not applied to any database; the deployment owner must apply it before the new endpoints work against PostgreSQL. No live UI click-through against a deployed stack was performed.
 - **Evidence:** [IGroupPlanStore.cs](../../src/Application/Abstractions/Storage/IGroupPlanStore.cs), [GroupPlanStore.cs](../../src/Infrastructure/Schedules/GroupPlanStore.cs), [GroupPlansController.cs](../../src/WebApi/Controllers/GroupPlansController.cs), [ScheduleDraftsController.cs](../../src/WebApi/Controllers/ScheduleDraftsController.cs), [20261231042452_AddGroupPinnedPlanAndDraftArchive.cs](../../src/Infrastructure/Persistence/Migrations/20261231042452_AddGroupPinnedPlanAndDraftArchive.cs), [GroupDetailPage.tsx](../../src/WebFrontend/src/pages/GroupDetailPage.tsx), [MyPlansPage.tsx](../../src/WebFrontend/src/pages/MyPlansPage.tsx), [GroupPlanManagementHttpContractTests.cs](../../tests/AITravelPlanner.ContractTests/GroupPlanManagementHttpContractTests.cs).
+
+
+---
+
+## 2027-01-01 - Schedule publication safeguards and integration test fixes
+
+- **Tool / model:** CentriX AI / GPT 6.3 Astra (agent mode).
+- **Part of the work:** PA6 release preparation, F4 Graph 1, F6/F7 Save, private draft archival and F8 working-copy tests.
+- **Branch:** `refactor/pa6-release-readiness`, based on `f106e8a`.
+- **Task given:** Audit the baseline, implement fixes on a separate branch, document findings and prepare ownership evidence for human review.
+- **Sources read:** Schedule stores, F7 Save HTTP contract, PostgreSQL fixture, F4/F7/F8 contract tests, Graph 1 Python runtime and synthetic worker, Git history and PA6 rubric.
+- **What the assistant produced:**
+  - Reproduced a missing first-save timestamp and an archived draft returning 201 on Save. Enabled EF tracking for the planning session, rejected archived schedules with 404 after locking the row, updated the Save contract and added regression assertions against persisted state.
+  - Changed archival to a conditional database update so a concurrent publication cannot be overwritten by an unconditional archive. Preserved repeated discard and already-saved responses.
+  - Drained redirected worker output during execution. Removed a stale HTTP mock that rejected `verify` and passed the test certificate via `CORE_CA_FILE` to the existing TLS implementation.
+  - Injected `TimeProvider` for the F8 rate-limit window and used a controlled clock to assert 429 within the window and 409 for a stale revision in the next window.
+  - Drafted [OWNERS.md](../../OWNERS.md) from Git evidence and the user-confirmed author aliases. Prepared local study notes and the [bug report](../PA6/BUG_REPORT.vi.md).
+- **Decisions:** Kept TLS verification enabled, retained strict HTTP assertions, and ran the two opt-in integration tests rather than treating skips as successful coverage.
+- **Validation:** Baseline: 4 architecture and 467 contract tests passed, 2 skipped. Running those two separately exposed one failure. After fixes, `bash scripts/check-format.sh`, `bash scripts/check-lint.sh` (one warning), `bash scripts/check-types.sh` and `bash scripts/check-tests.sh` passed. With isolated PostgreSQL, RabbitMQ and a synthetic model: 4 architecture + 470 contract tests passed, 0 failed, 0 skipped. Separately, 16 Python Graph 1 runtime tests passed.
+- **Limitations / human review:** No simultaneous Save/Discard stress test, live LLM run, full browser walkthrough, historical data repair or deployment. The original F8 failure was consistent with a minute boundary but not proven to have crossed one. Ownership attribution and beyond-brief claims remain subject to team review. No submission is implied.
+- **Evidence:** [ScheduleSave](../../src/Infrastructure/Schedules/ScheduleSave.cs), [GroupPlanStore](../../src/Infrastructure/Schedules/GroupPlanStore.cs), [F7 regression tests](../../tests/AITravelPlanner.ContractTests/Feature7ManualPlanningHttpContractTests.cs), [Graph 1 integration tests](../../tests/AITravelPlanner.ContractTests/Feature4Graph1FullIntegrationTests.cs), [F8 contract tests](../../tests/AITravelPlanner.ContractTests/Feature8CollaborativeWorkingCopyHttpContractTests.cs).
