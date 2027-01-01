@@ -6,10 +6,10 @@ using AITravelPlanner.Application.Mcp;
 using AITravelPlanner.Application.Places;
 using AITravelPlanner.Application.Schedules;
 using AITravelPlanner.Domain.Places;
-using AITravelPlanner.Infrastructure.Graph1;
 using AITravelPlanner.Infrastructure.Places;
 using AITravelPlanner.Infrastructure.Observability;
 using Domain.Entities;
+using Infrastructure.Persistence;
 using Infrastructure.Persistence.Contexts;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.EntityFrameworkCore;
@@ -51,7 +51,7 @@ public sealed class ScheduleSave(
                     accountId, sessionId, scheduleId, mutationId, request, cancellationToken);
             }
             catch (Exception exception) when (
-                attempt < 2 && Graph1DatabaseErrors.IsRetryableTransactionConflict(exception))
+                attempt < 2 && PostgresTransactionErrors.IsRetryableTransactionConflict(exception))
             {
                 dbContext.ChangeTracker.Clear();
             }
@@ -106,7 +106,7 @@ public sealed class ScheduleSave(
             .SingleAsync(item => item.PlanningSessionId == schedule.PlanningSessionId, cancellationToken);
         if (planning.OwnerAccountId != accountId)
             return SaveOutcome.Failure(403, "not-schedule-owner", "You cannot save another member's schedule.");
-        if (!await Graph1GroupLock.AcquireAsync(dbContext, planning.GroupId, cancellationToken))
+        if (!await GroupMembershipLock.AcquireAsync(dbContext, planning.GroupId, cancellationToken))
             return SaveOutcome.Failure(403, "group-membership-required", "You are not a member of this group.");
         var currentMembers = await dbContext.GroupMemberships.AsNoTracking()
             .Where(item => item.GroupId == planning.GroupId)
@@ -137,8 +137,7 @@ public sealed class ScheduleSave(
         if (schedule.SavedRevision == request.Revision)
             return SaveOutcome.Failure(409, "already-saved", "This revision is already saved.");
 
-        if (request.Days.Count is < 1 or > 7
-            || request.Days.Any(day => day.Stops.Count is < 1 or > 12))
+        if (!ScheduleSizeLimits.Allows(request.Days))
             return SaveOutcome.Failure(422, "schedule-too-large", "The schedule exceeds the structural limits.");
 
         var persisted = await dbContext.ScheduleRevisions.AsNoTracking()

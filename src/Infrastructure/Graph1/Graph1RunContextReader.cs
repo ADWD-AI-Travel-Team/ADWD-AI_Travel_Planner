@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json;
 using AITravelPlanner.Application.Graph1;
 using Domain.Shared;
+using Infrastructure.Persistence;
 using Infrastructure.Persistence.Contexts;
 using Microsoft.EntityFrameworkCore;
 
@@ -36,7 +37,7 @@ public sealed class Graph1RunContextReader(AppDbContext dbContext) : IGraph1RunC
             {
                 return await ReadOnceAsync(runId, capability, cancellationToken);
             }
-            catch (Exception exception) when (attempt < 2 && Graph1DatabaseErrors.IsRetryableTransactionConflict(exception))
+            catch (Exception exception) when (attempt < 2 && PostgresTransactionErrors.IsRetryableTransactionConflict(exception))
             {
                 dbContext.ChangeTracker.Clear();
             }
@@ -77,7 +78,7 @@ public sealed class Graph1RunContextReader(AppDbContext dbContext) : IGraph1RunC
             .FromSqlInterpolated($"""SELECT * FROM "AspNetUsers" WHERE id = {session.OwnerAccountId} FOR SHARE""")
             .AsNoTracking().ToArrayAsync(cancellationToken);
         if (owners.SingleOrDefault()?.Status != "active"
-            || !await Graph1GroupLock.AcquireAsync(dbContext, session.GroupId, cancellationToken))
+            || !await GroupMembershipLock.AcquireAsync(dbContext, session.GroupId, cancellationToken))
         {
             return Result.Failure<Graph1RunContext>(MembershipRequired);
         }

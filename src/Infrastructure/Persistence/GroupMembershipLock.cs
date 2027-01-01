@@ -1,9 +1,9 @@
 using Infrastructure.Persistence.Contexts;
 using Microsoft.EntityFrameworkCore;
 
-namespace AITravelPlanner.Infrastructure.Graph1;
+namespace Infrastructure.Persistence;
 
-internal static class Graph1GroupLock
+internal static class GroupMembershipLock
 {
     public static async Task<bool> AcquireAsync(
         AppDbContext dbContext,

@@ -5,6 +5,7 @@ using AITravelPlanner.Infrastructure.Observability;
 using Domain.Entities;
 using Domain.Shared;
 using Infrastructure.Outbox;
+using Infrastructure.Persistence;
 using Infrastructure.Persistence.Contexts;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
@@ -45,7 +46,7 @@ public sealed class Graph1RunCreator(
             {
                 return await CreateOnceAsync(accountId, sessionId, request, cancellationToken);
             }
-            catch (Exception exception) when (attempt < 2 && Graph1DatabaseErrors.IsRetryableTransactionConflict(exception))
+            catch (Exception exception) when (attempt < 2 && PostgresTransactionErrors.IsRetryableTransactionConflict(exception))
             {
                 dbContext.ChangeTracker.Clear();
             }
@@ -133,7 +134,7 @@ public sealed class Graph1RunCreator(
 
         if (caller.ActiveGroupId is null)
             return Result.Failure<Graph1CreationResult>(MembershipRequired);
-        if (!await Graph1GroupLock.AcquireAsync(dbContext, caller.ActiveGroupId.Value, cancellationToken))
+        if (!await GroupMembershipLock.AcquireAsync(dbContext, caller.ActiveGroupId.Value, cancellationToken))
             return Result.Failure<Graph1CreationResult>(MembershipRequired);
 
         var context = await groupReader.ReadContextForCreationAsync(accountId, sessionId, cancellationToken);
@@ -222,7 +223,7 @@ public sealed class Graph1RunCreator(
         Graph1CreateRequest request,
         CancellationToken cancellationToken)
     {
-        if (!await Graph1GroupLock.AcquireAsync(dbContext, session.GroupId, cancellationToken))
+        if (!await GroupMembershipLock.AcquireAsync(dbContext, session.GroupId, cancellationToken))
             return Result.Failure<Graph1CreationResult>(MembershipRequired);
 
         var currentMembers = await dbContext.GroupMemberships.AsNoTracking()

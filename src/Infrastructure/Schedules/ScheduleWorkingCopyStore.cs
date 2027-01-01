@@ -5,8 +5,8 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using AITravelPlanner.Application.Groups;
 using AITravelPlanner.Application.Schedules;
-using AITravelPlanner.Infrastructure.Graph1;
 using Domain.Entities;
+using Infrastructure.Persistence;
 using Infrastructure.Persistence.Contexts;
 using Microsoft.EntityFrameworkCore;
 
@@ -43,7 +43,7 @@ public sealed class ScheduleWorkingCopyStore(AppDbContext dbContext, TimeProvide
             .SingleAsync(
                 item => item.ScheduleId == scheduleId && item.Revision == schedule.CurrentRevision,
                 cancellationToken);
-        if (!await Graph1GroupLock.AcquireAsync(dbContext, plan.GroupId, cancellationToken)
+        if (!await GroupMembershipLock.AcquireAsync(dbContext, plan.GroupId, cancellationToken)
             || !await IsCurrentMemberAsync(plan.GroupId, accountId, cancellationToken))
             return GroupOperationResult<WorkingCopyRead>.Failure(
                 403, "group-membership-required", "You are not a member of this group.");
@@ -78,7 +78,7 @@ public sealed class ScheduleWorkingCopyStore(AppDbContext dbContext, TimeProvide
                     accountId, sessionId, scheduleId, mutationId, request, cancellationToken);
             }
             catch (Exception exception) when (
-                attempt < 2 && Graph1DatabaseErrors.IsRetryableTransactionConflict(exception))
+                attempt < 2 && PostgresTransactionErrors.IsRetryableTransactionConflict(exception))
             {
                 dbContext.ChangeTracker.Clear();
             }
@@ -144,7 +144,7 @@ public sealed class ScheduleWorkingCopyStore(AppDbContext dbContext, TimeProvide
             var currentPlan = await dbContext.PlanningSessions.AsNoTracking()
                 .Include(item => item.Members)
                 .SingleAsync(item => item.PlanningSessionId == schedule.PlanningSessionId, cancellationToken);
-            if (!await Graph1GroupLock.AcquireAsync(dbContext, currentPlan.GroupId, cancellationToken)
+            if (!await GroupMembershipLock.AcquireAsync(dbContext, currentPlan.GroupId, cancellationToken)
                 || !await IsCurrentMemberAsync(currentPlan.GroupId, accountId, cancellationToken))
                 return new WorkingCopyWriteOutcome(GroupOperationResult<WorkingCopyUpdateResult>.Failure(
                     403, "group-membership-required", "You are not a member of this group."));
@@ -273,7 +273,7 @@ public sealed class ScheduleWorkingCopyStore(AppDbContext dbContext, TimeProvide
             .Where(item => item.PlanningSessionId == schedule.PlanningSessionId)
             .Select(item => new { item.GroupId })
             .SingleAsync(cancellationToken);
-        if (!await Graph1GroupLock.AcquireAsync(dbContext, plan.GroupId, cancellationToken)
+        if (!await GroupMembershipLock.AcquireAsync(dbContext, plan.GroupId, cancellationToken)
             || !await IsCurrentMemberAsync(plan.GroupId, accountId, cancellationToken))
             return null;
 
@@ -370,7 +370,7 @@ public sealed class ScheduleWorkingCopyStore(AppDbContext dbContext, TimeProvide
         var plan = await dbContext.PlanningSessions.AsNoTracking()
             .Include(item => item.Members)
             .SingleAsync(item => item.PlanningSessionId == schedule.PlanningSessionId, cancellationToken);
-        if (!await Graph1GroupLock.AcquireAsync(dbContext, plan.GroupId, cancellationToken)
+        if (!await GroupMembershipLock.AcquireAsync(dbContext, plan.GroupId, cancellationToken)
             || !await IsCurrentMemberAsync(plan.GroupId, accountId, cancellationToken))
             return (null, null, GroupOperationResult<WorkingCopyRead>.Failure(
                 403, "group-membership-required", "You are not a member of this group."));
@@ -399,7 +399,7 @@ public sealed class ScheduleWorkingCopyStore(AppDbContext dbContext, TimeProvide
         var errors = new List<GroupValidationError>();
         if (request.ExpectedRevision < 1)
             errors.Add(new GroupValidationError("/expectedRevision", "Must be at least 1."));
-        if (request.Days is null || request.Days.Count is < 1 or > 7)
+        if (request.Days is null || !ScheduleSizeLimits.AllowsDayCount(request.Days.Count))
             errors.Add(new GroupValidationError("/days", "Provide between 1 and 7 days."));
         else
         {
@@ -411,7 +411,7 @@ public sealed class ScheduleWorkingCopyStore(AppDbContext dbContext, TimeProvide
             {
                 if (!boundDates.Contains(day.Date))
                     errors.Add(new GroupValidationError($"/days/{dayIndex}/date", "Date is outside the trip."));
-                if (day.Stops is null || day.Stops.Count is < 1 or > 12)
+                if (day.Stops is null || !ScheduleSizeLimits.AllowsStopCount(day.Stops.Count))
                 {
                     errors.Add(new GroupValidationError($"/days/{dayIndex}/stops", "Each day needs 1 to 12 stops."));
                     continue;

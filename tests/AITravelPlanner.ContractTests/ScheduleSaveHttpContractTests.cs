@@ -23,23 +23,44 @@ public sealed class ScheduleSaveHttpContractTests(Graph1PostgresFixture fixture)
     }
 
     [Fact]
-    public async Task Save_refuses_another_members_schedule_without_content()
+    public async Task Save_rejects_a_changed_membership_snapshot_without_content()
     {
         var (scheduleId, _) = await SeedScheduleAsync();
-        var otherMember = Guid.NewGuid();
-        await AddMemberAsync(otherMember);
+        await AddMemberAsync(Guid.NewGuid());
         var body = await DraftBodyAsync(scheduleId);
         using var client = fixture.CreateClient();
         var (csrf, csrfCookie) = await GetCsrfAsync(client);
         using var request = SaveRequest(scheduleId, body, csrf, csrfCookie);
-
         using var response = await client.SendAsync(request);
 
-        Assert.Contains(response.StatusCode, new[] { HttpStatusCode.Forbidden, HttpStatusCode.Conflict });
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
         var text = await response.Content.ReadAsStringAsync();
         Assert.DoesNotContain("stops", text);
-        if (response.StatusCode == HttpStatusCode.Conflict)
-            Assert.Contains("planning-context-changed", text);
+        Assert.Contains("planning-context-changed", text);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Save_refuses_another_members_schedule_without_content(bool invalidSize)
+    {
+        var owner = Guid.NewGuid();
+        await AddMemberAsync(owner);
+        var (scheduleId, _) = await SeedScheduleAsync(owner);
+        var body = invalidSize
+            ? """{"revision":1,"days":[],"removedPinnedPlaceIds":[]}"""
+            : await DraftBodyAsync(scheduleId);
+        using var client = fixture.CreateClient();
+        var (csrf, csrfCookie) = await GetCsrfAsync(client);
+        using var request = SaveRequest(scheduleId, body, csrf, csrfCookie);
+        using var response = await client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        var text = await response.Content.ReadAsStringAsync();
+        Assert.Contains("not-schedule-owner", text);
+        Assert.DoesNotContain("stops", text);
+        await using var db = fixture.CreateDbContext();
+        Assert.Null((await db.Schedules.SingleAsync(item => item.ScheduleId == scheduleId)).SavedRevision);
     }
 
     [Fact]
@@ -145,6 +166,37 @@ public sealed class ScheduleSaveHttpContractTests(Graph1PostgresFixture fixture)
             .SingleAsync()).SavedRevision);
     }
 
+    [Theory]
+    [InlineData(0, 1, 1, 422, "schedule-too-large")]
+    [InlineData(8, 1, 1, 422, "schedule-too-large")]
+    [InlineData(1, 0, 1, 422, "schedule-too-large")]
+    [InlineData(1, 13, 1, 422, "schedule-too-large")]
+    [InlineData(7, 1, 1, 409, "draft-changed")]
+    [InlineData(1, 12, 1, 409, "draft-changed")]
+    [InlineData(8, 1, 2, 409, "revision-conflict")]
+    public async Task Save_checks_revision_then_size_then_draft_content(
+        int dayCount, int stopCount, int revision, int status, string code)
+    {
+        var (scheduleId, _) = await SeedScheduleAsync();
+        var day = (await PersistedDaysAsync(scheduleId))[0];
+        var edited = day with { Stops = Enumerable.Repeat(day.Stops[0], stopCount).ToArray() };
+        var body = JsonSerializer.Serialize(new
+        {
+            revision,
+            days = Enumerable.Repeat(edited, dayCount).ToArray(),
+            removedPinnedPlaceIds = Array.Empty<string>()
+        }, JsonSerializerOptions.Web);
+        using var client = fixture.CreateClient();
+        var (csrf, csrfCookie) = await GetCsrfAsync(client);
+        using var request = SaveRequest(scheduleId, body, csrf, csrfCookie);
+        using var response = await client.SendAsync(request);
+
+        Assert.Equal((HttpStatusCode)status, response.StatusCode);
+        Assert.Contains(code, await response.Content.ReadAsStringAsync());
+        await using var db = fixture.CreateDbContext();
+        Assert.Null((await db.Schedules.SingleAsync(item => item.ScheduleId == scheduleId)).SavedRevision);
+    }
+
     [Fact]
     public async Task Save_requires_an_idempotency_key()
     {
@@ -180,7 +232,7 @@ public sealed class ScheduleSaveHttpContractTests(Graph1PostgresFixture fixture)
         return (token, cookie);
     }
 
-    private async Task<(Guid ScheduleId, Guid RunId)> SeedScheduleAsync()
+    private async Task<(Guid ScheduleId, Guid RunId)> SeedScheduleAsync(Guid? owner = null)
     {
         await using var db = fixture.CreateDbContext();
         var group = await db.Groups
@@ -190,7 +242,7 @@ public sealed class ScheduleSaveHttpContractTests(Graph1PostgresFixture fixture)
         var plan = new PlanningSession
         {
             PlanningSessionId = Guid.NewGuid(),
-            OwnerAccountId = fixture.AccountId,
+            OwnerAccountId = owner ?? fixture.AccountId,
             GroupId = fixture.GroupId,
             ClientSubmissionId = Guid.NewGuid(),
             StartingPlaceId = "p001",
@@ -238,7 +290,7 @@ public sealed class ScheduleSaveHttpContractTests(Graph1PostgresFixture fixture)
             Days = days,
             RemovedPinnedPlaceIds = "[]",
             ContentHash = "first",
-            EditedByAccountId = fixture.AccountId
+            EditedByAccountId = owner ?? fixture.AccountId
         });
         await db.SaveChangesAsync();
         return (schedule.ScheduleId, run.RunId);
@@ -247,23 +299,21 @@ public sealed class ScheduleSaveHttpContractTests(Graph1PostgresFixture fixture)
     private async Task AddMemberAsync(Guid accountId)
     {
         await using var db = fixture.CreateDbContext();
-        var groupId = await db.PlanningSessions
-            .Where(item => item.OwnerAccountId == fixture.AccountId)
-            .Select(item => item.GroupId).SingleAsync();
+        var name = $"member-{accountId:N}";
         db.Users.Add(new User
         {
             Id = accountId,
-            UserName = "other-member",
-            NormalizedUserName = "OTHER-MEMBER",
-            Email = "other@example.test",
-            NormalizedEmail = "OTHER@EXAMPLE.TEST",
+            UserName = name,
+            NormalizedUserName = name.ToUpperInvariant(),
+            Email = $"{name}@example.test",
+            NormalizedEmail = $"{name.ToUpperInvariant()}@EXAMPLE.TEST",
             PasswordHash = "synthetic",
             DisplayName = "Other member",
             Status = "active"
         });
         db.GroupMemberships.Add(new GroupMembership
         {
-            GroupId = groupId,
+            GroupId = fixture.GroupId,
             AccountId = accountId,
             CapVnd = 500_000
         });

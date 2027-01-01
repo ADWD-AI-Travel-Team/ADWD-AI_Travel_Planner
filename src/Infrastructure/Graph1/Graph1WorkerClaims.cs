@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 using AITravelPlanner.Application.Graph1;
 using Domain.Shared;
+using Infrastructure.Persistence;
 using Infrastructure.Persistence.Contexts;
 using Microsoft.EntityFrameworkCore;
 
@@ -70,7 +71,7 @@ public sealed class Graph1WorkerClaims(AppDbContext dbContext, IGraph1McpGuard g
             {
                 return await ClaimOnceAsync(runId, commandId, cancellationToken);
             }
-            catch (Exception exception) when (attempt < 2 && Graph1DatabaseErrors.IsRetryableTransactionConflict(exception))
+            catch (Exception exception) when (attempt < 2 && PostgresTransactionErrors.IsRetryableTransactionConflict(exception))
             {
                 dbContext.ChangeTracker.Clear();
             }
@@ -103,7 +104,7 @@ public sealed class Graph1WorkerClaims(AppDbContext dbContext, IGraph1McpGuard g
             .FromSqlInterpolated($"""SELECT * FROM "AspNetUsers" WHERE id = {session.OwnerAccountId} FOR SHARE""")
             .AsNoTracking().ToArrayAsync(cancellationToken);
         if (owners.SingleOrDefault()?.Status != "active"
-            || !await Graph1GroupLock.AcquireAsync(dbContext, session.GroupId, cancellationToken))
+            || !await GroupMembershipLock.AcquireAsync(dbContext, session.GroupId, cancellationToken))
         {
             return Result.Failure<Graph1WorkerClaim>(MembershipRequired);
         }
@@ -158,7 +159,7 @@ public sealed class Graph1WorkerClaims(AppDbContext dbContext, IGraph1McpGuard g
             .FromSqlInterpolated($"""SELECT * FROM "AspNetUsers" WHERE id = {session.OwnerAccountId} FOR SHARE""")
             .AsNoTracking().ToArrayAsync(cancellationToken);
         if (owners.SingleOrDefault()?.Status != "active"
-            || !await Graph1GroupLock.AcquireAsync(dbContext, session.GroupId, cancellationToken))
+            || !await GroupMembershipLock.AcquireAsync(dbContext, session.GroupId, cancellationToken))
         {
             return Result.Failure<Graph1WorkerClaim>(MembershipRequired);
         }

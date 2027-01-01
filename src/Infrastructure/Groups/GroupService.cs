@@ -737,7 +737,7 @@ public sealed class GroupService : IGroupService
             member.CapVnd,
             group.Revision,
             group.Memberships.Count,
-            IsBudgetReady(group),
+            group.IsBudgetReady(),
             isActive);
     }
 
@@ -766,16 +766,11 @@ public sealed class GroupService : IGroupService
             currentMember.CapVnd,
             group.Revision,
             group.Memberships.Count,
-            IsBudgetReady(group),
+            group.IsBudgetReady(),
             group.CreatedAt,
             lowestCap,
             members);
     }
-
-    private static bool IsBudgetReady(TravelGroup group)
-        => group.TotalBudgetVnd is not null
-            && group.Memberships.Count > 0
-            && group.Memberships.All(member => member.CapVnd is not null);
 
     private static string RoleFor(TravelGroup group, Guid accountId)
         => group.CreatorAccountId == accountId ? "creator" : "member";

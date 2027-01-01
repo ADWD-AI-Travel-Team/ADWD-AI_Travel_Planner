@@ -23,6 +23,19 @@ public sealed class PlacePlanningEligibilityTests
     }
 
     [Fact]
+    public void Search_accepts_partial_overlap_but_excludes_the_closing_instant()
+    {
+        var hours = OpeningHours();
+        hours[DayOfWeek.Monday] = [new OpeningPeriod(8 * 60, 17 * 60)];
+        var place = CreatePlace(new WeeklyOpeningHours(hours));
+        var close = new DateTimeOffset(2026, 12, 7, 17, 0, 0, TimeSpan.FromHours(7));
+
+        Assert.True(PlacePlanningEligibility.IsAvailableDuring(place, close.AddMinutes(-30), close.AddMinutes(30)));
+        Assert.False(PlacePlanningEligibility.IsAvailableDuring(place, close, close.AddMinutes(30)));
+        Assert.False(PlacePlanningEligibility.IsOpenAt(place, close));
+    }
+
+    [Fact]
     public void Is_open_at_handles_overnight_hours_and_excludes_the_closing_instant()
     {
         var hours = OpeningHours();

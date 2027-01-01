@@ -1,8 +1,8 @@
 using Npgsql;
 
-namespace AITravelPlanner.Infrastructure.Graph1;
+namespace Infrastructure.Persistence;
 
-internal static class Graph1DatabaseErrors
+internal static class PostgresTransactionErrors
 {
     public static bool IsRetryableTransactionConflict(Exception exception)
     {

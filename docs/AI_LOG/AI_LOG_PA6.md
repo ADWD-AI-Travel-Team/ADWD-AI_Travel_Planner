@@ -39,3 +39,23 @@
 - **Validation:** Baseline: 4 architecture and 467 contract tests passed, 2 skipped. Running those two separately exposed one failure. After fixes, `bash scripts/check-format.sh`, `bash scripts/check-lint.sh` (one warning), `bash scripts/check-types.sh` and `bash scripts/check-tests.sh` passed. With isolated PostgreSQL, RabbitMQ and a synthetic model: 4 architecture + 470 contract tests passed, 0 failed, 0 skipped. Separately, 16 Python Graph 1 runtime tests passed.
 - **Limitations / human review:** No simultaneous Save/Discard stress test, live LLM run, full browser walkthrough, historical data repair or deployment. The original F8 failure was consistent with a minute boundary but not proven to have crossed one. Ownership attribution and beyond-brief claims remain subject to team review. No submission is implied.
 - **Evidence:** [ScheduleSave](../../src/Infrastructure/Schedules/ScheduleSave.cs), [GroupPlanStore](../../src/Infrastructure/Schedules/GroupPlanStore.cs), [F7 regression tests](../../tests/AITravelPlanner.ContractTests/Feature7ManualPlanningHttpContractTests.cs), [Graph 1 integration tests](../../tests/AITravelPlanner.ContractTests/Feature4Graph1FullIntegrationTests.cs), [F8 contract tests](../../tests/AITravelPlanner.ContractTests/Feature8CollaborativeWorkingCopyHttpContractTests.cs).
+
+
+---
+
+## 2027-01-01 - PA6 Phase 01: architecture and shared components
+
+- **Tool / model:** CentriX AI / GPT 6.3 Astra (agent mode).
+- **Branch / source snapshot:** `refactor/pa6-release-readiness` at `3ef414e`.
+- **Task given:** Perform the documentation-only architecture review, trace a request and a background job, and propose changes for review before refactoring.
+- **Sources read:** Project files and reference tests, ASP.NET startup and DI, group session and mutation checks, manual Save UI and backend, EF context, Graph 1 creation, Quartz outbox processing and Python consumer/runtime.
+- **What the assistant produced:** [Architecture review](../PA6/ARCHITECTURE.vi.md) with separate compile-time and runtime diagrams, source evidence, four architectural findings and a rename/retention table. Updated local study notes and checklist.
+- **Decision:** Keep runtime behavior and contracts intact. Review the shared group lock name first; defer changes to event identities and Quartz job keys. No implementation or test code changed.
+- **Validation / limitations:** Static review of selected paths, not a repository-wide naming audit. No build, test execution, browser demo, migration or deployment. Findings are design observations, not reproduced runtime defects.
+
+## 2027-01-01 - Phase 01 implementation (working tree based on 3ef414e)
+
+- **Tool / model:** CentriX AI / GPT 6.3 Astra, agent mode. User authorized grouped refactoring with human review afterwards; review pending.
+- **Changes:** Shared PostgreSQL lock and conflict classification, schedule size rules, group budget readiness and place hours validation. No schema or event changes. Reconstructed the linked issue summary from previous evidence.
+- **Evidence:** Seven Save boundary cases passed before extraction. First full run: 482 passed, one failure in AddMemberAsync (owner had several planning sessions). Corrected fixture scope and separated non-owner 403 from changed membership 409. Save class: 15 passed. Final format/lint/types/tests gates passed (one existing frontend warning); 4 architecture and 481 contract/integration passed, zero failed/skipped, temporary loopback RabbitMQ and synthetic model.
+- **Limits:** No browser or live LLM run, deployment, production migration or full Python suite. Deferred F2 pagination and framework coupling. No human approval of the diff claimed.

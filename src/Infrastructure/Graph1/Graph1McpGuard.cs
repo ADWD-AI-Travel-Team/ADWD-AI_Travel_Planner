@@ -4,6 +4,7 @@ using System.Text;
 using AITravelPlanner.Application.Graph1;
 using Domain.Entities;
 using Domain.Shared;
+using Infrastructure.Persistence;
 using Infrastructure.Persistence.Contexts;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
@@ -49,7 +50,7 @@ public sealed class Graph1McpGuard(AppDbContext dbContext, ILogger<Graph1McpGuar
                 dbContext.ChangeTracker.Clear();
                 return Result.Success();
             }
-            catch (Exception exception) when (attempt < 2 && Graph1DatabaseErrors.IsRetryableTransactionConflict(exception))
+            catch (Exception exception) when (attempt < 2 && PostgresTransactionErrors.IsRetryableTransactionConflict(exception))
             {
                 dbContext.ChangeTracker.Clear();
             }
@@ -84,7 +85,7 @@ public sealed class Graph1McpGuard(AppDbContext dbContext, ILogger<Graph1McpGuar
                 operationLeaseExpiresAt = authorization.Value.WorkerLeaseExpiresAt;
                 return Result.Success();
             }
-            catch (Exception exception) when (attempt < 2 && Graph1DatabaseErrors.IsRetryableTransactionConflict(exception))
+            catch (Exception exception) when (attempt < 2 && PostgresTransactionErrors.IsRetryableTransactionConflict(exception))
             {
                 await CompleteOperationAsync(false, cancellationToken);
                 dbContext.ChangeTracker.Clear();
@@ -174,7 +175,7 @@ public sealed class Graph1McpGuard(AppDbContext dbContext, ILogger<Graph1McpGuar
             .FromSqlInterpolated($"""SELECT * FROM "AspNetUsers" WHERE id = {session.OwnerAccountId} FOR SHARE""")
             .AsNoTracking().ToArrayAsync(cancellationToken);
         if (owners.SingleOrDefault()?.Status != "active"
-            || !await Graph1GroupLock.AcquireAsync(dbContext, session.GroupId, cancellationToken))
+            || !await GroupMembershipLock.AcquireAsync(dbContext, session.GroupId, cancellationToken))
         {
             return Result.Failure<AgentRun>(ContextChanged);
         }

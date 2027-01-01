@@ -5,6 +5,7 @@ using AITravelPlanner.Application.Graph1;
 using Domain.Entities;
 using Domain.Shared;
 using Infrastructure.Outbox;
+using Infrastructure.Persistence;
 using Infrastructure.Persistence.Contexts;
 using Microsoft.EntityFrameworkCore;
 
@@ -72,7 +73,7 @@ public sealed class Graph1RunAccess(AppDbContext dbContext) : IGraph1RunAccess
             {
                 return await ExecuteOnceAsync(accountId, sessionId, runId, confirmation, cancellationToken);
             }
-            catch (Exception exception) when (attempt < 2 && Graph1DatabaseErrors.IsRetryableTransactionConflict(exception))
+            catch (Exception exception) when (attempt < 2 && PostgresTransactionErrors.IsRetryableTransactionConflict(exception))
             {
                 dbContext.ChangeTracker.Clear();
             }
@@ -108,7 +109,7 @@ public sealed class Graph1RunAccess(AppDbContext dbContext) : IGraph1RunAccess
             .SingleAsync(item => item.PlanningSessionId == run.PlanningSessionId, cancellationToken);
         if (planning.OwnerAccountId != accountId)
             return Failure("run-not-found", "The run is unavailable.");
-        if (!await Graph1GroupLock.AcquireAsync(dbContext, planning.GroupId, cancellationToken))
+        if (!await GroupMembershipLock.AcquireAsync(dbContext, planning.GroupId, cancellationToken))
             return Failure("group-membership-required", "The run owner is no longer a group member.");
         var current = await dbContext.GroupMemberships.AsNoTracking().Where(item => item.GroupId == planning.GroupId)
             .Select(item => item.AccountId).ToArrayAsync(cancellationToken);

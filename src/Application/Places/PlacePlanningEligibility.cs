@@ -114,14 +114,18 @@ public static class PlacePlanningEligibility
         });
     }
 
+    private static WeeklyOpeningHours? ValidHours(PlaceCatalogRecord record)
+        => record.OpeningHoursState == CatalogDataState.Valid
+            && record.OpeningHours is { } hours && IsValidOpeningHours(hours)
+                ? hours
+                : null;
+
     public static bool IsAvailableDuring(
         PlaceCatalogRecord record,
         DateTimeOffset visitStart,
         DateTimeOffset visitEnd)
     {
-        if (record.OpeningHoursState != CatalogDataState.Valid
-            || record.OpeningHours is null
-            || !IsValidOpeningHours(record.OpeningHours)
+        if (ValidHours(record) is not { } hours
             || visitEnd <= visitStart)
         {
             return false;
@@ -129,7 +133,7 @@ public static class PlacePlanningEligibility
 
         if (visitEnd - visitStart >= TimeSpan.FromDays(7))
         {
-            return record.OpeningHours.Days.Values.Any(periods => periods.Count > 0);
+            return hours.Days.Values.Any(periods => periods.Count > 0);
         }
 
         var firstDate = DateOnly.FromDateTime(visitStart.DateTime).AddDays(-1);
@@ -137,7 +141,7 @@ public static class PlacePlanningEligibility
         for (var date = firstDate; date <= lastDate; date = date.AddDays(1))
         {
             var day = date.ToDateTime(TimeOnly.MinValue);
-            foreach (var period in record.OpeningHours.Days[date.DayOfWeek])
+            foreach (var period in hours.Days[date.DayOfWeek])
             {
                 var opensAt = new DateTimeOffset(day.AddMinutes(period.OpensAtMinutes), visitStart.Offset);
                 var closesAt = new DateTimeOffset(day.AddMinutes(period.ClosesAtMinutes), visitStart.Offset);
@@ -153,9 +157,7 @@ public static class PlacePlanningEligibility
 
     public static bool IsOpenAt(PlaceCatalogRecord record, DateTimeOffset instant)
     {
-        if (record.OpeningHoursState != CatalogDataState.Valid
-            || record.OpeningHours is null
-            || !IsValidOpeningHours(record.OpeningHours))
+        if (ValidHours(record) is not { } hours)
         {
             return false;
         }
@@ -168,7 +170,7 @@ public static class PlacePlanningEligibility
 
             var date = localDate.AddDays(dayOffset);
             var dayStart = date.ToDateTime(TimeOnly.MinValue);
-            foreach (var period in record.OpeningHours.Days[date.DayOfWeek])
+            foreach (var period in hours.Days[date.DayOfWeek])
             {
                 var opensAt = new DateTimeOffset(
                     dayStart.AddMinutes(period.OpensAtMinutes),

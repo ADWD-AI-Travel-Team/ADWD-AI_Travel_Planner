@@ -15,4 +15,10 @@ public sealed class TravelGroup
 
     public ICollection<GroupMembership> Memberships { get; set; } = [];
     public ICollection<GroupInvitation> Invitations { get; set; } = [];
+
+    // Evaluate only on a group loaded with its complete membership.
+    public bool IsBudgetReady()
+        => TotalBudgetVnd is not null
+            && Memberships.Count > 0
+            && Memberships.All(member => member.CapVnd is not null);
 }

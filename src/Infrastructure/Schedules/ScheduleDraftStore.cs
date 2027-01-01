@@ -3,8 +3,8 @@ using System.Text;
 using System.Text.Json;
 using Application.Abstractions.Storage;
 using AITravelPlanner.Application.Schedules;
-using AITravelPlanner.Infrastructure.Graph1;
 using Domain.Entities;
+using Infrastructure.Persistence;
 using Infrastructure.Persistence.Contexts;
 using Microsoft.EntityFrameworkCore;
 
@@ -270,7 +270,7 @@ public sealed class ScheduleDraftStore(AppDbContext dbContext) : IScheduleDraftS
                 "The starting point is not a supported place.", null);
         }
 
-        if (!await Graph1GroupLock.AcquireAsync(dbContext, request.GroupId, cancellationToken))
+        if (!await GroupMembershipLock.AcquireAsync(dbContext, request.GroupId, cancellationToken))
             return new ScheduleDraftWrite(null, 404, "group-not-found", "The group is unavailable.", null);
         var group = await dbContext.Groups.AsNoTracking()
             .Include(item => item.Memberships)
@@ -278,7 +278,7 @@ public sealed class ScheduleDraftStore(AppDbContext dbContext) : IScheduleDraftS
         var memberships = group?.Memberships.OrderBy(item => item.AccountId).ToArray() ?? [];
         if (group is null || !memberships.Any(item => item.AccountId == accountId))
             return new ScheduleDraftWrite(null, 404, "group-not-found", "The group is unavailable.", null);
-        if (group.TotalBudgetVnd is null || memberships.Any(item => item.CapVnd is null))
+        if (!group.IsBudgetReady())
             return new ScheduleDraftWrite(null, 422, "budget-not-configured",
                 "The group total and every member cap must be configured before planning.", null);
 

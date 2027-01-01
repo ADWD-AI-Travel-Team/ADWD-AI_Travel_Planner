@@ -22,8 +22,7 @@ public static class Graph1GroupValidator
             return Result.Failure(MembershipRequired);
         }
 
-        if (trustedGroup.TotalBudgetVnd is null
-            || trustedGroup.Memberships.Any(member => member.CapVnd is null))
+        if (!trustedGroup.IsBudgetReady())
         {
             return Result.Failure(BudgetNotConfigured);
         }
